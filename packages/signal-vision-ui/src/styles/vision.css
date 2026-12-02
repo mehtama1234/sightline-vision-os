@@ -1,0 +1,625 @@
+/* @mehtama1234/signal-vision-ui — Component Stylesheet
+   Strictly layered in @layer sd.components using var(--sd-*) tokens only.
+   ZERO hardcoded hex/rgb/hsl color literals. */
+
+@layer sd.tokens, sd.components, sd.boards;
+
+@layer sd.components {
+  .sd-vision-card {
+    background: var(--sd-surface);
+    color: var(--sd-ink);
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius);
+    padding: var(--sd-space-2);
+    font-family: var(--sd-font-body);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .sd-vision-card *,
+  .sd-vision-card *::before,
+  .sd-vision-card *::after {
+    box-sizing: border-box;
+  }
+
+  .sd-vision-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid var(--sd-border);
+    padding-bottom: 10px;
+  }
+
+  .sd-vision-title-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .sd-vision-eyebrow {
+    font-family: var(--sd-font-label);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--sd-muted);
+  }
+
+  .sd-vision-title {
+    margin: 0;
+    font-family: var(--sd-font-display);
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--sd-ink);
+  }
+
+  .sd-vision-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Semantic status pills */
+  .sd-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--sd-radius-pill);
+    font-family: var(--sd-font-label);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    border: 1px solid var(--sd-border-strong);
+    background: var(--sd-surface-alt);
+    color: var(--sd-ink);
+    white-space: nowrap;
+  }
+
+  .sd-pill--ok {
+    background: var(--sd-ok-bg);
+    color: var(--sd-ok);
+    border-color: var(--sd-ok);
+  }
+
+  .sd-pill--danger {
+    background: var(--sd-danger-bg);
+    color: var(--sd-danger);
+    border-color: var(--sd-danger);
+  }
+
+  .sd-pill--warn {
+    background: var(--sd-warn-bg);
+    color: var(--sd-warn);
+    border-color: var(--sd-warn);
+  }
+
+  .sd-pill--accent {
+    background: var(--sd-accent-soft);
+    color: var(--sd-accent-1);
+    border-color: var(--sd-accent-1);
+  }
+
+  /* Interactive controls */
+  .sd-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: var(--sd-radius-inner);
+    border: 1px solid var(--sd-border-strong);
+    background: var(--sd-surface-alt);
+    color: var(--sd-ink);
+    font-family: var(--sd-font-label);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 32px;
+  }
+
+  .sd-btn:hover {
+    border-color: var(--sd-accent-1);
+  }
+
+  .sd-btn:focus-visible {
+    outline: 2px solid var(--sd-focus);
+    outline-offset: 2px;
+  }
+
+  .sd-btn--active {
+    background: var(--sd-accent-1);
+    color: var(--sd-on-accent);
+    border-color: var(--sd-accent-1);
+  }
+
+  .sd-btn--danger {
+    background: var(--sd-danger-bg);
+    color: var(--sd-danger);
+    border-color: var(--sd-danger);
+  }
+
+  .sd-btn--danger:hover {
+    background: var(--sd-danger);
+    color: var(--sd-surface);
+  }
+
+  .sd-mono {
+    font-family: var(--sd-font-mono);
+    font-size: 12px;
+  }
+
+  .sd-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px;
+  }
+
+  .sd-kpi-cell {
+    background: var(--sd-surface-alt);
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius-inner);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .sd-kpi-label {
+    font-family: var(--sd-font-label);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--sd-muted);
+  }
+
+  .sd-kpi-value {
+    font-family: var(--sd-font-mono);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--sd-ink);
+  }
+
+  .sd-kpi-value--danger {
+    color: var(--sd-danger);
+  }
+
+  .sd-kpi-value--ok {
+    color: var(--sd-ok);
+  }
+
+  /* 1. SplatViewport */
+  .sd-splat-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    min-height: 220px;
+    background: var(--sd-surface-alt);
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius-inner);
+    overflow: hidden;
+  }
+
+  .sd-splat-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .sd-splat-ruler {
+    position: absolute;
+    left: 12px;
+    bottom: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    background: var(--sd-surface);
+    border: 1px solid var(--sd-border-strong);
+    border-radius: var(--sd-radius-inner);
+    font-family: var(--sd-font-mono);
+    font-size: 11px;
+    color: var(--sd-ink);
+  }
+
+  .sd-splat-ruler-bar {
+    width: 48px;
+    height: 4px;
+    border-left: 2px solid var(--sd-ink);
+    border-right: 2px solid var(--sd-ink);
+    border-bottom: 2px solid var(--sd-ink);
+  }
+
+  .sd-splat-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .sd-splat-scrubber {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 200px;
+    font-family: var(--sd-font-label);
+    font-size: 12px;
+    color: var(--sd-muted);
+  }
+
+  .sd-splat-scrubber input[type="range"] {
+    flex: 1;
+    accent-color: var(--sd-accent-1);
+  }
+
+  .sd-splat-segments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .sd-segment-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: var(--sd-radius-pill);
+    display: inline-block;
+    border: 1px solid var(--sd-ink);
+  }
+
+  /* 2. CoordEvidenceCanvas */
+  .sd-coord-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .sd-coord-viewport {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    min-height: 220px;
+    background: var(--sd-surface-alt);
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius-inner);
+    overflow: hidden;
+  }
+
+  .sd-coord-surface {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-origin: center center;
+  }
+
+  .sd-coord-img,
+  .sd-coord-fallback-svg {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  .sd-coord-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .sd-coord-box {
+    fill: transparent;
+    stroke-width: 2.5;
+    cursor: pointer;
+  }
+
+  .sd-coord-box--pass {
+    stroke: var(--sd-ok);
+  }
+
+  .sd-coord-box--blocked {
+    stroke: var(--sd-danger);
+    stroke-dasharray: 6 3;
+  }
+
+  .sd-coord-box--active {
+    stroke-width: 4;
+  }
+
+  .sd-coord-loupe {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    width: 210px;
+    max-width: calc(100% - 20px);
+    background: var(--sd-surface);
+    border: 1.5px solid var(--sd-border-strong);
+    border-radius: var(--sd-radius);
+    padding: 8px 10px;
+    box-shadow: var(--sd-shadow-float);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    z-index: 5;
+  }
+
+  .sd-coord-claims {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .sd-coord-claim-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--sd-surface-alt);
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius-inner);
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+    color: var(--sd-ink);
+    font-family: var(--sd-font-body);
+  }
+
+  .sd-coord-claim-row--active {
+    border-color: var(--sd-accent-1);
+    background: var(--sd-accent-soft);
+  }
+
+  /* 3. ControlGraphStage */
+  .sd-control-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    min-height: 210px;
+    background: var(--sd-surface-alt);
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius-inner);
+    overflow: hidden;
+  }
+
+  .sd-control-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .sd-control-divider {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--sd-accent-1);
+    pointer-events: none;
+  }
+
+  .sd-control-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--sd-font-label);
+    font-size: 12px;
+    color: var(--sd-muted);
+  }
+
+  .sd-control-slider-row input[type="range"] {
+    flex: 1;
+    accent-color: var(--sd-accent-1);
+  }
+
+  .sd-speed-bar-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    background: var(--sd-surface-alt);
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius-inner);
+  }
+
+  .sd-speed-track {
+    width: 100%;
+    height: 10px;
+    background: var(--sd-border);
+    border-radius: var(--sd-radius-pill);
+    overflow: hidden;
+  }
+
+  .sd-speed-fill {
+    height: 100%;
+    background: var(--sd-accent-1);
+    border-radius: var(--sd-radius-pill);
+  }
+
+  .sd-guides-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  /* 4. ReflexTelemetryHUD */
+  .sd-interlock-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--sd-radius-inner);
+    border: 2px solid var(--sd-danger);
+    background: var(--sd-danger-bg);
+    color: var(--sd-danger);
+    font-family: var(--sd-font-label);
+    font-weight: 600;
+  }
+
+  .sd-reflex-canvas-wrap {
+    width: 100%;
+    background: var(--sd-surface-alt);
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius-inner);
+    padding: 8px;
+  }
+
+  .sd-reflex-canvas {
+    width: 100%;
+    height: 180px;
+    display: block;
+  }
+
+  .sd-reflex-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-family: var(--sd-font-mono);
+    font-size: 11px;
+    color: var(--sd-muted);
+    margin-top: 6px;
+  }
+
+  /* 5. SensorSpectrumViewer */
+  .sd-sensor-stage {
+    width: 100%;
+    aspect-ratio: 16 / 8;
+    min-height: 170px;
+    background: var(--sd-surface-alt);
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius-inner);
+    overflow: hidden;
+  }
+
+  .sd-sensor-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .sd-channels-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .sd-drift-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    background: var(--sd-surface-alt);
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius-inner);
+  }
+
+  .sd-drift-track {
+    width: 100%;
+    height: 10px;
+    background: var(--sd-border);
+    border-radius: var(--sd-radius-pill);
+    overflow: hidden;
+  }
+
+  .sd-drift-fill {
+    height: 100%;
+    border-radius: var(--sd-radius-pill);
+    background: var(--sd-ok);
+  }
+
+  .sd-drift-fill--warn {
+    background: var(--sd-warn);
+  }
+
+  .sd-drift-fill--danger {
+    background: var(--sd-danger);
+  }
+
+  /* 6. ProvenanceDrawer */
+  .sd-provenance-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--sd-border);
+  }
+
+  .sd-hash-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 8px;
+    background: var(--sd-surface-alt);
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius-inner);
+  }
+
+  .sd-hash-value {
+    font-family: var(--sd-font-mono);
+    font-size: 11px;
+    word-break: break-all;
+    color: var(--sd-ink);
+  }
+
+  .sd-ladder-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .sd-ladder-item {
+    padding: 8px 10px;
+    background: var(--sd-surface-alt);
+    border-left: 3px solid var(--sd-accent-1);
+    border-radius: var(--sd-radius-inner);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .sd-ladder-rung {
+    font-family: var(--sd-font-label);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--sd-accent-1);
+  }
+
+  .sd-ladder-text {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--sd-ink);
+  }
+
+  .sd-json-preview {
+    margin: 0;
+    padding: 8px 10px;
+    background: var(--sd-surface-alt);
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius-inner);
+    font-family: var(--sd-font-mono);
+    font-size: 11px;
+    color: var(--sd-ink);
+    overflow-x: auto;
+    max-height: 180px;
+  }
+}
