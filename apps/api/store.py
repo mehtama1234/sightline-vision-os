@@ -1,28 +1,46 @@
-"""In-memory content-addressed media asset store keyed by payload_sha256 (Invariant 1)."""
+"""Content-addressed media asset store backed by StorageRepository & CasBlobStore (Invariant 1)."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 
 from packages.core.c2pa import sign_c2pa_manifest, verify_c2pa_manifest
-from packages.core.models import AssetCreateRequest, AssetRecord
+from packages.core.models import AssetCreateRequest, AssetRecord, MediaType
+from packages.storage.cas import CasBlobStore
+from packages.storage.repository import SqliteRepository, StorageRepository
 
 
 class ContentAddressedAssetStore:
-    """Content-addressed store keyed by 64-hex SHA-256 digest."""
+    """Content-addressed store keyed by 64-hex SHA-256 digest, persisted to SQLite/Postgres + CAS."""
 
-    def __init__(self) -> None:
-        self._assets: dict[str, AssetRecord] = {}
+    def __init__(
+        self,
+        repository: StorageRepository | None = None,
+        cas_store: CasBlobStore | None = None,
+    ) -> None:
+        self._repository: StorageRepository = repository or SqliteRepository("sqlite:///:memory:")
+        self._cas_store: CasBlobStore = cas_store or CasBlobStore()
 
-    def register(self, request: AssetCreateRequest) -> AssetRecord:
+    @property
+    def cas_store(self) -> CasBlobStore:
+        return self._cas_store
+
+    def register(
+        self,
+        request: AssetCreateRequest,
+        *,
+        filename: str | None = None,
+        content_type: str | None = None,
+        byte_size: int | None = None,
+    ) -> AssetRecord:
         """Register or return an existing SHA-256 pinned media asset."""
-        existing = self._assets.get(request.payload_sha256)
+        existing = self._repository.get_asset(request.payload_sha256)
         if existing is not None:
             return existing
 
         manifest = sign_c2pa_manifest(
             asset_sha256=request.payload_sha256,
-            claim_generator="sightline-ingest-gateway-v1",
+            claim_generator="sightline-ingest-gateway-v2",
             actions=["c2pa.opened", "sightline.sha256_pin"],
             metadata={
                 "media_type": request.media_type,
@@ -46,15 +64,43 @@ class ContentAddressedAssetStore:
             c2pa_verified=effective_c2pa,
             c2pa_manifest=manifest,
             registered_at=datetime.now(UTC).isoformat(),
+            filename=filename,
+            content_type=content_type,
+            byte_size=byte_size,
         )
-        self._assets[request.payload_sha256] = record
-        return record
+        return self._repository.save_asset(
+            record,
+            filename=filename,
+            content_type=content_type,
+            byte_size=byte_size,
+        )
+
+    def upload_bytes(
+        self,
+        data: bytes,
+        *,
+        media_type: MediaType = "image",
+        filename: str | None = None,
+        content_type: str | None = None,
+        c2pa_verified: bool = True,
+    ) -> AssetRecord:
+        """Persist raw bytes into CasBlobStore (`data/cas/<sha[:2]>/<sha>`) and register metadata."""
+        digest, _path = self._cas_store.put_bytes(data)
+        req = AssetCreateRequest(
+            media_type=media_type,
+            payload_sha256=digest,
+            storage_uri=CasBlobStore.format_uri(digest),
+            c2pa_verified=c2pa_verified,
+        )
+        return self.register(
+            req,
+            filename=filename,
+            content_type=content_type,
+            byte_size=len(data),
+        )
 
     def get(self, payload_sha256: str) -> AssetRecord | None:
-        return self._assets.get(payload_sha256)
+        return self._repository.get_asset(payload_sha256)
 
     def count(self) -> int:
-        return len(self._assets)
-
-    def clear(self) -> None:
-        self._assets.clear()
+        return self._repository.count_assets()

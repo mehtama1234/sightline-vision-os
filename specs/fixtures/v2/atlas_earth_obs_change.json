@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "run-atlas-v2-0001",
+  "product": "atlas",
+  "input_sha256": "a094fbbcee3615ca8257b35b1b18603625cf57f06b3001c3da64946c0f8aa622",
+  "bundle_sha256": "333533be2bfa07f42a8d62774254f406885fa52d8a727ef2090d82d6a31da0aa",
+  "fundamental_limit": "sample_support",
+  "model_id": "prithvi-2.0+sar-optical-align-v2",
+  "params_hash": "4b9edeb25e126e9d2fd79c10c4897a3452eb18e5465d46e849a8664029ef78f5",
+  "c2pa_verified": true,
+  "gate_status": "PASS",
+  "review_status": "approved",
+  "claims_allowed": true,
+  "cvpr_trace": {
+    "pillar": "08-frontier-sensors-trust",
+    "subtheme": "emerging-sub-05-earth-observation-change",
+    "lab_receipt": "labs/lab08_frontier_sensors_trust.py"
+  },
+  "metrics": {
+    "modality": "multispectral_earth",
+    "bands": [
+      "B04_red",
+      "B08_nir",
+      "VV_sar"
+    ],
+    "radiometric_calibration_error_pct": 1.42,
+    "cross_band_agreement_score": 0.924,
+    "geo_or_scale_registration_px": 0.85,
+    "cloud_cover_pct": 8.4,
+    "change_area_km2": 14.82,
+    "baseline_asset_sha256": "1361e39ef4342de6d0ded72d8f74a3f71ad0a8512ddfdfd91e982f39f1729b8e",
+    "target_asset_sha256": "3407f20ee438a474883f1b59d5ca81b7d83a19973623f5f59d7c70c597a68755"
+  },
+  "change_polygons": [
+    {
+      "polygon_id": "chg-roi-001",
+      "label": "canopy_clearing_corridor",
+      "bbox_norm": [
+        0.18,
+        0.24,
+        0.52,
+        0.61
+      ],
+      "area_km2": 9.34,
+      "ndvi_delta": -0.41,
+      "sar_vv_delta_db": -3.2,
+      "confidence": 0.94
+    },
+    {
+      "polygon_id": "chg-roi-002",
+      "label": "access_road_expansion",
+      "bbox_norm": [
+        0.58,
+        0.42,
+        0.84,
+        0.72
+      ],
+      "area_km2": 5.48,
+      "ndvi_delta": -0.33,
+      "sar_vv_delta_db": -2.7,
+      "confidence": 0.91
+    }
+  ]
+}

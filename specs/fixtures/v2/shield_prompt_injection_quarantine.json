@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "run-shield-v2-0001",
+  "product": "shield",
+  "input_sha256": "7e1f8196d562ec06efb09ae66d1c8307a843ab11446b52ea829a898354460b66",
+  "bundle_sha256": "096a3e88ec82a348c3d8c7b4c9f9daee25b9f6c17fbcee8ea44c1e7a421c7e3f",
+  "fundamental_limit": "boundary_constraint",
+  "model_id": "dino-jpeg-smooth+ocr-guard-v2",
+  "params_hash": "183be167a8934d848489196b631fd0689e9bd67bd31d763a95be441d7affac14",
+  "c2pa_verified": false,
+  "gate_status": "GATED_BLOCKED",
+  "review_status": "draft_awaiting_meaning_review",
+  "claims_allowed": false,
+  "cvpr_trace": {
+    "pillar": "08-frontier-sensors-trust",
+    "subtheme": "learning-sub-04-adversarial-prompt-firewall",
+    "lab_receipt": "labs/lab08_frontier_sensors_trust.py"
+  },
+  "metrics": {
+    "perturbation_cosine_drift": 0.284,
+    "hidden_prompt_detections": 2,
+    "c2pa_tamper_detected": true,
+    "policy_profile": "strict",
+    "inspection_latency_ms": 18.4
+  },
+  "quarantine_bboxes": [
+    [
+      0.02,
+      0.01,
+      0.98,
+      0.11
+    ],
+    [
+      0.04,
+      0.89,
+      0.94,
+      0.98
+    ]
+  ]
+}

@@ -19,6 +19,7 @@ export interface WhyLadder {
 export interface ProvenanceDrawerProps {
   bundleSha256: string;
   inputAssetSha256: string;
+  parentBundleSha256?: string | null;
   c2paVerified: boolean;
   fundamentalLimit: FundamentalLimit;
   cvprSubtheme: string;
@@ -30,6 +31,7 @@ export interface ProvenanceDrawerProps {
 export const ProvenanceDrawer: React.FC<ProvenanceDrawerProps> = ({
   bundleSha256,
   inputAssetSha256,
+  parentBundleSha256,
   c2paVerified,
   fundamentalLimit,
   cvprSubtheme,
@@ -38,12 +40,15 @@ export const ProvenanceDrawer: React.FC<ProvenanceDrawerProps> = ({
   claimsAllowed,
 }) => {
   const [copied, setCopied] = useState<boolean>(false);
+  const hasParentBundle =
+    typeof parentBundleSha256 === 'string' && parentBundleSha256.trim().length > 0;
 
   const evidenceJson = useMemo(() => {
     return JSON.stringify(
       {
         bundle_sha256: bundleSha256,
         input_asset_sha256: inputAssetSha256,
+        ...(hasParentBundle ? { parent_bundle_sha256: parentBundleSha256 } : {}),
         c2pa_verified: c2paVerified,
         fundamental_limit: fundamentalLimit,
         cvpr_subtheme: cvprSubtheme,
@@ -57,6 +62,8 @@ export const ProvenanceDrawer: React.FC<ProvenanceDrawerProps> = ({
   }, [
     bundleSha256,
     inputAssetSha256,
+    hasParentBundle,
+    parentBundleSha256,
     c2paVerified,
     fundamentalLimit,
     cvprSubtheme,
@@ -141,6 +148,14 @@ export const ProvenanceDrawer: React.FC<ProvenanceDrawerProps> = ({
             {bundleSha256}
           </code>
         </div>
+        {hasParentBundle ? (
+          <div className="sd-hash-row">
+            <span className="sd-kpi-label">Parent Bundle SHA-256</span>
+            <code className="sd-hash-value" data-testid="provenance-parent-bundle-sha">
+              {parentBundleSha256}
+            </code>
+          </div>
+        ) : null}
       </div>
 
       <div className="sd-provenance-section">

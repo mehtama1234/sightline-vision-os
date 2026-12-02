@@ -283,6 +283,16 @@ def evaluate_invariant_5(
     )
 
 
+# Invariant 7 thresholds (Sightline Shield)
+SHIELD_MAX_PERTURBATION_DRIFT = 0.12
+
+# Invariant 8 thresholds (Sightline Atlas)
+ATLAS_MAX_RADIOMETRIC_ERROR_PCT = 3.0
+ATLAS_MIN_CROSS_BAND_AGREEMENT = 0.80
+ATLAS_MAX_REGISTRATION_PX = 2.0
+ATLAS_MAX_CLOUD_COVER_PCT = 35.0
+
+
 def evaluate_invariant_6(
     *,
     worker_mode: str,
@@ -291,10 +301,10 @@ def evaluate_invariant_6(
 ) -> GateEvaluation:
     """Invariant 6 — Deterministic Zero-GPU Offline Contract & Signal Desk UI Cascade Isolation."""
     reasons: list[str] = []
-    if worker_mode not in ("mock", "gpu"):
+    if worker_mode not in ("mock", "local", "gpu"):
         reasons.append(f"invalid_worker_mode={worker_mode!r}")
-    if worker_mode == "mock" and not offline_ready:
-        reasons.append("mock_mode_not_offline_ready")
+    if worker_mode in ("mock", "local") and not offline_ready:
+        reasons.append(f"{worker_mode}_mode_not_offline_ready")
     if not ui_cascade_isolated:
         reasons.append("ui_cascade_isolation_breached")
 
@@ -311,3 +321,103 @@ def evaluate_invariant_6(
             "ui_cascade_isolated": ui_cascade_isolated,
         },
     )
+
+
+def evaluate_invariant_7(
+    *,
+    perturbation_cosine_drift: float,
+    hidden_prompt_detections: int,
+    c2pa_tamper_detected: bool,
+    quarantine_bboxes: Sequence[list[float]] = (),
+    max_perturbation_drift: float = SHIELD_MAX_PERTURBATION_DRIFT,
+) -> GateEvaluation:
+    """Invariant 7 — Pre-Inference Adversarial & Visual Prompt-Injection Quarantine Gate (Sightline Shield)."""
+    reasons: list[str] = []
+
+    if not math.isfinite(perturbation_cosine_drift) or not (0.0 <= perturbation_cosine_drift <= 1.0):
+        reasons.append(f"perturbation_cosine_drift_out_of_range={perturbation_cosine_drift}")
+    elif perturbation_cosine_drift > max_perturbation_drift:
+        reasons.append(
+            f"perturbation_cosine_drift={perturbation_cosine_drift:.4f}>{max_perturbation_drift}"
+        )
+    if hidden_prompt_detections > 0:
+        reasons.append(f"hidden_prompt_detections={hidden_prompt_detections}>0")
+    if c2pa_tamper_detected:
+        reasons.append("c2pa_tamper_detected=True")
+
+    invalid_boxes = [box for box in quarantine_bboxes if not is_valid_normalized_bbox(box)]
+    if invalid_boxes:
+        reasons.append(f"invalid_quarantine_bboxes={len(invalid_boxes)}")
+
+    passed = len(reasons) == 0
+    return GateEvaluation(
+        invariant_id=7,
+        name="shield_adversarial_and_prompt_injection_gate",
+        passed=passed,
+        gate_status="PASS" if passed else "GATED_BLOCKED",
+        reasons=reasons,
+        details={
+            "perturbation_cosine_drift": round(float(perturbation_cosine_drift), 6),
+            "hidden_prompt_detections": int(hidden_prompt_detections),
+            "c2pa_tamper_detected": bool(c2pa_tamper_detected),
+            "quarantine_bbox_count": len(quarantine_bboxes),
+            "max_perturbation_drift": max_perturbation_drift,
+        },
+    )
+
+
+def evaluate_invariant_8(
+    *,
+    radiometric_calibration_error_pct: float,
+    cross_band_agreement_score: float,
+    geo_or_scale_registration_px: float,
+    cloud_cover_pct: float = 0.0,
+) -> GateEvaluation:
+    """Invariant 8 — Multi-Spectral Radiometric, Registration & Cross-Band Calibration Gate (Sightline Atlas)."""
+    reasons: list[str] = []
+    needs_calibration = False
+    hard_blocked = False
+
+    if radiometric_calibration_error_pct > ATLAS_MAX_RADIOMETRIC_ERROR_PCT:
+        reasons.append(
+            f"radiometric_calibration_error_pct={radiometric_calibration_error_pct:.3f}>{ATLAS_MAX_RADIOMETRIC_ERROR_PCT}"
+        )
+        needs_calibration = True
+    if not (0.0 <= cross_band_agreement_score <= 1.0):
+        reasons.append(f"cross_band_agreement_score_out_of_range={cross_band_agreement_score}")
+        hard_blocked = True
+    elif cross_band_agreement_score < ATLAS_MIN_CROSS_BAND_AGREEMENT:
+        reasons.append(
+            f"cross_band_agreement_score={cross_band_agreement_score:.3f}<{ATLAS_MIN_CROSS_BAND_AGREEMENT}"
+        )
+        hard_blocked = True
+    if geo_or_scale_registration_px > ATLAS_MAX_REGISTRATION_PX:
+        reasons.append(
+            f"geo_or_scale_registration_px={geo_or_scale_registration_px:.3f}>{ATLAS_MAX_REGISTRATION_PX}"
+        )
+        needs_calibration = True
+    if cloud_cover_pct > ATLAS_MAX_CLOUD_COVER_PCT:
+        reasons.append(f"cloud_cover_pct={cloud_cover_pct:.2f}>{ATLAS_MAX_CLOUD_COVER_PCT}")
+        needs_calibration = True
+
+    if not reasons:
+        status: GateStatus = "PASS"
+    elif needs_calibration and not hard_blocked:
+        status = "CALIBRATION_REQUIRED"
+    else:
+        status = "GATED_BLOCKED"
+
+    return GateEvaluation(
+        invariant_id=8,
+        name="atlas_radiometric_and_cross_band_calibration_gate",
+        passed=len(reasons) == 0,
+        gate_status=status,
+        reasons=reasons,
+        details={
+            "radiometric_calibration_error_pct": radiometric_calibration_error_pct,
+            "cross_band_agreement_score": cross_band_agreement_score,
+            "geo_or_scale_registration_px": geo_or_scale_registration_px,
+            "cloud_cover_pct": cloud_cover_pct,
+        },
+    )
+

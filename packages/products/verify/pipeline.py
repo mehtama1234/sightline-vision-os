@@ -19,8 +19,18 @@ class VerifyPipeline:
     def __init__(self, orchestrator: DeterministicDagOrchestrator) -> None:
         self._orchestrator = orchestrator
 
-    def run(self, request: VerifyQueryRequest) -> dict[str, Any]:
+    def run(
+        self,
+        request: VerifyQueryRequest,
+        *,
+        parent_bundle_sha256: str | None = None,
+        upstream_shield_blocked: bool = False,
+    ) -> dict[str, Any]:
         params = request.model_dump(mode="json")
+        if parent_bundle_sha256 is not None:
+            params["parent_bundle_sha256"] = parent_bundle_sha256
+        if upstream_shield_blocked:
+            params["upstream_shield_blocked"] = True
         params_hash = compute_params_hash(params)
 
         nodes = [
@@ -45,31 +55,38 @@ class VerifyPipeline:
             gate_check=_gate_check,
         )
 
-        vlm_out = dag_res.node_results["vlm"].output
+        vlm_node = dag_res.node_results["vlm"]
+        vlm_out = vlm_node.output
         enforced_claims = [enforce_claim_gate(c).model_dump(mode="json") for c in vlm_out["grounded_claims"]]
+        if upstream_shield_blocked:
+            enforced_claims = [{**c, "claims_allowed": False} for c in enforced_claims]
         inv2_gate = dag_res.gate_evaluations[0]
 
         verified_claims = sum(1 for c in enforced_claims if c["claims_allowed"])
         blocked_claims = len(enforced_claims) - verified_claims
-        any_claim_allowed = verified_claims > 0 and inv2_gate.passed
+        any_claim_allowed = verified_claims > 0 and inv2_gate.passed and not upstream_shield_blocked
+        effective_gate_status = "GATED_BLOCKED" if upstream_shield_blocked else inv2_gate.gate_status
 
-        metrics = {
+        metrics: dict[str, Any] = {
             **vlm_out["metrics"],
             "total_claims": len(enforced_claims),
             "verified_claims": verified_claims,
             "blocked_hallucinations": blocked_claims,
         }
+        if upstream_shield_blocked:
+            metrics["upstream_shield_blocked"] = True
 
+        run_id = f"run-verify-{params_hash[:8]}"
         bundle_doc: dict[str, Any] = {
             "schema_version": "1.0.0",
-            "run_id": f"run-verify-{params_hash[:8]}",
+            "run_id": run_id,
             "product": "verify",
             "input_sha256": request.asset_sha256,
             "fundamental_limit": "incentive_or_proxy_gap",
-            "model_id": self.model_version,
+            "model_id": vlm_node.model_id,
             "params_hash": params_hash,
-            "c2pa_verified": True,
-            "gate_status": inv2_gate.gate_status,
+            "c2pa_verified": not upstream_shield_blocked,
+            "gate_status": effective_gate_status,
             "review_status": "approved" if any_claim_allowed else "draft_awaiting_meaning_review",
             "claims_allowed": any_claim_allowed,
             "cvpr_trace": {
@@ -80,14 +97,18 @@ class VerifyPipeline:
             "metrics": metrics,
             "grounded_claims": enforced_claims,
         }
+        if parent_bundle_sha256 is not None:
+            bundle_doc["parent_bundle_sha256"] = parent_bundle_sha256
+
         evidence_bundle = build_evidence_bundle(bundle_doc)
         inv1_gate = evaluate_invariant_1(evidence_bundle)
 
         return {
+            "run_id": run_id,
             "question": request.question,
             "grounded_claims": enforced_claims,
             "metrics": metrics,
-            "gate_status": inv2_gate.gate_status,
+            "gate_status": effective_gate_status,
             "gate_evaluations": [
                 inv1_gate.model_dump(mode="json"),
                 inv2_gate.model_dump(mode="json"),

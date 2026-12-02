@@ -93,41 +93,53 @@ class ReflexController:
             self._history = self._history[-250:]
         return frame
 
-    def build_session_evidence_bundle(self) -> dict[str, Any]:
+    def build_session_evidence_bundle(
+        self,
+        *,
+        parent_bundle_sha256: str | None = None,
+    ) -> dict[str, Any]:
         """Emit a canonical Evidence Bundle summarizing recent Reflex frames."""
         samples = [f.model_dump(mode="json") for f in self._history[-10:]]
         if not samples:
             samples = [self.next_frame().model_dump(mode="json")]
 
         safe_hold_triggered = any(s["safety_state"] == "SAFE_HOLD" for s in samples)
-        params_hash = compute_params_hash(
-            {"frame_count": len(samples), "last_seq": samples[-1]["frame_seq"]}
-        )
-        bundle = build_evidence_bundle(
-            {
-                "schema_version": "1.0.0",
-                "run_id": f"run-reflex-{params_hash[:8]}",
-                "product": "reflex",
-                "input_sha256": self._asset_sha256,
-                "fundamental_limit": "feedback_or_delay",
-                "model_id": self.model_version,
-                "params_hash": params_hash,
-                "c2pa_verified": True,
-                "gate_status": "SAFE_HOLD" if safe_hold_triggered else "PASS",
-                "review_status": "draft_awaiting_meaning_review",
-                "claims_allowed": False,
-                "cvpr_trace": {
-                    "pillar": "06-embodied-vision-action",
-                    "subtheme": "dual-system-vla-control",
-                    "lab_receipt": "labs/lab06_embodied_vision_action.py",
-                },
-                "metrics": {
-                    "loop_hz": 50.0,
-                    "budget_system1_ms": 20.0,
-                    "budget_system2_ms": 200.0,
-                    "safe_hold_triggered": safe_hold_triggered,
-                },
-                "telemetry_samples": samples,
-            }
-        )
+        hash_payload: dict[str, Any] = {
+            "frame_count": len(samples),
+            "last_seq": samples[-1]["frame_seq"],
+            "safe_hold_triggered": safe_hold_triggered,
+        }
+        if parent_bundle_sha256 is not None:
+            hash_payload["parent_bundle_sha256"] = parent_bundle_sha256
+        params_hash = compute_params_hash(hash_payload)
+
+        bundle_doc: dict[str, Any] = {
+            "schema_version": "1.0.0",
+            "run_id": f"run-reflex-{params_hash[:8]}",
+            "product": "reflex",
+            "input_sha256": self._asset_sha256,
+            "fundamental_limit": "feedback_or_delay",
+            "model_id": self.model_version,
+            "params_hash": params_hash,
+            "c2pa_verified": True,
+            "gate_status": "SAFE_HOLD" if safe_hold_triggered else "PASS",
+            "review_status": "draft_awaiting_meaning_review",
+            "claims_allowed": False,
+            "cvpr_trace": {
+                "pillar": "06-embodied-vision-action",
+                "subtheme": "dual-system-vla-control",
+                "lab_receipt": "labs/lab06_embodied_vision_action.py",
+            },
+            "metrics": {
+                "loop_hz": 50.0,
+                "budget_system1_ms": 20.0,
+                "budget_system2_ms": 200.0,
+                "safe_hold_triggered": safe_hold_triggered,
+            },
+            "telemetry_samples": samples,
+        }
+        if parent_bundle_sha256 is not None:
+            bundle_doc["parent_bundle_sha256"] = parent_bundle_sha256
+
+        bundle = build_evidence_bundle(bundle_doc)
         return bundle.model_dump(mode="json", exclude_none=True)

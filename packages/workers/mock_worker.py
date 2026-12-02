@@ -10,6 +10,7 @@ from typing import Any
 from packages.core.c2pa import sign_c2pa_manifest
 from packages.core.invariants import (
     EDGE_MAX_TTA_DRIFT_SCORE,
+    SHIELD_MAX_PERTURBATION_DRIFT,
     enforce_claim_gate,
     enforce_reflex_interlock,
 )
@@ -26,6 +27,8 @@ POOL_MODEL_IDS: dict[str, str] = {
     "vlm": "qwen2.5-vl-72b+grpo-swap-verifier",
     "world_sim": "groot-n1-sys2+onnx-int4-reflex-50hz",
     "edge_tta": "prithvi-eo-int4+bounded-tta-v1",
+    "shield_guard": "dino-jpeg-smooth+ocr-guard-v2",
+    "atlas_eo": "prithvi-2.0+sar-optical-align-v2",
 }
 
 
@@ -55,6 +58,8 @@ class MockVisionWorker(VisionWorker):
             "vlm": self._infer_vlm,
             "world_sim": self._infer_world_sim,
             "edge_tta": self._infer_edge_tta,
+            "shield_guard": self._infer_shield_guard,
+            "atlas_eo": self._infer_atlas_eo,
         }
         handler = dispatch[request.pool]
         return handler(request)
@@ -312,3 +317,109 @@ class MockVisionWorker(VisionWorker):
                 "channels": channel_map.get(modality, ["raw_sensor_channel"]),
             },
         )
+
+    def _infer_shield_guard(self, request: WorkerRequest) -> WorkerResult:
+        fixture = self._fixture("v2/shield_prompt_injection_quarantine.json")
+        is_quarantine_fixture = request.input_sha256 == fixture["input_sha256"]
+
+        override_drift = request.params.get("perturbation_cosine_drift")
+        override_hidden = request.params.get("hidden_prompt_detections")
+        override_c2pa = request.params.get("c2pa_tamper_detected")
+
+        if override_drift is not None:
+            drift = float(override_drift)
+        elif is_quarantine_fixture:
+            drift = float(fixture["metrics"]["perturbation_cosine_drift"])
+        else:
+            drift = 0.031
+
+        if override_hidden is not None:
+            hidden = int(override_hidden)
+        elif is_quarantine_fixture:
+            hidden = int(fixture["metrics"]["hidden_prompt_detections"])
+        else:
+            hidden = 0
+
+        if override_c2pa is not None:
+            c2pa_tamper = bool(override_c2pa)
+        elif is_quarantine_fixture:
+            c2pa_tamper = bool(fixture["metrics"]["c2pa_tamper_detected"])
+        else:
+            c2pa_tamper = False
+
+        triggered = (
+            drift > SHIELD_MAX_PERTURBATION_DRIFT or hidden > 0 or c2pa_tamper
+        )
+        quarantine_bboxes: list[list[float]] = (
+            list(fixture.get("quarantine_bboxes", [[0.02, 0.01, 0.98, 0.11]]))
+            if triggered
+            else []
+        )
+
+        metrics: dict[str, Any] = {
+            "perturbation_cosine_drift": round(drift, 5),
+            "hidden_prompt_detections": hidden,
+            "c2pa_tamper_detected": c2pa_tamper,
+            "policy_profile": str(request.params.get("policy_profile", "strict")),
+            "inspection_latency_ms": 18.4,
+        }
+        return WorkerResult(
+            pool="shield_guard",
+            worker_mode="mock",
+            model_id=POOL_MODEL_IDS["shield_guard"],
+            latency_ms=18.4,
+            fixture_source="v2/shield_prompt_injection_quarantine.json",
+            output={
+                "metrics": metrics,
+                "quarantine_bboxes": quarantine_bboxes,
+            },
+        )
+
+    def _infer_atlas_eo(self, request: WorkerRequest) -> WorkerResult:
+        fixture = self._fixture("v2/atlas_earth_obs_change.json")
+        base_metrics = dict(fixture["metrics"])
+        modality = str(request.params.get("modality", base_metrics["modality"]))
+        bands = list(request.params.get("bands") or base_metrics["bands"])
+
+        rad_err = float(
+            request.params["radiometric_calibration_error_pct"]
+            if request.params.get("radiometric_calibration_error_pct") is not None
+            else base_metrics["radiometric_calibration_error_pct"]
+        )
+        cross_band = float(
+            request.params["cross_band_agreement_score"]
+            if request.params.get("cross_band_agreement_score") is not None
+            else base_metrics["cross_band_agreement_score"]
+        )
+        reg_px = float(
+            request.params["geo_or_scale_registration_px"]
+            if request.params.get("geo_or_scale_registration_px") is not None
+            else base_metrics["geo_or_scale_registration_px"]
+        )
+        cloud_pct = float(
+            request.params["cloud_cover_pct"]
+            if request.params.get("cloud_cover_pct") is not None
+            else base_metrics.get("cloud_cover_pct", 8.4)
+        )
+
+        metrics: dict[str, Any] = {
+            "modality": modality,
+            "bands": bands,
+            "radiometric_calibration_error_pct": round(rad_err, 4),
+            "cross_band_agreement_score": round(cross_band, 4),
+            "geo_or_scale_registration_px": round(reg_px, 4),
+            "cloud_cover_pct": round(cloud_pct, 2),
+            "change_area_km2": float(base_metrics.get("change_area_km2", 14.82)),
+        }
+        return WorkerResult(
+            pool="atlas_eo",
+            worker_mode="mock",
+            model_id=POOL_MODEL_IDS["atlas_eo"],
+            latency_ms=64.2,
+            fixture_source="v2/atlas_earth_obs_change.json",
+            output={
+                "metrics": metrics,
+                "change_polygons": list(fixture.get("change_polygons", [])),
+            },
+        )
+

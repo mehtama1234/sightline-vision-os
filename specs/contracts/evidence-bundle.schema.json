@@ -23,7 +23,7 @@
     "run_id": { "type": "string", "minLength": 4 },
     "product": {
       "type": "string",
-      "enum": ["spatial", "studio", "verify", "reflex", "edge"]
+      "enum": ["spatial", "studio", "verify", "reflex", "edge", "shield", "atlas"]
     },
     "input_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
     "bundle_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },

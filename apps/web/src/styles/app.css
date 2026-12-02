@@ -533,6 +533,97 @@
     display: none;
   }
 
+  /* v2 Workspace Extensions: Upload, Run History, Flywheel Chain, Atlas Changes */
+  .sl-upload-input {
+    font-family: var(--sd-font-mono);
+    font-size: 12px;
+    color: var(--sd-ink);
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .sl-runs-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    min-width: 0;
+  }
+
+  .sl-run-item {
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius-inner);
+    padding: 8px 10px;
+    background: var(--sd-surface-alt);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .sl-run-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .sl-flywheel-chain {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sl-flywheel-stage {
+    background: var(--sd-surface);
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+    color: var(--sd-ink);
+    cursor: pointer;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .sl-flywheel-stage:hover {
+    border-color: var(--sd-border-strong);
+    background: var(--sd-surface-alt);
+  }
+
+  .sl-flywheel-stage--active {
+    border-color: var(--sd-accent-1);
+    background: var(--sd-accent-soft);
+  }
+
+  .sl-flywheel-hash {
+    font-family: var(--sd-font-mono);
+    font-size: 11px;
+    color: var(--sd-muted);
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
+
+  .sl-flywheel-arrow {
+    font-family: var(--sd-font-label);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--sd-accent-1);
+  }
+
   /* Responsive Tablet / Mobile (including 390x844) */
   @media (max-width: 1023px) {
     .sl-mobile-only {
@@ -581,6 +672,10 @@
 
     .sl-asset-queue-desktop {
       display: none;
+    }
+
+    .sl-flywheel-chain {
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .sl-inspector {

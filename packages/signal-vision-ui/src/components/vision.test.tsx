@@ -121,6 +121,40 @@ describe('CoordEvidenceCanvas', () => {
     fireEvent.click(boxEl);
     expect(onSelect).toHaveBeenCalledWith('clm-02');
   });
+
+  it('supports optional Shield labels across header, badges, crop loupe, and claim rows', () => {
+    render(
+      <CoordEvidenceCanvas
+        imageSrc="s3://sightline-mock/shield/doc.png"
+        imageWidth={1024}
+        imageHeight={768}
+        boxes={boxes}
+        eyebrow="Sightline Shield · Invariant-7 Adversarial Firewall"
+        title="Quarantine Evidence Canvas"
+        passLabel="CLEAN REGION"
+        blockedLabel="BLOCKED: INJECTION DETECTED"
+      />,
+    );
+
+    expect(
+      screen.getByText('Sightline Shield · Invariant-7 Adversarial Firewall'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Quarantine Evidence Canvas')).toBeInTheDocument();
+    expect(screen.getByText('1 CLEAN REGION')).toBeInTheDocument();
+    expect(screen.getByText('1 BLOCKED: INJECTION DETECTED')).toBeInTheDocument();
+
+    const listItems = screen.getAllByRole('listitem');
+    expect(listItems[0]).toHaveTextContent('CLEAN REGION');
+    expect(listItems[1]).toHaveTextContent('BLOCKED: INJECTION DETECTED');
+
+    fireEvent.mouseEnter(screen.getByTestId('coord-box-clm-01'));
+    expect(screen.getByTestId('coord-crop-loupe')).toHaveTextContent('CLEAN REGION');
+
+    fireEvent.mouseEnter(screen.getByTestId('coord-box-clm-02'));
+    expect(screen.getByTestId('coord-crop-loupe')).toHaveTextContent(
+      'BLOCKED: INJECTION DETECTED',
+    );
+  });
 });
 
 describe('ControlGraphStage', () => {
@@ -262,6 +296,57 @@ describe('SensorSpectrumViewer', () => {
     expect(screen.getByTestId('sensor-rollback-alert')).toBeInTheDocument();
     expect(screen.getByTestId('sensor-quant-pill')).toHaveTextContent('FP4 BLOCKED');
   });
+
+  it('supports scientific_microscopy modality and optional Atlas labels', () => {
+    const { rerender } = render(
+      <SensorSpectrumViewer
+        modality="scientific_microscopy"
+        channels={[
+          { id: 'dapi', label: 'DAPI-405nm', active: true },
+          { id: 'gfp', label: 'GFP-488nm', active: true },
+        ]}
+        ttaDriftScore={0.18}
+        ttaRollbackTriggered={false}
+        quantization={{ precision: 'FP16', accuracyDeltaPct: 0.4, latencyMs: 14.5 }}
+        eyebrowPrefix="Sightline Atlas"
+        title="Multi-Band Instrument & Calibration Viewer"
+        driftGaugeLabel="Radiometric Calibration Drift Gauge"
+        statusPassLabel="CALIBRATION VERIFIED"
+        statusBlockedLabel="CALIBRATION REQUIRED"
+        rollbackBannerText="INVARIANT-8 CALIBRATION GATE: RECALIBRATION REQUIRED"
+      />,
+    );
+
+    expect(screen.getByText('Sightline Atlas · Scientific Microscopy')).toBeInTheDocument();
+    expect(screen.getByText('Multi-Band Instrument & Calibration Viewer')).toBeInTheDocument();
+    expect(screen.getByText('Radiometric Calibration Drift Gauge')).toBeInTheDocument();
+    expect(screen.getByTestId('sensor-tta-pill')).toHaveTextContent('CALIBRATION VERIFIED');
+    expect(screen.queryByTestId('sensor-rollback-alert')).not.toBeInTheDocument();
+
+    rerender(
+      <SensorSpectrumViewer
+        modality="scientific_microscopy"
+        channels={[
+          { id: 'dapi', label: 'DAPI-405nm', active: true },
+          { id: 'gfp', label: 'GFP-488nm', active: false },
+        ]}
+        ttaDriftScore={0.82}
+        ttaRollbackTriggered={true}
+        quantization={{ precision: 'FP16', accuracyDeltaPct: 0.4, latencyMs: 14.5 }}
+        eyebrowPrefix="Sightline Atlas"
+        title="Multi-Band Instrument & Calibration Viewer"
+        driftGaugeLabel="Radiometric Calibration Drift Gauge"
+        statusPassLabel="CALIBRATION VERIFIED"
+        statusBlockedLabel="CALIBRATION REQUIRED"
+        rollbackBannerText="INVARIANT-8 CALIBRATION GATE: RECALIBRATION REQUIRED"
+      />,
+    );
+
+    expect(screen.getByTestId('sensor-tta-pill')).toHaveTextContent('CALIBRATION REQUIRED');
+    expect(screen.getByTestId('sensor-rollback-alert')).toHaveTextContent(
+      'INVARIANT-8 CALIBRATION GATE: RECALIBRATION REQUIRED',
+    );
+  });
 });
 
 describe('ProvenanceDrawer', () => {
@@ -297,6 +382,48 @@ describe('ProvenanceDrawer', () => {
     expect(screen.getByTestId('provenance-json-preview')).toHaveTextContent(
       '1730097f2179a94a236865808bccec685dd92147a523c0c2f1e7a83e46285adb',
     );
+    expect(screen.queryByTestId('provenance-parent-bundle-sha')).not.toBeInTheDocument();
+    expect(screen.getByTestId('provenance-json-preview').textContent).not.toContain(
+      'parent_bundle_sha256',
+    );
+  });
+
+  it('renders Parent Bundle SHA-256 row and includes parent_bundle_sha256 in JSON when parentBundleSha256 is provided', () => {
+    const parentSha = '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
+    const baseProps = {
+      bundleSha256: '1730097f2179a94a236865808bccec685dd92147a523c0c2f1e7a83e46285adb',
+      inputAssetSha256: '45724fb388c0f04928debe373d754b4101762f8fd91dd5916def67188d39e8d2',
+      c2paVerified: true,
+      fundamentalLimit: 'information' as const,
+      cvprSubtheme: 'adversarial-firewall',
+      reviewStatus: 'draft_awaiting_meaning_review' as const,
+      claimsAllowed: false,
+      whyLadder: {
+        whatChanged: 'Chained Shield inspection directly onto the upstream Reflex bundle.',
+        whyItHelps: 'Preserves cryptographic lineage between consecutive stage outputs.',
+        whyThatMatters: 'Eliminates provenance gaps across multi-stage visual pipelines.',
+        simplePicture: 'Like stamping each customs form with the serial number of the previous seal.',
+        disproofTest: 'Fail if parent_bundle_sha256 does not match the upstream bundle SHA-256.',
+      },
+    };
+
+    const { rerender } = render(
+      <ProvenanceDrawer {...baseProps} parentBundleSha256={parentSha} />,
+    );
+
+    expect(screen.getByText('Parent Bundle SHA-256')).toBeInTheDocument();
+    expect(screen.getByTestId('provenance-parent-bundle-sha')).toHaveTextContent(parentSha);
+    const jsonPreview = JSON.parse(
+      screen.getByTestId('provenance-json-preview').textContent ?? '{}',
+    );
+    expect(jsonPreview.parent_bundle_sha256).toBe(parentSha);
+
+    rerender(<ProvenanceDrawer {...baseProps} parentBundleSha256={null} />);
+    expect(screen.queryByTestId('provenance-parent-bundle-sha')).not.toBeInTheDocument();
+    const jsonPreviewWithoutParent = JSON.parse(
+      screen.getByTestId('provenance-json-preview').textContent ?? '{}',
+    );
+    expect(jsonPreviewWithoutParent).not.toHaveProperty('parent_bundle_sha256');
   });
 });
 

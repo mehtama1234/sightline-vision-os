@@ -1,12 +1,22 @@
 import type {
   AssetCreateRequest,
   AssetRecord,
+  AssetUploadResponse,
+  AtlasAnalyzeRequest,
+  AtlasAnalyzeResponse,
   EdgeTtaHeartbeatRequest,
   EdgeTtaHeartbeatResponse,
   EvidenceBundle,
+  FlywheelChainRequest,
+  FlywheelChainResponse,
   HealthResponse,
+  MediaType,
   ProductName,
   ResearchTraceResponse,
+  RunDetail,
+  RunsListResponse,
+  ShieldInspectRequest,
+  ShieldInspectResponse,
   SpatialReconstructRequest,
   SpatialReconstructResponse,
   StudioGenerateRequest,
@@ -50,6 +60,48 @@ export function registerAsset(payload: AssetCreateRequest): Promise<AssetRecord>
   });
 }
 
+/**
+ * Multipart binary upload to `POST /v1/assets/upload`.
+ * Deliberately omits `Content-Type` so the browser sets the multipart boundary.
+ */
+export async function uploadAsset(
+  file: File,
+  mediaType: MediaType = 'image',
+  c2paVerified = true,
+): Promise<AssetUploadResponse> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('media_type', mediaType);
+  form.append('c2pa_verified', String(c2paVerified));
+
+  const response = await fetch(`${API_BASE_URL}/v1/assets/upload`, {
+    method: 'POST',
+    body: form,
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => response.statusText);
+    throw new Error(`API ${response.status} on /v1/assets/upload: ${detail}`);
+  }
+  return (await response.json()) as AssetUploadResponse;
+}
+
+export function fetchRuns(params?: {
+  product?: ProductName;
+  limit?: number;
+  offset?: number;
+}): Promise<RunsListResponse> {
+  const search = new URLSearchParams();
+  if (params?.product) search.set('product', params.product);
+  if (params?.limit !== undefined) search.set('limit', String(params.limit));
+  if (params?.offset !== undefined) search.set('offset', String(params.offset));
+  const query = search.toString();
+  return apiJson<RunsListResponse>(`/v1/runs${query ? `?${query}` : ''}`);
+}
+
+export function fetchRun(runId: string): Promise<RunDetail> {
+  return apiJson<RunDetail>(`/v1/runs/${encodeURIComponent(runId)}`);
+}
+
 export function reconstructSpatial(
   payload: SpatialReconstructRequest,
 ): Promise<SpatialReconstructResponse> {
@@ -72,6 +124,27 @@ export function sendEdgeHeartbeat(
   payload: EdgeTtaHeartbeatRequest,
 ): Promise<EdgeTtaHeartbeatResponse> {
   return apiJson<EdgeTtaHeartbeatResponse>('/v1/edge/tta-heartbeat', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function inspectShield(payload: ShieldInspectRequest): Promise<ShieldInspectResponse> {
+  return apiJson<ShieldInspectResponse>('/v1/shield/inspect', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function analyzeAtlas(payload: AtlasAnalyzeRequest): Promise<AtlasAnalyzeResponse> {
+  return apiJson<AtlasAnalyzeResponse>('/v1/atlas/analyze', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function runFlywheelChain(payload: FlywheelChainRequest): Promise<FlywheelChainResponse> {
+  return apiJson<FlywheelChainResponse>('/v1/flywheel/chain', {
     method: 'POST',
     body: JSON.stringify(payload),
   });

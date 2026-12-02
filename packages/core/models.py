@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 SHA256Str = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 
-ProductName = Literal["spatial", "studio", "verify", "reflex", "edge"]
+ProductName = Literal["spatial", "studio", "verify", "reflex", "edge", "shield", "atlas"]
 FundamentalLimit = Literal[
     "information",
     "waiting_or_movement",
@@ -28,9 +28,25 @@ EdgeModality = Literal[
     "multispectral_earth",
     "pathology_wsi",
 ]
+AtlasModality = Literal[
+    "multispectral_earth",
+    "sar_backscatter",
+    "scientific_microscopy",
+]
+ShieldPolicyProfile = Literal["strict", "standard"]
 QuantizationPrecision = Literal["FP32", "FP16", "FP8", "INT4", "FP4"]
-WorkerMode = Literal["mock", "gpu"]
-WorkerPool = Literal["perception", "geometry", "generation", "vlm", "world_sim", "edge_tta"]
+WorkerMode = Literal["mock", "local", "gpu"]
+StorageBackend = Literal["sqlite", "postgresql"]
+WorkerPool = Literal[
+    "perception",
+    "geometry",
+    "generation",
+    "vlm",
+    "world_sim",
+    "edge_tta",
+    "shield_guard",
+    "atlas_eo",
+]
 
 FUNDAMENTAL_LIMITS: frozenset[str] = frozenset(
     {
@@ -111,7 +127,7 @@ class ReflexTelemetryFrame(BaseModel):
 class GateEvaluation(BaseModel):
     """Structured result from a non-compensatory Invariant Gate evaluator."""
 
-    invariant_id: int = Field(ge=1, le=6)
+    invariant_id: int = Field(ge=1, le=8)
     name: str
     passed: bool
     gate_status: GateStatus
@@ -143,6 +159,7 @@ class HealthResponse(BaseModel):
 
     status: Literal["ok", "degraded"]
     worker_mode: WorkerMode
+    storage_backend: StorageBackend
     version: str
 
 
@@ -156,7 +173,7 @@ class AssetCreateRequest(BaseModel):
 
 
 class AssetRecord(BaseModel):
-    """POST /v1/assets 201 Created response."""
+    """POST /v1/assets and POST /v1/assets/upload 201 Created response."""
 
     asset_id: str
     media_type: MediaType
@@ -165,6 +182,9 @@ class AssetRecord(BaseModel):
     c2pa_verified: bool
     c2pa_manifest: C2PAManifest
     registered_at: str
+    filename: str | None = None
+    content_type: str | None = None
+    byte_size: int | None = None
 
 
 class SpatialReconstructRequest(BaseModel):
@@ -204,6 +224,48 @@ class EdgeTtaHeartbeatRequest(BaseModel):
     quantization_precision: QuantizationPrecision
     accuracy_delta_pct: float
     c2pa_verified: bool = True
+
+
+class ShieldInspectRequest(BaseModel):
+    """POST /v1/shield/inspect request body (Product 6 — Invariant 7)."""
+
+    asset_sha256: SHA256Str
+    policy_profile: ShieldPolicyProfile = "strict"
+    check_c2pa: bool = True
+    perturbation_cosine_drift: float | None = Field(default=None, ge=0.0, le=1.0)
+    hidden_prompt_detections: int | None = Field(default=None, ge=0)
+    c2pa_tamper_detected: bool | None = None
+
+
+class AtlasAnalyzeRequest(BaseModel):
+    """POST /v1/atlas/analyze request body (Product 7 — Invariant 8)."""
+
+    baseline_asset_sha256: SHA256Str
+    target_asset_sha256: SHA256Str
+    modality: AtlasModality = "multispectral_earth"
+    bands: list[str] = Field(default_factory=lambda: ["B04_red", "B08_nir", "VV_sar"])
+    radiometric_calibration_error_pct: float | None = Field(default=None, ge=0.0)
+    cross_band_agreement_score: float | None = Field(default=None, ge=0.0, le=1.0)
+    geo_or_scale_registration_px: float | None = Field(default=None, ge=0.0)
+    cloud_cover_pct: float | None = Field(default=None, ge=0.0, le=100.0)
+
+
+class FlywheelChainRequest(BaseModel):
+    """POST /v1/flywheel/chain request body (Spatial -> Reflex -> Shield -> Verify)."""
+
+    asset_sha256: SHA256Str
+    view_count: int = Field(default=24, ge=2)
+    question: str = Field(
+        default="Verify scene geometry, calibration clearances, and safety zones",
+        min_length=1,
+    )
+    inject_reflex_fault: Literal["system1_latency", "system2_latency", "kinematic_bounds"] | None = None
+    shield_policy: ShieldPolicyProfile = "strict"
+    redaction_policy_version: str = Field(default="redaction-v2.0", min_length=1)
+    # Optional shield overrides for deterministic end-to-end block/pass testing
+    shield_perturbation_cosine_drift: float | None = Field(default=None, ge=0.0, le=1.0)
+    shield_hidden_prompt_detections: int | None = Field(default=None, ge=0)
+    shield_c2pa_tamper_detected: bool | None = None
 
 
 class WhyLadder(BaseModel):

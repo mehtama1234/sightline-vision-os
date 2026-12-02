@@ -54,7 +54,8 @@ class EdgePipeline:
             gate_check=_gate_check,
         )
 
-        edge_out = dag_res.node_results["edge_tta"].output
+        edge_node = dag_res.node_results["edge_tta"]
+        edge_out = edge_node.output
         metrics = edge_out["metrics"]
         inv5_gate = dag_res.gate_evaluations[0]
 
@@ -64,7 +65,7 @@ class EdgePipeline:
             "product": "edge",
             "input_sha256": input_sha256,
             "fundamental_limit": "sample_support",
-            "model_id": self.model_version,
+            "model_id": edge_node.model_id,
             "params_hash": params_hash,
             "c2pa_verified": request.c2pa_verified,
             "gate_status": inv5_gate.gate_status,

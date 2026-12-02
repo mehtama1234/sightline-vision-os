@@ -234,6 +234,90 @@ PINNED_RESEARCH_TRACES: dict[ProductName, ResearchTraceResponse] = {
             ),
         ),
     ),
+    "shield": ResearchTraceResponse(
+        product="shield",
+        pillar="08-frontier-sensors-trust",
+        subtheme="learning-sub-04-adversarial-prompt-firewall",
+        lab_receipt="labs/lab08_frontier_sensors_trust.py",
+        lab_metrics_summary="100% C2PA tamper detection (lab08) + learning-sub-04 (17 papers, 0.0% lab share, 35.3% code)",
+        paper_count=17,
+        lab_share_pct=0.0,
+        code_rate_pct=35.3,
+        source_repo="mehtama1234/cv-conference-analysis",
+        source_commit="8e5fe24",
+        source_path="research/subtheme_intelligence.json",
+        source_sha256="04e8c36da2d380d01477af573403b9dbc9aec335436109eed499626b3e015902",
+        inspection_scope="complete_source_read",
+        fundamental_limit="boundary_constraint",
+        why_ladder=WhyLadder(
+            what_changed=(
+                "Added a pre-inference firewall combining JPEG-resampling patch cosine drift, "
+                "low-contrast border-strip text detection, and cryptographic C2PA manifest verification "
+                "before pixels reach downstream vision-language models."
+            ),
+            why_it_helps=(
+                "Re-encoding pixels through lossy smoothing attenuates high-frequency adversarial "
+                "perturbations so feature vectors shift sharply, while border-strip edge scanning "
+                "isolates hidden white-on-white instructions before a language decoder can read them."
+            ),
+            why_that_matters=(
+                "Unchecked pixels cross the trust boundary directly into token space, creating a "
+                "hard boundary_constraint where imperceptible noise or hidden text hijacks tool calls."
+            ),
+            fundamental_limit="boundary_constraint",
+            simple_picture=(
+                "Imagine an airport baggage X-ray and passport UV lamp at the gate: invisible ink "
+                "and forged seals are stopped at the checkpoint before anyone boards the plane."
+            ),
+            disproof_test=(
+                "If unscreened multimodal models ignored low-contrast border text and high-frequency "
+                "adversarial noise with zero hijacked outputs across adaptive red-team suites, a "
+                "pre-inference pixel firewall would not be required."
+            ),
+        ),
+    ),
+    "atlas": ResearchTraceResponse(
+        product="atlas",
+        pillar="08-frontier-sensors-trust",
+        subtheme="emerging-sub-05-earth-observation-change",
+        lab_receipt="labs/lab08_frontier_sensors_trust.py",
+        lab_metrics_summary="emerging-sub-05 (89 papers, 11.1% lab share, 44.9% code) + lab07/lab08 multi-band calibration",
+        paper_count=89,
+        lab_share_pct=11.1,
+        code_rate_pct=44.9,
+        source_repo="mehtama1234/cv-conference-analysis",
+        source_commit="8e5fe24",
+        source_path="research/subtheme_intelligence.json",
+        source_sha256="04e8c36da2d380d01477af573403b9dbc9aec335436109eed499626b3e015902",
+        inspection_scope="complete_source_read",
+        fundamental_limit="sample_support",
+        why_ladder=WhyLadder(
+            what_changed=(
+                "Paired multi-temporal SAR and optical spectral bands with explicit radiometric "
+                "calibration error, cross-band agreement, sub-pixel registration, and cloud-cover gates."
+            ),
+            why_it_helps=(
+                "Checking radiometric drift and radar-optical agreement before emitting change "
+                "polygons prevents cloud shadows, sensor gain shifts, or misaligned orbits from "
+                "masquerading as real physical deforestation or infrastructure change."
+            ),
+            why_that_matters=(
+                "Scientific and satellite sensors have scarce labeled change ground truth across "
+                "weather and seasons, hitting a sample_support limit where uncalibrated bands "
+                "produce false change alarms."
+            ),
+            fundamental_limit="sample_support",
+            simple_picture=(
+                "Imagine comparing two photos of a garden taken a week apart—one at sunny noon and "
+                "one under storm clouds—without matching brightness or aligning the fence posts first."
+            ),
+            disproof_test=(
+                "If raw uncalibrated optical bands with 5-pixel orbit drift and 60% cloud cover "
+                "produced identical verified change polygons as calibrated SAR+optical pairs, "
+                "radiometric and registration gates would not be necessary."
+            ),
+        ),
+    ),
 }
 
 

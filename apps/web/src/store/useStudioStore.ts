@@ -67,6 +67,24 @@ export const GOLDEN_ASSETS: AssetQueueItem[] = [
     storageUri: 'sightline://assets/edge-sar-tile.tif',
     c2paVerified: true,
   },
+  {
+    id: 'asset-shield-01',
+    label: 'Invoice Scan (Shield Firewall)',
+    product: 'shield',
+    mediaType: 'image',
+    sha256: 'a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0',
+    storageUri: 'sightline://assets/shield-invoice-scan.png',
+    c2paVerified: true,
+  },
+  {
+    id: 'asset-atlas-01',
+    label: 'Sentinel-2 + SAR Change Pair',
+    product: 'atlas',
+    mediaType: 'sar',
+    sha256: '5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e',
+    storageUri: 'sightline://assets/atlas-eo-pair.tif',
+    c2paVerified: true,
+  },
 ];
 
 interface StudioState {
@@ -81,6 +99,7 @@ interface StudioState {
   activeClaimId: string | undefined;
   guideLocks: Record<string, boolean>;
   edgeChannelOverrides: Record<string, boolean>;
+  atlasChannelOverrides: Record<string, boolean>;
 
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
@@ -97,6 +116,7 @@ interface StudioState {
   setActiveClaimId: (claimId: string | undefined) => void;
   toggleGuideLock: (guideId: string, currentLocked: boolean) => void;
   toggleEdgeChannel: (channelId: string) => void;
+  toggleAtlasChannel: (channelId: string) => void;
 }
 
 function applyDocumentTheme(theme: ThemeMode) {
@@ -117,6 +137,7 @@ export const useStudioStore = create<StudioState>((set) => ({
   activeClaimId: undefined,
   guideLocks: {},
   edgeChannelOverrides: {},
+  atlasChannelOverrides: {},
 
   toggleTheme: () =>
     set((state) => {
@@ -170,6 +191,14 @@ export const useStudioStore = create<StudioState>((set) => ({
       edgeChannelOverrides: {
         ...state.edgeChannelOverrides,
         [channelId]: !(state.edgeChannelOverrides[channelId] ?? true),
+      },
+    })),
+
+  toggleAtlasChannel: (channelId) =>
+    set((state) => ({
+      atlasChannelOverrides: {
+        ...state.atlasChannelOverrides,
+        [channelId]: !(state.atlasChannelOverrides[channelId] ?? true),
       },
     })),
 }));

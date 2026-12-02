@@ -7,12 +7,15 @@ import { adaptWhyLadder } from '../api/adapters';
 import type { GateStatus, MediaType, ProductName } from '../api/types';
 import { useStudioStore } from '../store/useStudioStore';
 
-const NAV_ITEMS: Array<{ to: string; product: ProductName; label: string; desc: string }> = [
-  { to: '/spatial', product: 'spatial', label: 'Spatial', desc: 'Feed-forward 3DGS + SAM 2' },
-  { to: '/studio', product: 'studio', label: 'Studio', desc: '4-Step Flow + Control Graph' },
-  { to: '/verify', product: 'verify', label: 'Verify', desc: 'Coordinate-Pinned VLM SSE' },
-  { to: '/reflex', product: 'reflex', label: 'Reflex', desc: '50 Hz Telemetry + SAFE_HOLD' },
-  { to: '/edge', product: 'edge', label: 'Edge', desc: 'Non-RGB TTA + INT4 Guard' },
+const NAV_ITEMS: Array<{ to: string; navId: string; label: string; desc: string }> = [
+  { to: '/spatial', navId: 'spatial', label: 'Spatial', desc: 'Feed-forward 3DGS + SAM 2' },
+  { to: '/studio', navId: 'studio', label: 'Studio', desc: '4-Step Flow + Control Graph' },
+  { to: '/verify', navId: 'verify', label: 'Verify', desc: 'Coordinate-Pinned VLM SSE' },
+  { to: '/reflex', navId: 'reflex', label: 'Reflex', desc: '50 Hz Telemetry + SAFE_HOLD' },
+  { to: '/edge', navId: 'edge', label: 'Edge', desc: 'Non-RGB TTA + INT4 Guard' },
+  { to: '/shield', navId: 'shield', label: 'Shield', desc: 'Prompt-Injection Firewall' },
+  { to: '/atlas', navId: 'atlas', label: 'Atlas', desc: 'Earth Obs & Instrument AI' },
+  { to: '/flywheel', navId: 'flywheel', label: 'Flywheel', desc: 'Spatial → Reflex → Shield → Verify' },
 ];
 
 const DEFAULT_WHY_LADDER = {
@@ -29,11 +32,14 @@ function gateStatusPillClass(status: GateStatus): string {
   return 'sd-pill sd-pill--danger';
 }
 
-function getActiveProduct(pathname: string): ProductName {
+function getActiveProduct(pathname: string, bundleProduct?: ProductName): ProductName {
   if (pathname.startsWith('/studio')) return 'studio';
   if (pathname.startsWith('/verify')) return 'verify';
   if (pathname.startsWith('/reflex')) return 'reflex';
   if (pathname.startsWith('/edge')) return 'edge';
+  if (pathname.startsWith('/shield')) return 'shield';
+  if (pathname.startsWith('/atlas')) return 'atlas';
+  if (pathname.startsWith('/flywheel')) return bundleProduct ?? 'spatial';
   return 'spatial';
 }
 
@@ -55,7 +61,6 @@ function deterministicHex64(seed: string): string {
 
 export const StudioShell: React.FC = () => {
   const location = useLocation();
-  const activeProduct = useMemo(() => getActiveProduct(location.pathname), [location.pathname]);
 
   const {
     theme,
@@ -72,6 +77,11 @@ export const StudioShell: React.FC = () => {
     activeGateEvaluations,
     activeBundle,
   } = useStudioStore();
+
+  const activeProduct = useMemo(
+    () => getActiveProduct(location.pathname, activeBundle?.product),
+    [location.pathname, activeBundle?.product],
+  );
 
   const [newAssetCount, setNewAssetCount] = useState(1);
 
@@ -97,6 +107,8 @@ export const StudioShell: React.FC = () => {
         verify: 'image',
         reflex: 'event_stream',
         edge: 'sar',
+        shield: 'image',
+        atlas: 'sar',
       };
       return registerAsset({
         media_type: mediaTypeMap[activeProduct],
@@ -145,8 +157,9 @@ export const StudioShell: React.FC = () => {
           </span>
           <div className="sl-brand-text">
             <h1 className="sl-brand-title">Sightline Vision OS</h1>
-            <span className="sl-brand-sub">
+            <span className="sl-brand-sub" data-testid="topbar-runtime-meta">
               Studio · {healthQuery.data?.worker_mode ?? 'mock'} mode
+              {healthQuery.data?.storage_backend ? ` · ${healthQuery.data.storage_backend}` : ''}
             </span>
           </div>
         </div>
@@ -205,7 +218,7 @@ export const StudioShell: React.FC = () => {
                     className={({ isActive }) =>
                       `sl-nav-link ${isActive ? 'sl-nav-link--active' : ''}`
                     }
-                    data-testid={`nav-${item.product}`}
+                    data-testid={`nav-${item.navId}`}
                   >
                     <span className="sl-nav-name">{item.label}</span>
                     <span className="sl-nav-desc">{item.desc}</span>
@@ -368,6 +381,7 @@ export const StudioShell: React.FC = () => {
           <ProvenanceDrawer
             bundleSha256={bundleSha}
             inputAssetSha256={inputSha}
+            parentBundleSha256={activeBundle?.parent_bundle_sha256 ?? null}
             c2paVerified={c2paVerified}
             fundamentalLimit={fundamentalLimit}
             cvprSubtheme={cvprSubtheme}

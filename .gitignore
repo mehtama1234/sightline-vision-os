@@ -26,6 +26,12 @@ test-results/
 .env.local
 .DS_Store
 
+# Local Persistence & CAS Media Store
+data/
+*.db
+*.sqlite
+*.sqlite3
+
 # Teamwork Agent Metadata
 .agents/
 

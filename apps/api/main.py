@@ -1,8 +1,9 @@
-"""Sightline Vision OS FastAPI Gateway (Wave 2).
+"""Sightline Vision OS FastAPI Gateway (v2).
 
-Implements every endpoint in specs/contracts/openapi.yaml plus WS /v1/reflex/stream
-strictly matching specs/contracts/ws-telemetry.schema.json and
-specs/contracts/evidence-bundle.schema.json.
+Implements every v1 endpoint plus v2 Persistence/CAS (`/v1/assets/upload`, `/v1/runs`,
+`/v1/runs/{run_id}`), Local CPU Inference Lane (`SIGHTLINE_WORKER_MODE=local`),
+Product 6 Shield (`/v1/shield/inspect`), Product 7 Atlas (`/v1/atlas/analyze` and
+`/v1/atlas/analyze-change`), and Cross-Product Flywheel (`/v1/flywheel/chain`).
 """
 
 from __future__ import annotations
@@ -10,9 +11,20 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator
-from typing import Any
+from pathlib import Path
+from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, status
+from fastapi import (
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
@@ -21,24 +33,33 @@ from packages.core.invariants import evaluate_invariant_6
 from packages.core.models import (
     AssetCreateRequest,
     AssetRecord,
+    AtlasAnalyzeRequest,
     EdgeTtaHeartbeatRequest,
+    FlywheelChainRequest,
     HealthResponse,
+    MediaType,
     ProductName,
     ResearchTraceResponse,
+    ShieldInspectRequest,
     SpatialReconstructRequest,
     StudioGenerateRequest,
     VerifyQueryRequest,
 )
 from packages.orchestrator.dag import DeterministicDagOrchestrator
+from packages.products.atlas import AtlasPipeline
 from packages.products.edge import EdgePipeline
+from packages.products.flywheel import FlywheelOrchestrator
 from packages.products.reflex import ReflexController
 from packages.products.research_trace import get_research_trace
+from packages.products.shield import ShieldPipeline
 from packages.products.spatial import SpatialPipeline
 from packages.products.studio import StudioPipeline
 from packages.products.verify import VerifyPipeline
+from packages.storage.cas import CasBlobStore
+from packages.storage.repository import create_storage_repository
 from packages.workers.factory import create_worker, get_worker_mode
 
-API_VERSION = "1.0.0"
+API_VERSION = "2.0.0"
 REFLEX_TICK_SECONDS = 0.02  # 50 Hz
 
 
@@ -46,25 +67,42 @@ def _format_sse(event_name: str, payload: dict[str, Any]) -> str:
     return f"event: {event_name}\ndata: {json.dumps(payload, separators=(',', ':'))}\n\n"
 
 
-def create_app(worker_mode: str | None = None) -> FastAPI:
-    """Construct a configured Sightline Vision OS FastAPI application."""
+def create_app(
+    worker_mode: str | None = None,
+    database_url: str | None = None,
+    cas_dir: str | Path | None = None,
+) -> FastAPI:
+    """Construct a configured Sightline Vision OS v2 FastAPI application."""
     resolved_mode = get_worker_mode(worker_mode)
-    worker = create_worker(resolved_mode)
+    storage = create_storage_repository(database_url)
+    cas_store = CasBlobStore(cas_dir)
+    worker = create_worker(resolved_mode, cas_store=cas_store)
     orchestrator = DeterministicDagOrchestrator(worker)
-    asset_store = ContentAddressedAssetStore()
+    asset_store = ContentAddressedAssetStore(repository=storage, cas_store=cas_store)
 
     spatial_pipeline = SpatialPipeline(orchestrator)
     studio_pipeline = StudioPipeline(orchestrator)
     verify_pipeline = VerifyPipeline(orchestrator)
     edge_pipeline = EdgePipeline(orchestrator)
+    shield_pipeline = ShieldPipeline(orchestrator)
+    atlas_pipeline = AtlasPipeline(orchestrator)
+    flywheel_orchestrator = FlywheelOrchestrator(
+        orchestrator,
+        storage,
+        worker_mode=resolved_mode,
+        spatial_pipeline=spatial_pipeline,
+        shield_pipeline=shield_pipeline,
+        verify_pipeline=verify_pipeline,
+    )
 
     application = FastAPI(
         title="Sightline Vision OS API",
         version=API_VERSION,
         description=(
             "Composable Visual Intelligence Platform API powering Sightline Spatial, "
-            "Studio, Verify, Reflex, and Edge with SHA-256 provenance, deterministic "
-            "Evidence Bundles, and non-compensatory safety/grounding gates."
+            "Studio, Verify, Reflex, Edge, Shield, Atlas, and Cross-Product Flywheel "
+            "with persistent CAS/SQLite/PostgreSQL storage, SHA-256 provenance, "
+            "deterministic Evidence Bundles, and 8 non-compensatory safety/grounding gates."
         ),
     )
 
@@ -88,15 +126,38 @@ def create_app(worker_mode: str | None = None) -> FastAPI:
 
     # Expose internals on app.state for inspection & test verification
     application.state.worker_mode = resolved_mode
+    application.state.storage = storage
+    application.state.cas_store = cas_store
     application.state.orchestrator = orchestrator
     application.state.asset_store = asset_store
 
+    def _persist_pipeline_result(
+        product: str,
+        result: dict[str, Any],
+        *,
+        grounded_claims: list[dict[str, Any]] | None = None,
+    ) -> None:
+        bundle = result["evidence_bundle"]
+        run_id = str(bundle["run_id"])
+        storage.save_run(
+            run_id=run_id,
+            product=product,
+            worker_mode=resolved_mode,
+            bundle=bundle,
+            response_payload=result,
+            grounded_claims=grounded_claims,
+        )
+
     @application.get("/v1/health", response_model=HealthResponse)
     async def get_health() -> HealthResponse:
-        inv6 = evaluate_invariant_6(worker_mode=resolved_mode, offline_ready=(resolved_mode == "mock"))
+        inv6 = evaluate_invariant_6(
+            worker_mode=resolved_mode,
+            offline_ready=(resolved_mode in ("mock", "local")),
+        )
         return HealthResponse(
             status="ok" if inv6.passed else "degraded",
             worker_mode=resolved_mode,
+            storage_backend=storage.backend_name,
             version=API_VERSION,
         )
 
@@ -108,17 +169,69 @@ def create_app(worker_mode: str | None = None) -> FastAPI:
     async def register_asset(request: AssetCreateRequest) -> AssetRecord:
         return asset_store.register(request)
 
+    @application.post(
+        "/v1/assets/upload",
+        response_model=AssetRecord,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def upload_asset(
+        file: Annotated[UploadFile, File()],
+        media_type: Annotated[MediaType, Form()] = "image",
+        c2pa_verified: Annotated[bool, Form()] = True,
+    ) -> AssetRecord:
+        raw_bytes = await file.read()
+        if not raw_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded file is empty.",
+            )
+        return asset_store.upload_bytes(
+            raw_bytes,
+            media_type=media_type,
+            filename=file.filename,
+            content_type=file.content_type,
+            c2pa_verified=c2pa_verified,
+        )
+
+    @application.get("/v1/runs")
+    async def list_runs(
+        product: Annotated[ProductName | None, Query()] = None,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> dict[str, Any]:
+        runs, total = storage.list_runs(product=product, limit=limit, offset=offset)
+        return {"runs": runs, "total": total}
+
+    @application.get("/v1/runs/{run_id}")
+    async def get_run_detail(run_id: str) -> dict[str, Any]:
+        record = storage.get_run(run_id)
+        if record is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Run {run_id!r} not found.",
+            )
+        return record
+
     @application.post("/v1/spatial/reconstruct")
     async def spatial_reconstruct(request: SpatialReconstructRequest) -> dict[str, Any]:
-        return spatial_pipeline.run(request)
+        result = spatial_pipeline.run(request)
+        _persist_pipeline_result("spatial", result)
+        return result
 
     @application.post("/v1/studio/generate")
     async def studio_generate(request: StudioGenerateRequest) -> dict[str, Any]:
-        return studio_pipeline.run(request)
+        result = studio_pipeline.run(request)
+        _persist_pipeline_result("studio", result)
+        return result
 
     @application.post("/v1/verify/query")
     async def verify_query(request: VerifyQueryRequest) -> StreamingResponse:
         result = verify_pipeline.run(request)
+        _persist_pipeline_result(
+            "verify",
+            result,
+            grounded_claims=result["grounded_claims"],
+        )
 
         async def _event_stream() -> AsyncIterator[str]:
             for claim in result["grounded_claims"]:
@@ -137,7 +250,26 @@ def create_app(worker_mode: str | None = None) -> FastAPI:
 
     @application.post("/v1/edge/tta-heartbeat")
     async def edge_tta_heartbeat(request: EdgeTtaHeartbeatRequest) -> dict[str, Any]:
-        return edge_pipeline.run(request)
+        result = edge_pipeline.run(request)
+        _persist_pipeline_result("edge", result)
+        return result
+
+    @application.post("/v1/shield/inspect")
+    async def shield_inspect(request: ShieldInspectRequest) -> dict[str, Any]:
+        result = shield_pipeline.run(request)
+        _persist_pipeline_result("shield", result)
+        return result
+
+    @application.post("/v1/atlas/analyze")
+    @application.post("/v1/atlas/analyze-change")
+    async def atlas_analyze(request: AtlasAnalyzeRequest) -> dict[str, Any]:
+        result = atlas_pipeline.run(request)
+        _persist_pipeline_result("atlas", result)
+        return result
+
+    @application.post("/v1/flywheel/chain")
+    async def flywheel_chain(request: FlywheelChainRequest) -> dict[str, Any]:
+        return flywheel_orchestrator.run_chain(request)
 
     @application.get("/v1/research/trace/{product}", response_model=ResearchTraceResponse)
     async def research_trace(product: ProductName) -> ResearchTraceResponse:

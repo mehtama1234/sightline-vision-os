@@ -39,11 +39,16 @@ def _parse_sse(body: str) -> list[tuple[str, dict[str, Any]]]:
 
 
 def test_health_and_cors_headers() -> None:
-    client = TestClient(create_app("mock"))
+    client = TestClient(create_app("mock", database_url="sqlite:///:memory:"))
     resp = client.get("/v1/health", headers={"Origin": "http://localhost:5173"})
     assert resp.status_code == 200
     body = resp.json()
-    assert body == {"status": "ok", "worker_mode": "mock", "version": "1.0.0"}
+    assert body == {
+        "status": "ok",
+        "worker_mode": "mock",
+        "storage_backend": "sqlite",
+        "version": "2.0.0",
+    }
     assert resp.headers.get("access-control-allow-origin") == "http://localhost:5173"
 
 

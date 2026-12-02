@@ -13,12 +13,23 @@ export interface SensorQuantization {
 }
 
 export interface SensorSpectrumViewerProps {
-  modality: 'event_camera' | 'sar_backscatter' | 'multispectral_earth' | 'pathology_wsi';
+  modality:
+    | 'event_camera'
+    | 'sar_backscatter'
+    | 'multispectral_earth'
+    | 'pathology_wsi'
+    | 'scientific_microscopy';
   channels: SensorChannel[];
   ttaDriftScore: number;
   ttaRollbackTriggered: boolean;
   quantization: SensorQuantization;
   onToggleChannel?: (channelId: string) => void;
+  eyebrowPrefix?: string;
+  title?: string;
+  driftGaugeLabel?: string;
+  statusPassLabel?: string;
+  statusBlockedLabel?: string;
+  rollbackBannerText?: string;
 }
 
 const QUANTIZATION_DELTA_LIMIT_PCT = 2.0;
@@ -28,6 +39,7 @@ const MODALITY_LABELS: Record<SensorSpectrumViewerProps['modality'], string> = {
   sar_backscatter: 'SAR Backscatter Radar',
   multispectral_earth: 'Multispectral Earth Obs',
   pathology_wsi: 'Pathology Whole-Slide',
+  scientific_microscopy: 'Scientific Microscopy',
 };
 
 const CHANNEL_TOKENS = [
@@ -45,6 +57,12 @@ export const SensorSpectrumViewer: React.FC<SensorSpectrumViewerProps> = ({
   ttaRollbackTriggered,
   quantization,
   onToggleChannel,
+  eyebrowPrefix = 'Sightline Edge',
+  title = 'Sensor Spectrum & Online TTA Viewer',
+  driftGaugeLabel = 'Online TTA Feature Drift Gauge',
+  statusPassLabel = 'TTA DRIFT BOUNDED',
+  statusBlockedLabel = 'TTA ROLLBACK TRIGGERED',
+  rollbackBannerText = 'ONLINE TTA ENTROPY COLLAPSE GUARD: ROLLBACK TO BASELINE WEIGHTS',
 }) => {
   const clampedDrift = Math.max(0, Math.min(1, ttaDriftScore));
   const driftPct = Math.round(clampedDrift * 100);
@@ -65,16 +83,16 @@ export const SensorSpectrumViewer: React.FC<SensorSpectrumViewerProps> = ({
       <header className="sd-vision-header">
         <div className="sd-vision-title-group">
           <span className="sd-vision-eyebrow">
-            Sightline Edge · {MODALITY_LABELS[modality]}
+            {eyebrowPrefix} · {MODALITY_LABELS[modality]}
           </span>
-          <h3 className="sd-vision-title">Sensor Spectrum & Online TTA Viewer</h3>
+          <h3 className="sd-vision-title">{title}</h3>
         </div>
         <div className="sd-vision-badges">
           <span
             className={`sd-pill ${ttaRollbackTriggered ? 'sd-pill--danger' : 'sd-pill--ok'}`}
             data-testid="sensor-tta-pill"
           >
-            {ttaRollbackTriggered ? 'TTA ROLLBACK TRIGGERED' : 'TTA DRIFT BOUNDED'}
+            {ttaRollbackTriggered ? statusBlockedLabel : statusPassLabel}
           </span>
           <span
             className={`sd-pill ${quantBlocked ? 'sd-pill--danger' : 'sd-pill--ok'}`}
@@ -93,7 +111,7 @@ export const SensorSpectrumViewer: React.FC<SensorSpectrumViewerProps> = ({
           role="alert"
           data-testid="sensor-rollback-alert"
         >
-          <span>ONLINE TTA ENTROPY COLLAPSE GUARD: ROLLBACK TO BASELINE WEIGHTS</span>
+          <span>{rollbackBannerText}</span>
           <span className="sd-mono">Drift {driftPct}%</span>
         </div>
       ) : null}
@@ -176,7 +194,7 @@ export const SensorSpectrumViewer: React.FC<SensorSpectrumViewerProps> = ({
 
       <div className="sd-drift-panel">
         <div className="sd-coord-toolbar">
-          <span className="sd-kpi-label">Online TTA Feature Drift Gauge</span>
+          <span className="sd-kpi-label">{driftGaugeLabel}</span>
           <span className="sd-mono">{driftPct}% ({clampedDrift.toFixed(2)})</span>
         </div>
         <div className="sd-drift-track" aria-hidden="true">

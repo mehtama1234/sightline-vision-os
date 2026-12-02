@@ -4,7 +4,14 @@ import type {
   SplatSegment,
 } from '@mehtama1234/signal-vision-ui/vision';
 
-export type ProductName = 'spatial' | 'studio' | 'verify' | 'reflex' | 'edge';
+export type ProductName =
+  | 'spatial'
+  | 'studio'
+  | 'verify'
+  | 'reflex'
+  | 'edge'
+  | 'shield'
+  | 'atlas';
 
 export type GateStatus = 'PASS' | 'GATED_BLOCKED' | 'CALIBRATION_REQUIRED' | 'SAFE_HOLD';
 
@@ -26,13 +33,19 @@ export type EdgeModality =
   | 'multispectral_earth'
   | 'pathology_wsi';
 
+export type AtlasModality =
+  | 'multispectral_earth'
+  | 'sar_backscatter'
+  | 'scientific_microscopy';
+
 export type QuantizationPrecision = 'FP32' | 'FP16' | 'FP8' | 'INT4' | 'FP4';
 
 export type SafetyState = 'NOMINAL' | 'DEGRADED' | 'SAFE_HOLD';
 
 export interface HealthResponse {
   status: 'ok' | 'degraded';
-  worker_mode: 'mock' | 'gpu';
+  worker_mode: 'mock' | 'local' | 'gpu';
+  storage_backend?: 'sqlite' | 'postgresql' | string;
   version: string;
 }
 
@@ -66,6 +79,7 @@ export interface EvidenceBundle {
   product: ProductName;
   input_sha256: string;
   bundle_sha256: string;
+  parent_bundle_sha256?: string | null;
   fundamental_limit: FundamentalLimit;
   model_id: string;
   params_hash: string;
@@ -229,4 +243,151 @@ export interface ReflexWsFrame {
   safety_state: SafetyState;
   kinematic_bounds_ok: boolean;
   interlock_reason: string | null;
+}
+
+export interface AssetUploadResponse {
+  asset_id: string;
+  media_type: MediaType;
+  payload_sha256: string;
+  storage_uri: string;
+  c2pa_verified: boolean;
+  c2pa_manifest?: Record<string, unknown> | null;
+  registered_at: string;
+  filename: string;
+  content_type: string;
+  byte_size: number;
+}
+
+export interface RunSummary {
+  run_id: string;
+  product: ProductName;
+  input_sha256: string;
+  model_id: string;
+  params_hash: string;
+  worker_mode: 'mock' | 'local' | 'gpu' | string;
+  gate_status: GateStatus;
+  review_status: ReviewStatus;
+  claims_allowed: boolean;
+  bundle_sha256: string;
+  created_at: string;
+}
+
+export interface RunsListResponse {
+  runs: RunSummary[];
+  total: number;
+}
+
+export interface FlywheelLink {
+  link_id: string;
+  chain_id: string;
+  step_index: number;
+  source_product: ProductName;
+  target_product: ProductName;
+  parent_bundle_sha256: string;
+  child_bundle_sha256: string;
+  source_run_id: string;
+  target_run_id: string;
+  redaction_policy_version: string;
+  created_at: string;
+}
+
+export interface RunDetail extends RunSummary {
+  evidence_bundle: EvidenceBundle;
+  grounded_claims: VerifyGroundedClaim[];
+  flywheel_links: FlywheelLink[];
+  response?: Record<string, unknown>;
+}
+
+export type ShieldPolicyProfile = 'strict' | 'standard';
+
+export interface ShieldInspectRequest {
+  asset_sha256: string;
+  policy_profile?: ShieldPolicyProfile;
+  check_c2pa?: boolean;
+  perturbation_cosine_drift?: number;
+  hidden_prompt_detections?: number;
+  c2pa_tamper_detected?: boolean;
+}
+
+export interface ShieldInspectResponse {
+  run_id: string;
+  verdict: 'CLEAN' | 'QUARANTINED';
+  gate_status: GateStatus;
+  perturbation_cosine_drift: number;
+  hidden_prompt_detections: number;
+  c2pa_tamper_detected: boolean;
+  quarantine_bboxes: Array<[number, number, number, number]>;
+  metrics: Record<string, unknown>;
+  gate_evaluations: GateEvaluation[];
+  cache_hit: boolean;
+  evidence_bundle: EvidenceBundle;
+}
+
+export interface AtlasChangePolygon {
+  polygon_id: string;
+  label: string;
+  bbox_norm: [number, number, number, number];
+  area_km2: number;
+  ndvi_delta: number;
+  sar_vv_delta_db: number;
+  confidence: number;
+}
+
+export interface AtlasAnalyzeRequest {
+  baseline_asset_sha256: string;
+  target_asset_sha256: string;
+  modality?: AtlasModality;
+  bands?: string[];
+  radiometric_calibration_error_pct?: number;
+  cross_band_agreement_score?: number;
+  geo_or_scale_registration_px?: number;
+  cloud_cover_pct?: number;
+}
+
+export interface AtlasAnalyzeResponse {
+  run_id: string;
+  modality: AtlasModality;
+  bands: string[];
+  change_polygons: AtlasChangePolygon[];
+  radiometric_calibration_error_pct: number;
+  cross_band_agreement_score: number;
+  geo_or_scale_registration_px: number;
+  cloud_cover_pct: number;
+  gate_status: GateStatus;
+  metrics: Record<string, unknown>;
+  gate_evaluations: GateEvaluation[];
+  cache_hit: boolean;
+  evidence_bundle: EvidenceBundle;
+}
+
+export interface FlywheelChainRequest {
+  asset_sha256: string;
+  view_count?: number;
+  question?: string;
+  inject_reflex_fault?: 'system1_latency' | 'system2_latency' | 'kinematic_bounds' | null;
+  shield_policy?: ShieldPolicyProfile;
+  redaction_policy_version?: string;
+  shield_perturbation_cosine_drift?: number;
+  shield_hidden_prompt_detections?: number;
+  shield_c2pa_tamper_detected?: boolean;
+}
+
+export interface FlywheelStep {
+  step_index: number;
+  product: 'spatial' | 'reflex' | 'shield' | 'verify';
+  run_id: string;
+  gate_status: GateStatus;
+  claims_allowed: boolean;
+  bundle_sha256: string;
+  parent_bundle_sha256: string | null;
+  evidence_bundle: EvidenceBundle;
+}
+
+export interface FlywheelChainResponse {
+  chain_id: string;
+  asset_sha256: string;
+  lineage_verified: boolean;
+  overall_gate_status: GateStatus;
+  steps: FlywheelStep[];
+  flywheel_links: FlywheelLink[];
 }

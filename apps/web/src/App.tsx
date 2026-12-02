@@ -7,6 +7,9 @@ import { StudioPage } from './pages/StudioPage';
 import { VerifyPage } from './pages/VerifyPage';
 import { ReflexPage } from './pages/ReflexPage';
 import { EdgePage } from './pages/EdgePage';
+import { ShieldPage } from './pages/ShieldPage';
+import { AtlasPage } from './pages/AtlasPage';
+import { FlywheelPage } from './pages/FlywheelPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -29,6 +32,9 @@ export const App: React.FC = () => {
             <Route path="/verify" element={<VerifyPage />} />
             <Route path="/reflex" element={<ReflexPage />} />
             <Route path="/edge" element={<EdgePage />} />
+            <Route path="/shield" element={<ShieldPage />} />
+            <Route path="/atlas" element={<AtlasPage />} />
+            <Route path="/flywheel" element={<FlywheelPage />} />
             <Route path="*" element={<Navigate to="/spatial" replace />} />
           </Route>
         </Routes>

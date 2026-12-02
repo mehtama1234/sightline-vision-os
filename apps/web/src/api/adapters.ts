@@ -86,3 +86,62 @@ export function adaptReflexFrame(frame: ReflexWsFrame): ReflexSample {
     interlockReason: frame.interlock_reason ?? undefined,
   };
 }
+
+/**
+ * Maps Shield `quarantine_bboxes` (or a clean verified region when CLEAN) to `GroundedBox[]`
+ * consumed by `<CoordEvidenceCanvas />`.
+ */
+export function adaptShieldQuarantineBoxes(
+  quarantineBboxes: Array<[number, number, number, number]>,
+  verdict: 'CLEAN' | 'QUARANTINED',
+  perturbationCosineDrift: number,
+): GroundedBox[] {
+  if (quarantineBboxes.length > 0) {
+    return quarantineBboxes.map((bbox, idx) => ({
+      claimId: `shield-quarantine-${idx + 1}`,
+      label: `Quarantined Region #${idx + 1} · Injection / Perturbation Drift (${perturbationCosineDrift.toFixed(3)})`,
+      bboxNorm: bbox,
+      confidence: Math.min(0.99, Math.max(0.72, 0.75 + perturbationCosineDrift)),
+      swapTestPass: false,
+      claimsAllowed: false,
+    }));
+  }
+
+  if (verdict === 'QUARANTINED') {
+    return [
+      {
+        claimId: 'shield-quarantine-global',
+        label: `Global Asset Quarantine · Drift ${perturbationCosineDrift.toFixed(3)} / C2PA Tamper`,
+        bboxNorm: [0.05, 0.05, 0.95, 0.95],
+        confidence: 0.95,
+        swapTestPass: false,
+        claimsAllowed: false,
+      },
+    ];
+  }
+
+  return [
+    {
+      claimId: 'shield-clean-frame',
+      label: `Verified Clean Frame · Perturbation Drift ${perturbationCosineDrift.toFixed(3)} <= 0.12`,
+      bboxNorm: [0.08, 0.08, 0.92, 0.92],
+      confidence: 0.97,
+      swapTestPass: true,
+      claimsAllowed: true,
+    },
+  ];
+}
+
+/**
+ * Maps Atlas multi-band names (`string[]`) to toggleable `SensorChannel[]` for `<SensorSpectrumViewer />`.
+ */
+export function adaptAtlasChannels(
+  bands: string[],
+  activeOverrides: Record<string, boolean>,
+): SensorChannel[] {
+  return bands.map((band) => ({
+    id: band,
+    label: band.replace(/_/g, ' '),
+    active: activeOverrides[band] ?? true,
+  }));
+}

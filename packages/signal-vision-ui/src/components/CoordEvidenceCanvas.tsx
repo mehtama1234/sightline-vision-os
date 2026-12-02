@@ -18,6 +18,10 @@ export interface CoordEvidenceCanvasProps {
   onHoverClaim?: (claimId: string | null) => void;
   onSelectClaim?: (claimId: string) => void;
   showCropLoupe?: boolean;
+  eyebrow?: string;
+  title?: string;
+  passLabel?: string;
+  blockedLabel?: string;
 }
 
 function isWebImageUrl(src: string): boolean {
@@ -38,6 +42,10 @@ export const CoordEvidenceCanvas: React.FC<CoordEvidenceCanvasProps> = ({
   onHoverClaim,
   onSelectClaim,
   showCropLoupe = true,
+  eyebrow = 'Sightline Verify · Invariant-2 Swap-Test Gate',
+  title = 'Coordinate Evidence Canvas',
+  passLabel = 'SWAP-TEST PASS',
+  blockedLabel = 'BLOCKED: PRIOR HALLUCINATION',
 }) => {
   const [hoveredClaimId, setHoveredClaimId] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>(1);
@@ -67,14 +75,16 @@ export const CoordEvidenceCanvas: React.FC<CoordEvidenceCanvasProps> = ({
     >
       <header className="sd-vision-header">
         <div className="sd-vision-title-group">
-          <span className="sd-vision-eyebrow">Sightline Verify · Invariant-2 Swap-Test Gate</span>
-          <h3 className="sd-vision-title">Coordinate Evidence Canvas</h3>
+          <span className="sd-vision-eyebrow">{eyebrow}</span>
+          <h3 className="sd-vision-title">{title}</h3>
         </div>
         <div className="sd-vision-badges">
-          <span className="sd-pill sd-pill--ok">{verifiedCount} SWAP-TEST PASS</span>
+          <span className="sd-pill sd-pill--ok">
+            {verifiedCount} {passLabel}
+          </span>
           {blockedCount > 0 ? (
             <span className="sd-pill sd-pill--danger">
-              {blockedCount} BLOCKED: PRIOR HALLUCINATION
+              {blockedCount} {blockedLabel}
             </span>
           ) : null}
         </div>
@@ -202,9 +212,7 @@ export const CoordEvidenceCanvas: React.FC<CoordEvidenceCanvasProps> = ({
             </span>
             <span className="sd-mono">
               Conf {(loupeBox.confidence * 100).toFixed(0)}% ·{' '}
-              {loupeBox.swapTestPass && loupeBox.claimsAllowed
-                ? 'SWAP-TEST PASS'
-                : 'BLOCKED: PRIOR HALLUCINATION'}
+              {loupeBox.swapTestPass && loupeBox.claimsAllowed ? passLabel : blockedLabel}
             </span>
           </aside>
         ) : null}
@@ -231,7 +239,7 @@ export const CoordEvidenceCanvas: React.FC<CoordEvidenceCanvasProps> = ({
                 <strong className="sd-mono">{box.claimId}</strong> — {box.label}
               </span>
               <span className={`sd-pill ${isPass ? 'sd-pill--ok' : 'sd-pill--danger'}`}>
-                {isPass ? 'SWAP-TEST PASS' : 'BLOCKED: PRIOR HALLUCINATION'}
+                {isPass ? passLabel : blockedLabel}
               </span>
             </button>
           );

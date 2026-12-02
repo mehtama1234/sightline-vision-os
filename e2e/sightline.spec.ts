@@ -69,6 +69,13 @@ const ROUTES = [
     readySelector: '[data-testid="reflex-safety-pill"]',
   },
   { path: '/edge', testId: 'edge-page', readySelector: '[data-testid="sensor-tta-pill"]' },
+  { path: '/shield', testId: 'shield-page', readySelector: '[data-testid="shield-verdict-pill"]' },
+  { path: '/atlas', testId: 'atlas-page', readySelector: '[data-testid="atlas-gate-pill"]' },
+  {
+    path: '/flywheel',
+    testId: 'flywheel-page',
+    readySelector: '[data-testid="flywheel-stage-verify"]',
+  },
 ] as const;
 
 const VIEWPORTS = [
@@ -81,7 +88,7 @@ const THEMES = ['research-light', 'research-dark'] as const;
 test.describe('Sightline Vision OS — Route, Viewport, and Theme Matrix', () => {
   for (const viewport of VIEWPORTS) {
     for (const theme of THEMES) {
-      test(`all 5 routes render cleanly on ${viewport.name} (${viewport.width}x${viewport.height}) in ${theme}`, async ({
+      test(`all 8 routes (7 products + Flywheel) render cleanly on ${viewport.name} (${viewport.width}x${viewport.height}) in ${theme}`, async ({
         page,
       }) => {
         const guards = attachRuntimeGuards(page);
@@ -276,6 +283,111 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
     const ladderItems = page.getByTestId('provenance-why-ladder').locator('li');
     await expect(ladderItems).toHaveCount(5);
     await expect(ladderItems.first()).not.toContainText('Loading pinned CVPR 2026');
+
+    guards.assertClean();
+  });
+
+  test('/shield: Invariant 7 clean vs quarantined toggle, real multipart CAS file upload, and persisted run history', async ({
+    page,
+  }) => {
+    const guards = attachRuntimeGuards(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/shield', { waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByTestId('shield-verdict-pill')).toHaveText('CLEAN');
+    await expect(page.getByTestId('topbar-gate-status')).toContainText('PASS');
+
+    // Trigger Prompt-Injection / Tamper scenario (Invariant 7 fail-closed)
+    await page.getByTestId('shield-preset-injection').click();
+    await expect(page.getByTestId('shield-verdict-pill')).toHaveText('QUARANTINED');
+    await expect(page.getByTestId('topbar-gate-status')).toContainText('GATED_BLOCKED');
+
+    const canvas = page.getByRole('region', {
+      name: 'CoordEvidenceCanvas Pixel Grounding Inspector',
+    });
+    await expect(canvas).toContainText('BLOCKED: INJECTION DETECTED');
+
+    // Real multipart upload to POST /v1/assets/upload
+    const minimalPngBytes = Buffer.from(
+      '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc000000301010018dd8d0b0000000049454e44ae426082',
+      'hex',
+    );
+    await page.getByTestId('shield-file-upload').setInputFiles({
+      name: 'e2e-shield-sample.png',
+      mimeType: 'image/png',
+      buffer: minimalPngBytes,
+    });
+
+    await expect(page.getByTestId('shield-upload-status')).toContainText('e2e-shield-sample.png');
+    await expect(page.getByTestId('shield-run-history')).toContainText(/run-shield-/);
+
+    guards.assertClean();
+  });
+
+  test('/atlas: SensorSpectrumViewer band toggle and Invariant 8 calibrated pass vs calibration/cloud breach', async ({
+    page,
+  }) => {
+    const guards = attachRuntimeGuards(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/atlas', { waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByTestId('atlas-gate-pill')).toHaveText('PASS');
+    await expect(page.getByTestId('sensor-tta-pill')).toHaveText('CALIBRATION PASS');
+    await expect(page.getByTestId('atlas-change-list')).toContainText('regions');
+
+    const channelMixer = page.getByRole('group', { name: 'Sensor Channel Mixer' });
+    const firstBandBtn = channelMixer.locator('button').first();
+    await expect(firstBandBtn).toBeVisible();
+    const initialPressed = await firstBandBtn.getAttribute('aria-pressed');
+    await firstBandBtn.click();
+    expect(await firstBandBtn.getAttribute('aria-pressed')).not.toBe(initialPressed);
+
+    // Trigger Calibration / Cloud Breach (Invariant 8)
+    await page.getByTestId('atlas-preset-breach').click();
+    await expect(page.getByTestId('atlas-gate-pill')).toHaveText(
+      /CALIBRATION_REQUIRED|GATED_BLOCKED/,
+    );
+    await expect(page.getByTestId('sensor-rollback-alert')).toBeVisible();
+
+    guards.assertClean();
+  });
+
+  test('/flywheel: one-click 4-stage chain preserves parent_bundle_sha256 lineage in ProvenanceDrawer and persists run history', async ({
+    page,
+  }) => {
+    const guards = attachRuntimeGuards(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/flywheel', { waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByTestId('flywheel-stage-spatial')).toBeVisible();
+    await expect(page.getByTestId('flywheel-stage-reflex')).toBeVisible();
+    await expect(page.getByTestId('flywheel-stage-shield')).toBeVisible();
+    await expect(page.getByTestId('flywheel-stage-verify')).toBeVisible();
+    await expect(page.getByTestId('flywheel-lineage-verified')).toHaveText('VERIFIED');
+
+    // Trigger an explicit one-click chain re-run
+    await page.getByTestId('flywheel-run-btn').click();
+    await expect(page.getByTestId('flywheel-lineage-verified')).toHaveText('VERIFIED');
+
+    // Verify B1 -> B2 -> B3 -> B4 cryptographic lineage continuity
+    const b1 = (await page.getByTestId('flywheel-stage-spatial-bundle').textContent())?.trim();
+    const b2Parent = (await page.getByTestId('flywheel-stage-reflex-parent').textContent())?.trim();
+    const b2 = (await page.getByTestId('flywheel-stage-reflex-bundle').textContent())?.trim();
+    const b3Parent = (await page.getByTestId('flywheel-stage-shield-parent').textContent())?.trim();
+    const b3 = (await page.getByTestId('flywheel-stage-shield-bundle').textContent())?.trim();
+    const b4Parent = (await page.getByTestId('flywheel-stage-verify-parent').textContent())?.trim();
+
+    expect(b1).toMatch(/^[0-9a-f]{64}$/);
+    expect(b2Parent).toBe(b1);
+    expect(b3Parent).toBe(b2);
+    expect(b4Parent).toBe(b3);
+
+    // Click downstream Shield stage and verify ProvenanceDrawer shows parent_bundle_sha256
+    await page.getByTestId('flywheel-stage-shield').click();
+    await expect(page.getByTestId('provenance-parent-bundle-sha')).toHaveText(b2!);
+
+    // Verify GET /v1/runs history renders persisted runs
+    await expect(page.getByTestId('flywheel-runs-history')).toContainText(/run-/);
 
     guards.assertClean();
   });
