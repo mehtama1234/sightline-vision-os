@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "run-spatial-001",
+  "product": "spatial",
+  "input_sha256": "45724fb388c0f04928debe373d754b4101762f8fd91dd5916def67188d39e8d2",
+  "fundamental_limit": "information",
+  "model_id": "vggt-1.0+gsplat-1.4+sam2.1",
+  "params_hash": "3de10b1057c0f3851ddd68d17cf9e9f2f595c98f7e4cda48b4bb8d6cbe197bbc",
+  "c2pa_verified": true,
+  "gate_status": "PASS",
+  "review_status": "draft_awaiting_meaning_review",
+  "claims_allowed": false,
+  "cvpr_trace": {
+    "pillar": "02-threed-geometry-splatting",
+    "subtheme": "feed-forward-3dgs",
+    "lab_receipt": "labs/lab02_threed_geometry_splatting.py"
+  },
+  "metrics": {
+    "view_count": 24,
+    "feedforward_preview_ms": 1120.0,
+    "splat_refine_s": 11.4,
+    "reprojection_error_px": 0.94,
+    "metric_scale_variance_pct": 1.8,
+    "viewport_fps": 62.0,
+    "splat_count": 148000
+  },
+  "segments": [
+    {
+      "id": "seg-rack-a",
+      "label": "Pallet Rack A",
+      "colorToken": "--sd-accent-1",
+      "centroid": [
+        1.2,
+        0.8,
+        3.4
+      ]
+    },
+    {
+      "id": "seg-forklift",
+      "label": "Forklift Bay 4",
+      "colorToken": "--sd-accent-2",
+      "centroid": [
+        -0.9,
+        0.4,
+        2.1
+      ]
+    }
+  ],
+  "bundle_sha256": "1730097f2179a94a236865808bccec685dd92147a523c0c2f1e7a83e46285adb"
+}

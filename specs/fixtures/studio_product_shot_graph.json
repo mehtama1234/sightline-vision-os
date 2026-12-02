@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "run-studio-001",
+  "product": "studio",
+  "input_sha256": "23d175c310fc1d26df4f8c547dd416d32fe023f50ada0934dac479c281f82e47",
+  "fundamental_limit": "waiting_or_movement",
+  "model_id": "flux-rectified-4step+attention-surgery-r2",
+  "params_hash": "900c805503167d94ec03975ff48b403dd97db5af925303cbb8abd1822ef6dda1",
+  "c2pa_verified": true,
+  "gate_status": "PASS",
+  "review_status": "draft_awaiting_meaning_review",
+  "claims_allowed": false,
+  "cvpr_trace": {
+    "pillar": "05-generation-controllable-pixels",
+    "subtheme": "rectified-flow-few-step",
+    "lab_receipt": "labs/lab05_generation_controllable_pixels.py"
+  },
+  "metrics": {
+    "steps_used": 4,
+    "baseline_steps": 50,
+    "step_reduction_x": 12.5,
+    "inference_latency_ms": 480.0,
+    "attention_mode": "attention_surgery_hybrid",
+    "video_compute_cut_x": 15.47
+  },
+  "guides": [
+    {
+      "id": "g-layout",
+      "kind": "bbox_layout",
+      "label": "Hero Product Box",
+      "locked": true
+    },
+    {
+      "id": "g-cam",
+      "kind": "camera_path",
+      "label": "15deg Orbit Dolly",
+      "locked": true
+    },
+    {
+      "id": "g-id",
+      "kind": "identity_lock",
+      "label": "Brand Mark Lock",
+      "locked": true
+    }
+  ],
+  "bundle_sha256": "6142c5feca95de2393e25f42cab70516db372be585ff54f529fba63f69c23607"
+}

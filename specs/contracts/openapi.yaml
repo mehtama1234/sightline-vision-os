@@ -1,0 +1,138 @@
+openapi: 3.1.0
+info:
+  title: Sightline Vision OS API
+  version: 1.0.0
+  description: >
+    Composable Visual Intelligence Platform API powering Sightline Spatial,
+    Studio, Verify, Reflex, and Edge with SHA-256 provenance, deterministic
+    Evidence Bundles, and non-compensatory safety/grounding gates.
+servers:
+  - url: http://localhost:8000
+    description: Local deterministic MockVisionWorker & FastAPI dev server
+paths:
+  /v1/health:
+    get:
+      summary: Platform & worker pool health
+      responses:
+        '200':
+          description: Healthy status including worker mode (mock vs gpu)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, worker_mode, version]
+                properties:
+                  status: { type: string, enum: [ok, degraded] }
+                  worker_mode: { type: string, enum: [mock, gpu] }
+                  version: { type: string }
+  /v1/assets:
+    post:
+      summary: Register media asset & pin SHA-256 + C2PA provenance (Invariant 1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [media_type, payload_sha256, storage_uri]
+              properties:
+                media_type:
+                  type: string
+                  enum: [image, video, multi_view, event_stream, medical_wsi, sar]
+                payload_sha256:
+                  type: string
+                  pattern: '^[a-f0-9]{64}$'
+                storage_uri: { type: string }
+                c2pa_verified: { type: boolean, default: false }
+      responses:
+        '201':
+          description: Registered media asset with pinned SHA-256
+  /v1/spatial/reconstruct:
+    post:
+      summary: Sightline Spatial — Multi-view feed-forward 3DGS + Metric Scale Gate (Invariant 4)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [asset_sha256, view_count]
+              properties:
+                asset_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                view_count: { type: integer, minimum: 2 }
+                enable_sam2_segments: { type: boolean, default: true }
+      responses:
+        '200':
+          description: 3DGS reconstruction metadata + Evidence Bundle
+  /v1/studio/generate:
+    post:
+      summary: Sightline Studio — 4-Step Rectified Flow / Attention Surgery Video + C2PA Receipt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [asset_sha256, prompt, steps, attention_mode]
+              properties:
+                asset_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                prompt: { type: string }
+                steps: { type: integer, minimum: 1, maximum: 50 }
+                attention_mode:
+                  type: string
+                  enum: [full_quadratic, attention_surgery_hybrid]
+      responses:
+        '200':
+          description: Generated asset URI, latency savings, C2PA manifest & Evidence Bundle
+  /v1/verify/query:
+    post:
+      summary: Sightline Verify — Coordinate-Pinned VLM + Counterfactual Swap-Test Gate (SSE, Invariant 2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [asset_sha256, question]
+              properties:
+                asset_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                question: { type: string }
+      responses:
+        '200':
+          description: SSE stream of coordinate-grounded claims + final Evidence Bundle
+          content:
+            text/event-stream:
+              schema:
+                type: string
+  /v1/edge/tta-heartbeat:
+    post:
+      summary: Sightline Edge — Online TTA Drift Guard & INT4 Quantization Telemetry (Invariant 5)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id, modality, tta_drift_score, quantization_precision, accuracy_delta_pct]
+              properties:
+                device_id: { type: string }
+                modality: { type: string, enum: [event_camera, sar_backscatter, multispectral_earth, pathology_wsi] }
+                tta_drift_score: { type: number, minimum: 0, maximum: 1 }
+                quantization_precision: { type: string, enum: [FP32, FP16, FP8, INT4, FP4] }
+                accuracy_delta_pct: { type: number }
+      responses:
+        '200':
+          description: Gate verdict (deployable vs rollback_required) + Evidence Bundle
+  /v1/research/trace/{product}:
+    get:
+      summary: Return pinned CVPR 2026 subthemes, 5-Rung Why-Ladder brief & Zero-GPU lab receipts
+      parameters:
+        - name: product
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [spatial, studio, verify, reflex, edge]
+      responses:
+        '200':
+          description: Pinned CVPR 2026 research trace payload

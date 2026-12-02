@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Node / Frontend
+node_modules/
+.next/
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+
+# Weights & Large Media
+*.safetensors
+*.ckpt
+*.pt
+*.onnx
+*.splat
+*.ply
+.env
+.env.local
+.DS_Store

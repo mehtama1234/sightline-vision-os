@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "run-edge-001",
+  "product": "edge",
+  "input_sha256": "02eb71065a98950abeace1f2b98ea55fc19a171baf1028c898e203fc25316776",
+  "fundamental_limit": "sample_support",
+  "model_id": "prithvi-eo-int4+bounded-tta-v1",
+  "params_hash": "e2c33cb29d47d7ec9ad430c907a0ab6ce678a4bee6985e88bfd5907a7bb6fb20",
+  "c2pa_verified": true,
+  "gate_status": "PASS",
+  "review_status": "draft_awaiting_meaning_review",
+  "claims_allowed": false,
+  "cvpr_trace": {
+    "pillar": "08-frontier-sensors-trust",
+    "subtheme": "earth-observation-non-rgb",
+    "lab_receipt": "labs/lab08_frontier_sensors_trust.py"
+  },
+  "metrics": {
+    "modality": "sar_backscatter",
+    "tta_drift_score": 0.34,
+    "tta_rollback_triggered": false,
+    "quantization_precision": "INT4",
+    "accuracy_delta_pct": 1.1,
+    "npu_latency_ms": 22.4,
+    "weight_compression_x": 8.0
+  },
+  "bundle_sha256": "1ba80b7605f8637423e822022590aea1f9df164e8558d7889cb6796d3aea270e"
+}

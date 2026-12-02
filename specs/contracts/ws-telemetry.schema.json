@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sightline-vision-os.local/specs/contracts/ws-telemetry.schema.json",
+  "title": "Sightline Reflex 50 Hz Dual-Speed Telemetry Frame",
+  "type": "object",
+  "required": [
+    "frame_seq",
+    "timestamp_ms",
+    "system1_latency_ms",
+    "system2_latency_ms",
+    "tracking_error_mm",
+    "safety_state",
+    "kinematic_bounds_ok"
+  ],
+  "properties": {
+    "frame_seq": { "type": "integer", "minimum": 0 },
+    "timestamp_ms": { "type": "number", "minimum": 0 },
+    "system1_latency_ms": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Local 50 Hz reflex loop cycle latency in ms. Invariant 3 budget <= 20.0 ms."
+    },
+    "system2_latency_ms": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Slow VLM/VLA planner latency in ms. Invariant 3 threshold <= 200.0 ms."
+    },
+    "tracking_error_mm": { "type": "number", "minimum": 0 },
+    "safety_state": {
+      "type": "string",
+      "enum": ["NOMINAL", "DEGRADED", "SAFE_HOLD"]
+    },
+    "kinematic_bounds_ok": { "type": "boolean" },
+    "interlock_reason": { "type": ["string", "null"] }
+  },
+  "additionalProperties": false
+}

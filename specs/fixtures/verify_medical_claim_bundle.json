@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "run-verify-001",
+  "product": "verify",
+  "input_sha256": "3f869de0afe43f99b80f549f074fbf7ff3382acc2353ba28faca4f55ea43ec7e",
+  "fundamental_limit": "incentive_or_proxy_gap",
+  "model_id": "qwen2.5-vl-72b+grpo-swap-verifier",
+  "params_hash": "4aa5164ef3d844155ae8552b3dc81b62bb5d89d17515992fd4e09880731ce2ce",
+  "c2pa_verified": true,
+  "gate_status": "PASS",
+  "review_status": "approved",
+  "claims_allowed": true,
+  "cvpr_trace": {
+    "pillar": "04-vlm-grounded-reasoning",
+    "subtheme": "coordinate-grounded-vlm",
+    "lab_receipt": "labs/lab04_vlm_grounded_reasoning.py"
+  },
+  "metrics": {
+    "ttft_ms": 195.0,
+    "total_claims": 2,
+    "verified_claims": 1,
+    "blocked_hallucinations": 1
+  },
+  "grounded_claims": [
+    {
+      "claim_id": "clm-01",
+      "claim_text": "Q4 operating margin is 24.6% on bar chart column 4.",
+      "bbox_norm": [
+        0.62,
+        0.21,
+        0.78,
+        0.68
+      ],
+      "confidence": 0.96,
+      "swap_test_pass": true,
+      "claims_allowed": true
+    },
+    {
+      "claim_id": "clm-02",
+      "claim_text": "Footnote states 2027 guidance was raised by 15%.",
+      "bbox_norm": [
+        0.05,
+        0.85,
+        0.4,
+        0.94
+      ],
+      "confidence": 0.91,
+      "swap_test_pass": false,
+      "claims_allowed": false
+    }
+  ],
+  "bundle_sha256": "7a5733c675d492809e6f8090ab4de7f095e23258224eb2e133f318c3b06c64aa"
+}
