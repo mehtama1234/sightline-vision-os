@@ -6,12 +6,56 @@ on:
   pull_request:
 
 jobs:
-  acceptance-invariants:
+  backend-and-invariants:
+    name: Backend & Acceptance Invariants
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install pytest
-      - run: pytest specs/acceptance/test_invariants.py -v
+      - name: Install Python dependencies
+        run: python -m pip install --upgrade pip && pip install -e ".[dev]"
+      - name: Run Non-Negotiable Acceptance Invariants
+        run: pytest specs/acceptance/test_invariants.py -v
+      - name: Run Backend Unit & Integration Tests
+        run: pytest tests/ -v
+      - name: Lint Python with Ruff
+        run: ruff check packages apps tests
+      - name: Typecheck Python with Mypy
+        run: mypy packages apps
+
+  frontend-and-e2e:
+    name: Frontend & Playwright E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Python backend for live E2E server
+        run: python -m pip install --upgrade pip && pip install -e ".[dev]"
+      - name: Install Node workspace dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck, test, and build @mehtama1234/signal-vision-ui
+        run: |
+          pnpm --filter @mehtama1234/signal-vision-ui run typecheck
+          pnpm --filter @mehtama1234/signal-vision-ui test
+          pnpm --filter @mehtama1234/signal-vision-ui run build
+      - name: Typecheck and build @mehtama1234/sightline-web
+        run: |
+          pnpm --filter @mehtama1234/sightline-web run typecheck
+          pnpm --filter @mehtama1234/sightline-web run build
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run Playwright E2E Suite
+        env:
+          SIGHTLINE_WORKER_MODE: mock
+        run: npx playwright test
