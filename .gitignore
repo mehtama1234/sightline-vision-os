@@ -25,3 +25,7 @@ test-results/
 .env
 .env.local
 .DS_Store
+
+# Teamwork Agent Metadata
+.agents/
+

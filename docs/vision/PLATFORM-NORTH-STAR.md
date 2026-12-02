@@ -38,33 +38,39 @@ Every architectural choice in Sightline Vision OS follows our verified CVPR 2026
 
 ## 3. Product-First Repository Organization
 
-This repository is organized with the **Platform & Product Vision in the foreground** and **Verified CVPR 2026 Research Evidence in the background**:
+This repository is organized with the **Platform & Product Vision in the foreground**, **Executable Contracts & Acceptance Gates in `specs/`**, and **Pinned CVPR 2026 Research Evidence in `knowledge/`**:
 
 ```text
-cv-conference-analysis/
-├── NORTH-STAR-PLATFORM.md                  # You are here — Executive Vision & Repo Map
-├── platform/                               # FOREGROUND: Product & System Design Specs (Codex-Ready)
-│   ├── 01-SYSTEM-ARCHITECTURE.md           # Full Frontend + Backend + Edge + Data System Design
-│   ├── 02-FIVE-NORTH-STAR-PRODUCTS.md      # Deep Product Specs for all 5 North-Star Products
-│   ├── 03-RESEARCH-TO-PLATFORM-TRACEABILITY.md  # Exact links from subsystems -> CVPR papers & labs
-│   └── CODEX-BUILD-HANDOFF.md              # Turnkey 6-Wave Build Playbook & Acceptance Tests for Codex
-│
-├── research/deep-surveys/                  # BACKGROUND RESEARCH: 8 Deep Technical Surveys (45k+ words)
-├── mml/                                    # FIRST-PRINCIPLES: 8 Validated 5-Rung Why-Ladder + MML Briefs
-├── labs/                                   # VERIFICATION: 8 Deterministic Zero-GPU Labs (8/8 PASS)
-├── analysis/
-│   ├── ecosystem/                          # 4,073-paper lab matrix, 65 subthemes, 43 industry signals
-│   ├── per-paper/                          # 4,073 structured CVPR 2026 paper JSON extracts
-│   ├── themes/                             # 8 canonical themes & 65 subtheme contracts
-│   └── mml/subthemes/                      # 65 validated subtheme-level Why-Ladder drafts
-├── data/exports/notebooklm/                # 24 NotebookLM Podcast Kits (synced to Google Drive)
-└── site/learn.html                         # Active Learning Workbench
+sightline-vision-os/
+├── AGENTS.md                               # 6 Non-Negotiable Visual OS Invariants + MML Standard
+├── LONG-TERM-GOAL.md                       # End-to-End Execution Charter (Stage A + Waves 0–5)
+├── docs/vision/                            # FOREGROUND: Vision, Product & Operational Architecture
+│   ├── PLATFORM-NORTH-STAR.md              # You are here — Executive Vision & Repo Map
+│   ├── PRODUCT-PORTFOLIO.md                # Deep Product Blueprints for Products 1–5
+│   ├── PRODUCT-EXTENSIONS-6-7.md           # Stage A Blueprints for Products 6 (Shield) & 7 (Atlas)
+│   ├── SYSTEM-DESIGN-BACKEND.md            # 4-Plane Backend, DAG Orchestrator, 6 Worker Pools & SQL DDL
+│   ├── SYSTEM-DESIGN-FRONTEND.md           # 3-Pane Sightline Studio Shell & Realtime UI Architecture
+│   ├── SIGNAL-UI-KIT-EXTENSIONS.md         # 6 @mehtama1234/signal-desk-ui/vision Primitive Contracts
+│   ├── DATA-CALIBRATION-FLYWHEEL.md        # Cross-Product Visual Data & Calibration Flywheel (Tenant-Safe)
+│   ├── SECURITY-AND-RECOVERY.md            # Multi-Tenant SHA-256 Storage, Sanitizer, Retries & Degradation
+│   ├── UNIT-ECONOMICS-COST-GOVERNOR.md     # GPU-Second Cost Governor, Quantization & Cloud-vs-NPU Routing
+│   └── CODEX-HANDOFF-SPEC.md               # 6-Wave Build Playbook & Acceptance Criteria
+├── specs/
+│   ├── ADRs/                               # ADR-001 through ADR-004 (UI, Gates, Mock Runtime, Stage A Ops)
+│   ├── contracts/                          # OpenAPI 3.1, WS 50 Hz Telemetry & Evidence Bundle Schemas
+│   ├── fixtures/                           # 5 Golden Offline Zero-GPU Fixtures
+│   ├── acceptance/test_invariants.py       # Executable 6-Invariant Acceptance Suite
+│   └── EXTENSION-GUIDE.md                  # 5-Step Checklist for Product 6+ Extensions
+├── knowledge/cvpr-2026/
+│   └── TRACEABILITY-MATRIX.md              # SHA-256 Pinned Upstream Evidence (cv-conference-analysis @ 8e5fe24)
+├── packages/                               # core, orchestrator, workers, products/*, signal-vision-ui
+└── apps/                                   # api (FastAPI REST/SSE/WS) & web (Sightline Studio)
 ```
 
 ---
 
 ## 4. Reading Order
 
-- **Product & Engineering Leaders**: Read this page → [02-FIVE-NORTH-STAR-PRODUCTS.md](platform/02-FIVE-NORTH-STAR-PRODUCTS.md) → [03-RESEARCH-TO-PLATFORM-TRACEABILITY.md](platform/03-RESEARCH-TO-PLATFORM-TRACEABILITY.md).
-- **System Architects**: Read [01-SYSTEM-ARCHITECTURE.md](platform/01-SYSTEM-ARCHITECTURE.md) for the full backend, frontend, edge, storage, and API contracts.
-- **Codex / Implementation Teams**: Start directly with [CODEX-BUILD-HANDOFF.md](platform/CODEX-BUILD-HANDOFF.md) — it defines the monorepo layout, mockable zero-GPU worker interfaces, 6 bounded build waves, and exact verification commands.
+- **Product & Engineering Leaders**: Read this page → [PRODUCT-PORTFOLIO.md](PRODUCT-PORTFOLIO.md) → [PRODUCT-EXTENSIONS-6-7.md](PRODUCT-EXTENSIONS-6-7.md) → [TRACEABILITY-MATRIX.md](../../knowledge/cvpr-2026/TRACEABILITY-MATRIX.md).
+- **System & Security Architects**: Read [SYSTEM-DESIGN-BACKEND.md](SYSTEM-DESIGN-BACKEND.md), [SYSTEM-DESIGN-FRONTEND.md](SYSTEM-DESIGN-FRONTEND.md), [DATA-CALIBRATION-FLYWHEEL.md](DATA-CALIBRATION-FLYWHEEL.md), [SECURITY-AND-RECOVERY.md](SECURITY-AND-RECOVERY.md), [UNIT-ECONOMICS-COST-GOVERNOR.md](UNIT-ECONOMICS-COST-GOVERNOR.md), and [ADR-004](../../specs/ADRs/ADR-004-flywheel-security-cost-and-extensions.md).
+- **Codex / Implementation Teams**: Start directly with [CODEX-HANDOFF-SPEC.md](CODEX-HANDOFF-SPEC.md) and [SIGNAL-UI-KIT-EXTENSIONS.md](SIGNAL-UI-KIT-EXTENSIONS.md) — they define the monorepo layout, mockable zero-GPU worker interfaces, 6 bounded build waves, and exact verification commands.

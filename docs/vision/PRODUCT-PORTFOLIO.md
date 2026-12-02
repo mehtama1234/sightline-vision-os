@@ -1,6 +1,6 @@
 # Sightline Vision OS — Five North-Star Product Blueprints
 
-Each North-Star product snaps onto the shared **Sightline Vision OS** core (`01-SYSTEM-ARCHITECTURE.md`) and is explicitly engineered to overcome one of the **6 Fundamental Limits** identified across 4,073 CVPR 2026 papers.
+Each North-Star product snaps onto the shared **Sightline Vision OS** core ([`SYSTEM-DESIGN-BACKEND.md`](SYSTEM-DESIGN-BACKEND.md) & [`SYSTEM-DESIGN-FRONTEND.md`](SYSTEM-DESIGN-FRONTEND.md)) and is explicitly engineered to overcome one of the **6 Fundamental Limits** identified across 4,073 CVPR 2026 papers.
 
 ---
 
@@ -85,3 +85,14 @@ Each North-Star product snaps onto the shared **Sightline Vision OS** core (`01-
   - **Build (Moat)**: Bounded **Online Test-Time Adaptation (TTA)** with automatic drift-collapse guardrails, sensor-native preprocessing (microsecond event streams, gigapixel WSI pyramids), verifiable machine-unlearning audit logs, and C2PA capture-time signing.
 - **Target SLAs & Disproof Gate**:
   - Offline NPU inference `< 30 ms` at INT4 (`8×` smaller weights, `< 2%` accuracy drop vs. FP32); event-camera temporal blur `< 1 px`; 100% tamper detection on signed captures (verified in `labs/lab07_learning_scarce_data_efficiency.py` and `labs/lab08_frontier_sensors_trust.py`).
+
+---
+
+## Stage A Extensions & Shared Operational Architecture
+
+- **Product Extensions 6 & 7:** [`PRODUCT-EXTENSIONS-6-7.md`](PRODUCT-EXTENSIONS-6-7.md) — Stage A blueprints for **Product 6: Sightline Shield** (Adversarial & Visual Prompt-Injection Firewall, `0.0%` CVPR lab share) and **Product 7: Sightline Atlas** (Earth Observation & Scientific Instrument Discovery, `11.1%` / `9.1%` lab share) following [`specs/EXTENSION-GUIDE.md`](../../specs/EXTENSION-GUIDE.md).
+- **Cross-Product Flywheel:** [`DATA-CALIBRATION-FLYWHEEL.md`](DATA-CALIBRATION-FLYWHEEL.md)
+- **Multi-Tenant Security & Failure Recovery:** [`SECURITY-AND-RECOVERY.md`](SECURITY-AND-RECOVERY.md)
+- **Unit Economics & GPU-Second Cost Governor:** [`UNIT-ECONOMICS-COST-GOVERNOR.md`](UNIT-ECONOMICS-COST-GOVERNOR.md)
+- **Architecture Decision Record:** [`ADR-004-flywheel-security-cost-and-extensions.md`](../../specs/ADRs/ADR-004-flywheel-security-cost-and-extensions.md)
+
