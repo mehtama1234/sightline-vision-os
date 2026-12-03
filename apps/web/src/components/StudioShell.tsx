@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ProvenanceDrawer } from '@mehtama1234/signal-vision-ui/vision';
+import { ProvenanceDrawer } from '@mehtama1234/signal-desk-ui/vision';
 import { fetchHealth, fetchResearchTrace, registerAsset } from '../api/client';
 import { adaptWhyLadder } from '../api/adapters';
 import type { GateStatus, MediaType, ProductName } from '../api/types';

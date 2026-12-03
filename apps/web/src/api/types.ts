@@ -2,7 +2,7 @@ import type {
   ControlGuide,
   FundamentalLimit,
   SplatSegment,
-} from '@mehtama1234/signal-vision-ui/vision';
+} from '@mehtama1234/signal-desk-ui/vision';
 
 export type ProductName =
   | 'spatial'

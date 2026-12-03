@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ReflexTelemetryHUD } from '@mehtama1234/signal-vision-ui/vision';
-import type { ReflexSample } from '@mehtama1234/signal-vision-ui/vision';
+import { ReflexTelemetryHUD } from '@mehtama1234/signal-desk-ui/vision';
+import type { ReflexSample } from '@mehtama1234/signal-desk-ui/vision';
 import { getReflexWsUrl } from '../api/client';
 import { adaptReflexFrame } from '../api/adapters';
 import type { ReflexWsFrame } from '../api/types';

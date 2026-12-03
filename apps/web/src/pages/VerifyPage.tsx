@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CoordEvidenceCanvas } from '@mehtama1234/signal-vision-ui/vision';
+import { CoordEvidenceCanvas } from '@mehtama1234/signal-desk-ui/vision';
 import { streamVerifyQuery } from '../api/client';
 import { adaptGroundedClaims } from '../api/adapters';
 import type { EvidenceBundle, VerifyGroundedClaim } from '../api/types';

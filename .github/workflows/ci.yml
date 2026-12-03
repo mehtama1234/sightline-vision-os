@@ -47,13 +47,8 @@ jobs:
       - name: Install Node workspace dependencies
         run: pnpm install --frozen-lockfile
       - name: Zero Hardcoded Hex Color Audit (outside tokens.css)
-        run: "! grep -rnE '#[0-9a-fA-F]{3,8}\\b' packages/signal-vision-ui/src apps/web/src --exclude='tokens.css'"
-      - name: Typecheck, test, and build @mehtama1234/signal-vision-ui
-        run: |
-          pnpm --filter @mehtama1234/signal-vision-ui run typecheck
-          pnpm --filter @mehtama1234/signal-vision-ui test
-          pnpm --filter @mehtama1234/signal-vision-ui run build
-      - name: Typecheck and build @mehtama1234/sightline-web
+        run: "! grep -rnE '#[0-9a-fA-F]{3,8}\\b' apps/web/src --exclude='tokens.css'"
+      - name: Typecheck and build @mehtama1234/sightline-web against upstream Signal Desk UI
         run: |
           pnpm --filter @mehtama1234/sightline-web run typecheck
           pnpm --filter @mehtama1234/sightline-web run build

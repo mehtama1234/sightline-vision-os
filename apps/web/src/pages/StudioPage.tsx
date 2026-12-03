@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ControlGraphStage } from '@mehtama1234/signal-vision-ui/vision';
+import { ControlGraphStage } from '@mehtama1234/signal-desk-ui/vision';
 import { generateStudio } from '../api/client';
 import type { AttentionMode } from '../api/types';
 import { GOLDEN_ASSETS, useStudioStore } from '../store/useStudioStore';

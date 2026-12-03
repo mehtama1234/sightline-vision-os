@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CoordEvidenceCanvas } from '@mehtama1234/signal-vision-ui/vision';
+import { CoordEvidenceCanvas } from '@mehtama1234/signal-desk-ui/vision';
 import { fetchRuns, inspectShield, uploadAsset } from '../api/client';
 import { adaptShieldQuarantineBoxes } from '../api/adapters';
 import type { GateStatus, ShieldPolicyProfile } from '../api/types';

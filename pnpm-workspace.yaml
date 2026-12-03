@@ -4,3 +4,4 @@ packages:
 
 allowBuilds:
   esbuild: true
+  '@mehtama1234/signal-desk-ui@git+https://github.com/mehtama1234/signal-desk-ui.git#a97f406ef01e0673250a5acba4173e90f5427058': true

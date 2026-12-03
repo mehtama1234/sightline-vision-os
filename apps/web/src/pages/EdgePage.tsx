@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { SensorSpectrumViewer } from '@mehtama1234/signal-vision-ui/vision';
+import { SensorSpectrumViewer } from '@mehtama1234/signal-desk-ui/vision';
 import { sendEdgeHeartbeat } from '../api/client';
 import { adaptEdgeChannels, adaptEdgeQuantization } from '../api/adapters';
 import type { EdgeModality, QuantizationPrecision } from '../api/types';

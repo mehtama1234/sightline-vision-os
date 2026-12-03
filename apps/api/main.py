@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Annotated, Any
 
+import httpx
 from fastapi import (
     FastAPI,
     File,
@@ -29,6 +31,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from apps.api.store import ContentAddressedAssetStore
+from packages.core.crypto import verify_evidence_bundle
 from packages.core.invariants import evaluate_invariant_6
 from packages.core.models import (
     AssetCreateRequest,
@@ -270,6 +273,79 @@ def create_app(
     @application.post("/v1/flywheel/chain")
     async def flywheel_chain(request: FlywheelChainRequest) -> dict[str, Any]:
         return flywheel_orchestrator.run_chain(request)
+
+    @application.post("/v1/flywheel/graphics-chain")
+    async def graphics_flywheel_chain(request: FlywheelChainRequest) -> dict[str, Any]:
+        """Run Spatial → Lumen geometry/physics/relighting → Reflex with verified lineage."""
+        spatial = spatial_pipeline.run(
+            SpatialReconstructRequest(
+                asset_sha256=request.asset_sha256,
+                view_count=request.view_count,
+                enable_sam2_segments=True,
+            )
+        )
+        spatial_bundle = spatial["evidence_bundle"]
+        _persist_pipeline_result("spatial", spatial)
+        if spatial_bundle["gate_status"] != "PASS":
+            raise HTTPException(status_code=409, detail="Sightline Spatial gate blocked the graphics handoff.")
+
+        lumen_url = os.getenv("LUMEN_GRAPHICS_API_URL", "http://lumen-api:8000").rstrip("/")
+        try:
+            async with httpx.AsyncClient(timeout=60.0, trust_env=False) as client:
+                lumen_response = await client.post(
+                    f"{lumen_url}/v1/interop/sightline-graphics-chain",
+                    json={"sightline_bundle": spatial_bundle, "views": request.view_count},
+                )
+                lumen_response.raise_for_status()
+                lumen_chain = lumen_response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise HTTPException(status_code=502, detail=f"Lumen graphics handoff failed: {exc}") from exc
+
+        lumen_steps = lumen_chain.get("steps", [])
+        if len(lumen_steps) != 4 or lumen_chain.get("source_bundle_sha256") != spatial_bundle["bundle_sha256"]:
+            raise HTTPException(status_code=502, detail="Lumen returned an incomplete or mismatched lineage.")
+        for step in lumen_steps:
+            bundle = step["evidence_bundle"]
+            _persist_pipeline_result(str(step["product"]), {"evidence_bundle": bundle, **step})
+
+        last_lumen_bundle = lumen_steps[-1]["evidence_bundle"]
+        controller = ReflexController(orchestrator, asset_sha256=request.asset_sha256)
+        if request.inject_reflex_fault is not None:
+            controller.inject_fault(request.inject_reflex_fault)
+        for _ in range(3):
+            controller.next_frame()
+        reflex_bundle = controller.build_session_evidence_bundle(
+            parent_bundle_sha256=last_lumen_bundle["bundle_sha256"]
+        )
+        _persist_pipeline_result("reflex", {"evidence_bundle": reflex_bundle})
+
+        chain_bundles = [spatial_bundle, *(step["evidence_bundle"] for step in lumen_steps), reflex_bundle]
+        parent_hashes = [None, *(bundle.get("parent_bundle_sha256") for bundle in chain_bundles[1:])]
+        lineage_ok = (
+            len(chain_bundles) == 6
+            and all(verify_evidence_bundle(bundle)[0] for bundle in chain_bundles)
+            and parent_hashes[1] == spatial_bundle["bundle_sha256"]
+            and all(parent_hashes[index] == chain_bundles[index - 1]["bundle_sha256"] for index in range(2, 6))
+            and lumen_chain.get("lineage") == [bundle["bundle_sha256"] for bundle in chain_bundles[0:5]]
+        )
+        if not lineage_ok:
+            raise HTTPException(status_code=502, detail="Evidence Bundle lineage verification failed.")
+        statuses = [str(bundle["gate_status"]) for bundle in chain_bundles]
+        overall_status = "PASS" if all(value == "PASS" for value in statuses) else next(
+            value for value in ("SAFE_HOLD", "GATED_BLOCKED", "CALIBRATION_REQUIRED") if value in statuses
+        )
+        return {
+            "chain_id": f"chn-graphics-{spatial_bundle['bundle_sha256'][:12]}",
+            "lineage_verified": True,
+            "bundle_sha256_chain": [bundle["bundle_sha256"] for bundle in chain_bundles],
+            "steps": [
+                {"product": str(bundle["product"]), "bundle_sha256": str(bundle["bundle_sha256"]),
+                 "parent_bundle_sha256": bundle.get("parent_bundle_sha256"),
+                 "gate_status": str(bundle["gate_status"]), "evidence_bundle": bundle}
+                for bundle in chain_bundles
+            ],
+            "gate_status": overall_status,
+        }
 
     @application.get("/v1/research/trace/{product}", response_model=ResearchTraceResponse)
     async def research_trace(product: ProductName) -> ResearchTraceResponse:

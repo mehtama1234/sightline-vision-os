@@ -23,7 +23,7 @@ const queryClient = new QueryClient({
 export const App: React.FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <Routes>
           <Route element={<StudioShell />}>
             <Route path="/" element={<Navigate to="/spatial" replace />} />

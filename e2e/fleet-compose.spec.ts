@@ -1,0 +1,67 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const matrix = [
+  { width: 1280, height: 800, theme: 'research-light' },
+  { width: 1280, height: 800, theme: 'research-dark' },
+  { width: 390, height: 844, theme: 'research-light' },
+  { width: 390, height: 844, theme: 'research-dark' },
+];
+
+async function exerciseStudio(
+  page: Page,
+  route: string,
+  heading: string,
+): Promise<void> {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+
+  for (const viewport of matrix) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto(route);
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+    if ((await page.locator('html').getAttribute('data-theme')) !== viewport.theme) {
+      await page.getByTestId('theme-toggle').click();
+    }
+    await expect(page.locator('html')).toHaveAttribute('data-theme', viewport.theme);
+    await expect(page.getByTestId('studio-center-stage')).toBeVisible();
+  }
+
+  expect(errors).toEqual([]);
+}
+
+test('Sightline and Lumen routes work through the unified gateway', async ({ page, request }) => {
+  const gateway = process.env.FLEET_COMPOSE_BASE_URL ?? 'http://127.0.0.1:3000';
+  const [gatewayHealth, sightlineHealth, lumenHealth] = await Promise.all([
+    request.get(`${gateway}/healthz`),
+    request.get(`${gateway}/sightline-api/v1/health`),
+    request.get(`${gateway}/lumen-api/v1/health`),
+  ]);
+  expect(gatewayHealth.ok()).toBeTruthy();
+  expect(sightlineHealth.ok()).toBeTruthy();
+  expect(lumenHealth.ok()).toBeTruthy();
+  expect(sightlineHealth.status()).toBe(200);
+  expect(lumenHealth.status()).toBe(200);
+
+  const graphicsChain = await request.post(`${gateway}/sightline-api/v1/flywheel/graphics-chain`, {
+    data: { asset_sha256: 'a'.repeat(64), view_count: 24 },
+  });
+  expect(graphicsChain.ok()).toBeTruthy();
+  const chain = await graphicsChain.json();
+  expect(chain.lineage_verified).toBe(true);
+  expect(chain.steps.map((step: { product: string }) => step.product)).toEqual([
+    'spatial', 'surface', 'contact', 'shader', 'twin', 'reflex',
+  ]);
+  expect(chain.bundle_sha256_chain).toHaveLength(6);
+  const persistedRuns = await request.get(`${gateway}/sightline-api/v1/runs?limit=20`);
+  expect(persistedRuns.ok()).toBeTruthy();
+  const products = (await persistedRuns.json()).runs.map((run: { product: string }) => run.product);
+  for (const product of ['spatial', 'surface', 'contact', 'shader', 'twin', 'reflex']) {
+    expect(products).toContain(product);
+  }
+
+  await exerciseStudio(page, '/vision/spatial', 'Sightline Vision OS');
+  await exerciseStudio(page, '/graphics/surface', 'Lumen Studio');
+});

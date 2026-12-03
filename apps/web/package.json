@@ -10,7 +10,7 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@mehtama1234/signal-vision-ui": "workspace:*",
+    "@mehtama1234/signal-desk-ui": "git+https://github.com/mehtama1234/signal-desk-ui.git#a97f406ef01e0673250a5acba4173e90f5427058",
     "@tanstack/react-query": "^5.69.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

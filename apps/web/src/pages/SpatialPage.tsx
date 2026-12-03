@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { SplatViewport } from '@mehtama1234/signal-vision-ui/vision';
+import { SplatViewport } from '@mehtama1234/signal-desk-ui/vision';
 import { reconstructSpatial } from '../api/client';
 import { adaptPointCloud } from '../api/adapters';
 import { GOLDEN_ASSETS, useStudioStore } from '../store/useStudioStore';
