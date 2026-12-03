@@ -115,13 +115,13 @@ Work in small merges with acceptance gates at every boundary. Preserve all golde
 
 **Exit:** both services pass invariant/backend/UI/build/E2E baselines in isolated ports; shared contract has byte-identical digest test vectors in both repos.
 
-### Wave 1 — Live Evidence Bundle bridge (in progress)
+### Wave 1 — Live Evidence Bundle bridge (bridge implemented; assurance gaps open)
 
-- Implement one bounded, authenticated Sightline→Lumen handoff and Lumen→Sightline result return. The current mock route covers Spatial→Surface→Contact→Shader→Motion→Twin→Reflex→Shield→Verify and runs each product gate.
-- Before broader exposure, add durable Lumen-side bundles and parent edges, retry/idempotency records, and explicit rejection for missing parents and review/claim escalation.
-- Extend end-to-end coverage from nominal lineage, authorization, Reflex/Shield failures, and input tampering to every graphics hard gate, replay/idempotency, and missing asset cases.
+- Implemented: authenticated Sightline→Lumen exchange; both APIs verify bundle digests; Lumen stores five child bundles and idempotent responses in Postgres; Sightline persists the full nine-product chain; authenticated retrieval rechecks hashes; automated claims remain drafts.
+- Implemented: deterministic Compose coverage for nominal lineage, stored evidence retrieval, replay, Reflex `SAFE_HOLD`, Shield-blocked Verify, and gateway recovery after API container replacement.
+- Remaining: typed coordinate/unit enforcement, missing-parent and review-escalation adversarial cases, per-graphics-gate fault coverage, and production credential rotation/TLS/retention controls.
 
-**Exit:** one fixture passes through both services in mock mode; every output digest is reproducible; hard-gate, replay, and storage tests pass; the lineage graph verifies from root through final Verify result.
+**Exit:** cross-service parity vectors and all adversarial/failure cases pass; the lineage graph verifies from root through final Verify; production-ready trust and retention controls are documented and enforced.
 
 ### Wave 2 — Direct shared UI package use
 
@@ -131,9 +131,10 @@ Work in small merges with acceptance gates at every boundary. Preserve all golde
 
 **Exit:** both apps consume `@mehtama1234/signal-desk-ui/vision` directly; app-local copies are retired; all matrix checks pass.
 
-### Wave 3 — One-command offline demo
+### Wave 3 — One-command offline demo (working local stack; operability gaps open)
 
-- Add Compose services for Postgres/pgvector, both APIs, and one unified Studio, with health checks, migrations, safe development credentials, stable ports, seeded examples, and graceful restart behavior.
+- Implemented: Compose runs Postgres 16/pgvector, both APIs, local Sightline CAS, two product web apps, and the unified Studio with health checks and mock workers. Gateway service discovery tolerates API container replacement.
+- Remaining: clean-clone/one-command smoke path, predictable reset and seed workflows, and operational runbooks for empty, stale, and corrupted stores.
 - Keep optional S3-compatible storage and observability profiles. Document one-command startup, smoke test, reset, and troubleshooting.
 - Exercise full bundle flow and UI E2E inside the composed stack with no GPU/network inference.
 
