@@ -31,7 +31,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from apps.api.store import ContentAddressedAssetStore
-from packages.core.crypto import verify_evidence_bundle
+from packages.core.crypto import compute_bundle_sha256, verify_evidence_bundle
 from packages.core.invariants import evaluate_invariant_6
 from packages.core.models import (
     AssetCreateRequest,
@@ -344,7 +344,18 @@ def create_app(
             parent_bundle_sha256=shield_bundle["bundle_sha256"],
             upstream_shield_blocked=shield_bundle["gate_status"] != "PASS",
         )
-        verify_bundle = verify_result["evidence_bundle"]
+        reviewable_claims = [
+            {**claim, "claims_allowed": False} for claim in verify_result["grounded_claims"]
+        ]
+        verify_result["grounded_claims"] = reviewable_claims
+        verify_bundle = {
+            **verify_result["evidence_bundle"],
+            "review_status": "draft_awaiting_meaning_review",
+            "claims_allowed": False,
+            "grounded_claims": reviewable_claims,
+        }
+        verify_bundle["bundle_sha256"] = compute_bundle_sha256(verify_bundle)
+        verify_result["evidence_bundle"] = verify_bundle
         _persist_pipeline_result("verify", verify_result, grounded_claims=verify_result["grounded_claims"])
 
         chain_bundles = [

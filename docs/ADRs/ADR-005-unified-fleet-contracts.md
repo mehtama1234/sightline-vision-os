@@ -18,6 +18,7 @@ Sightline owns capture, grounded claims, and local action safety. Lumen owns sce
 6. Both web apps consume Signal Desk UI from its public `./vision` export at an immutable source commit. No duplicated component implementation is maintained in the product repos.
 7. The local Compose profile uses mock workers, Postgres 16 with pgvector, local CAS, and one gateway. GPU workers, object storage, and telemetry are deployment adapters, not prerequisites for deterministic local verification.
 8. The Sightline→Lumen interop route requires a bearer service secret and fails closed if none is configured. Compose uses a clearly labeled local-only default; deployed environments must inject rotated secrets and TLS through their secret manager.
+9. Automated Verify output in the fleet chain is always persisted as `draft_awaiting_meaning_review` with every claim's `claims_allowed` set to false. Cryptographic and model gates establish evidence quality, not human meaning approval; no promotion path exists until a separately authenticated review workflow is implemented.
 
 ## Consequences and remaining work
 

@@ -55,6 +55,11 @@ test('Sightline and Lumen routes work through the unified gateway', async ({ pag
     'spatial', 'surface', 'contact', 'shader', 'motion', 'twin', 'reflex', 'shield', 'verify',
   ]);
   expect(chain.bundle_sha256_chain).toHaveLength(9);
+  const nominalVerify = chain.steps.find((step: { product: string }) => step.product === 'verify');
+  expect(nominalVerify.evidence_bundle.review_status).toBe('draft_awaiting_meaning_review');
+  expect(nominalVerify.evidence_bundle.claims_allowed).toBe(false);
+  expect(nominalVerify.evidence_bundle.grounded_claims.length).toBeGreaterThan(0);
+  expect(nominalVerify.evidence_bundle.grounded_claims.every((claim: { claims_allowed: boolean }) => !claim.claims_allowed)).toBe(true);
   const persistedRuns = await request.get(`${gateway}/sightline-api/v1/runs?limit=20`);
   expect(persistedRuns.ok()).toBeTruthy();
   const products = (await persistedRuns.json()).runs.map((run: { product: string }) => run.product);
