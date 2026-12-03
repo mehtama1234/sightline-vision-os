@@ -40,9 +40,11 @@ Each receiving service must validate the envelope, recompute its digest, verify 
 
 The first interop adapter should be an explicit HTTP client/server contract with a deterministic fixture. Do not couple the services through their internal Python packages or a shared mutable database. Persist immutable bundles and scene blobs through content-addressed storage; use Postgres for indexed metadata and lineage edges.
 
+The trust boundaries, current controls, and concrete security gaps are listed in [PLATFORM-THREAT-MODEL.md](PLATFORM-THREAT-MODEL.md). The proposed coordinate, unit, transform, and clock contract is in [COORDINATE-AND-UNIT-CONTRACT.md](COORDINATE-AND-UNIT-CONTRACT.md); treat it as draft until typed schema fields and adoption tests land across both APIs.
+
 ### Current implementation slice
 
-`POST /v1/flywheel/graphics-chain` in Sightline calls `POST /v1/interop/sightline-graphics-chain` in Lumen. Lumen verifies the Spatial envelope and runs Surface, Contact, Shader, and Twin; Sightline verifies each returned digest and signs a final Reflex child. The bridge is exercised in the Compose browser/API check. Current scope is the deterministic local mock lane: interop authentication, durable Lumen-side bundle storage, retries/idempotency records, and negative tests for every hard gate remain follow-up work before exposing this route beyond the trusted Compose network.
+`POST /v1/flywheel/graphics-chain` in Sightline calls the bearer-authenticated `POST /v1/interop/sightline-graphics-chain` in Lumen. Lumen verifies the Spatial envelope and runs Surface, Contact, Shader, Motion, and Twin; Sightline verifies each returned digest, runs Reflex, then Shield before Verify so unsafe content is filtered before claim grounding. Sightline stores all nine bundles in its current Postgres-backed run store. The Compose browser/API check covers nominal lineage, Reflex `SAFE_HOLD`, and Shield-blocked Verify. This is still the deterministic local mock lane: durable Lumen-side storage, durable retry/idempotency records, coordinate/unit API enforcement, production secret rotation/TLS, and failure injection for every graphics gate remain follow-up work before broader exposure.
 
 ## Product boundaries and responsibilities
 
@@ -115,11 +117,11 @@ Work in small merges with acceptance gates at every boundary. Preserve all golde
 
 ### Wave 1 — Live Evidence Bundle bridge (in progress)
 
-- Implement one bounded Sightline→Lumen handoff and Lumen→Sightline result return. The current mock route covers Spatial→Surface→Contact→Shader→Twin→Reflex and runs each Lumen gate.
-- Before broader exposure, add service authentication, durable Lumen-side bundles and parent edges, retry/idempotency records, and explicit rejection for missing parents and review/claim escalation.
-- Extend end-to-end coverage from nominal lineage and input tampering to every hard gate, replay/idempotency, and missing asset cases.
+- Implement one bounded, authenticated Sightline→Lumen handoff and Lumen→Sightline result return. The current mock route covers Spatial→Surface→Contact→Shader→Motion→Twin→Reflex→Shield→Verify and runs each product gate.
+- Before broader exposure, add durable Lumen-side bundles and parent edges, retry/idempotency records, and explicit rejection for missing parents and review/claim escalation.
+- Extend end-to-end coverage from nominal lineage, authorization, Reflex/Shield failures, and input tampering to every graphics hard gate, replay/idempotency, and missing asset cases.
 
-**Exit:** one fixture passes through both services in mock mode; every output digest is reproducible; hard-gate, replay, and storage tests pass; the lineage graph verifies from root to final Reflex result.
+**Exit:** one fixture passes through both services in mock mode; every output digest is reproducible; hard-gate, replay, and storage tests pass; the lineage graph verifies from root through final Verify result.
 
 ### Wave 2 — Direct shared UI package use
 

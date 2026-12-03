@@ -52,15 +52,33 @@ test('Sightline and Lumen routes work through the unified gateway', async ({ pag
   const chain = await graphicsChain.json();
   expect(chain.lineage_verified).toBe(true);
   expect(chain.steps.map((step: { product: string }) => step.product)).toEqual([
-    'spatial', 'surface', 'contact', 'shader', 'twin', 'reflex',
+    'spatial', 'surface', 'contact', 'shader', 'motion', 'twin', 'reflex', 'shield', 'verify',
   ]);
-  expect(chain.bundle_sha256_chain).toHaveLength(6);
+  expect(chain.bundle_sha256_chain).toHaveLength(9);
   const persistedRuns = await request.get(`${gateway}/sightline-api/v1/runs?limit=20`);
   expect(persistedRuns.ok()).toBeTruthy();
   const products = (await persistedRuns.json()).runs.map((run: { product: string }) => run.product);
-  for (const product of ['spatial', 'surface', 'contact', 'shader', 'twin', 'reflex']) {
+  for (const product of ['spatial', 'surface', 'contact', 'shader', 'motion', 'twin', 'reflex', 'shield', 'verify']) {
     expect(products).toContain(product);
   }
+
+  const reflexFaultResponse = await request.post(`${gateway}/sightline-api/v1/flywheel/graphics-chain`, {
+    data: { asset_sha256: 'b'.repeat(64), view_count: 24, inject_reflex_fault: 'system1_latency' },
+  });
+  expect(reflexFaultResponse.ok()).toBeTruthy();
+  const reflexFault = await reflexFaultResponse.json();
+  expect(reflexFault.gate_status).toBe('SAFE_HOLD');
+  expect(reflexFault.steps.find((step: { product: string }) => step.product === 'reflex').gate_status).toBe('SAFE_HOLD');
+
+  const shieldFaultResponse = await request.post(`${gateway}/sightline-api/v1/flywheel/graphics-chain`, {
+    data: { asset_sha256: 'c'.repeat(64), view_count: 24, shield_hidden_prompt_detections: 1 },
+  });
+  expect(shieldFaultResponse.ok()).toBeTruthy();
+  const shieldFault = await shieldFaultResponse.json();
+  const verifyStep = shieldFault.steps.find((step: { product: string }) => step.product === 'verify');
+  expect(shieldFault.gate_status).toBe('GATED_BLOCKED');
+  expect(verifyStep.evidence_bundle.claims_allowed).toBe(false);
+  expect(verifyStep.evidence_bundle.review_status).toBe('draft_awaiting_meaning_review');
 
   await exerciseStudio(page, '/vision/spatial', 'Sightline Vision OS');
   await exerciseStudio(page, '/graphics/surface', 'Lumen Studio');

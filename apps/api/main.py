@@ -290,11 +290,15 @@ def create_app(
             raise HTTPException(status_code=409, detail="Sightline Spatial gate blocked the graphics handoff.")
 
         lumen_url = os.getenv("LUMEN_GRAPHICS_API_URL", "http://lumen-api:8000").rstrip("/")
+        interop_token = os.getenv("LUMEN_INTEROP_TOKEN")
+        if not interop_token:
+            raise HTTPException(status_code=503, detail="Lumen interop token is not configured.")
         try:
             async with httpx.AsyncClient(timeout=60.0, trust_env=False) as client:
                 lumen_response = await client.post(
                     f"{lumen_url}/v1/interop/sightline-graphics-chain",
                     json={"sightline_bundle": spatial_bundle, "views": request.view_count},
+                    headers={"Authorization": f"Bearer {interop_token}"},
                 )
                 lumen_response.raise_for_status()
                 lumen_chain = lumen_response.json()
@@ -302,7 +306,7 @@ def create_app(
             raise HTTPException(status_code=502, detail=f"Lumen graphics handoff failed: {exc}") from exc
 
         lumen_steps = lumen_chain.get("steps", [])
-        if len(lumen_steps) != 4 or lumen_chain.get("source_bundle_sha256") != spatial_bundle["bundle_sha256"]:
+        if len(lumen_steps) != 5 or lumen_chain.get("source_bundle_sha256") != spatial_bundle["bundle_sha256"]:
             raise HTTPException(status_code=502, detail="Lumen returned an incomplete or mismatched lineage.")
         for step in lumen_steps:
             bundle = step["evidence_bundle"]
@@ -312,6 +316,9 @@ def create_app(
         controller = ReflexController(orchestrator, asset_sha256=request.asset_sha256)
         if request.inject_reflex_fault is not None:
             controller.inject_fault(request.inject_reflex_fault)
+        lumen_blocked = any(step["gate_status"] != "PASS" for step in lumen_steps)
+        if lumen_blocked:
+            controller.trigger_safe_hold("upstream_lumen_gate_blocked")
         for _ in range(3):
             controller.next_frame()
         reflex_bundle = controller.build_session_evidence_bundle(
@@ -319,14 +326,41 @@ def create_app(
         )
         _persist_pipeline_result("reflex", {"evidence_bundle": reflex_bundle})
 
-        chain_bundles = [spatial_bundle, *(step["evidence_bundle"] for step in lumen_steps), reflex_bundle]
+        shield_result = shield_pipeline.run(
+            ShieldInspectRequest(
+                asset_sha256=request.asset_sha256,
+                policy_profile=request.shield_policy,
+                check_c2pa=True,
+                perturbation_cosine_drift=request.shield_perturbation_cosine_drift,
+                hidden_prompt_detections=request.shield_hidden_prompt_detections,
+                c2pa_tamper_detected=request.shield_c2pa_tamper_detected,
+            ),
+            parent_bundle_sha256=reflex_bundle["bundle_sha256"],
+        )
+        shield_bundle = shield_result["evidence_bundle"]
+        _persist_pipeline_result("shield", shield_result)
+        verify_result = verify_pipeline.run(
+            VerifyQueryRequest(asset_sha256=request.asset_sha256, question=request.question),
+            parent_bundle_sha256=shield_bundle["bundle_sha256"],
+            upstream_shield_blocked=shield_bundle["gate_status"] != "PASS",
+        )
+        verify_bundle = verify_result["evidence_bundle"]
+        _persist_pipeline_result("verify", verify_result, grounded_claims=verify_result["grounded_claims"])
+
+        chain_bundles = [
+            spatial_bundle,
+            *(step["evidence_bundle"] for step in lumen_steps),
+            reflex_bundle,
+            shield_bundle,
+            verify_bundle,
+        ]
         parent_hashes = [None, *(bundle.get("parent_bundle_sha256") for bundle in chain_bundles[1:])]
         lineage_ok = (
-            len(chain_bundles) == 6
+            len(chain_bundles) == 9
             and all(verify_evidence_bundle(bundle)[0] for bundle in chain_bundles)
             and parent_hashes[1] == spatial_bundle["bundle_sha256"]
-            and all(parent_hashes[index] == chain_bundles[index - 1]["bundle_sha256"] for index in range(2, 6))
-            and lumen_chain.get("lineage") == [bundle["bundle_sha256"] for bundle in chain_bundles[0:5]]
+            and all(parent_hashes[index] == chain_bundles[index - 1]["bundle_sha256"] for index in range(2, 9))
+            and lumen_chain.get("lineage") == [bundle["bundle_sha256"] for bundle in chain_bundles[0:6]]
         )
         if not lineage_ok:
             raise HTTPException(status_code=502, detail="Evidence Bundle lineage verification failed.")
