@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createHash } from 'node:crypto';
 
 const matrix = [
   { width: 1280, height: 800, theme: 'research-light' },
@@ -6,6 +7,44 @@ const matrix = [
   { width: 390, height: 844, theme: 'research-light' },
   { width: 390, height: 844, theme: 'research-dark' },
 ];
+
+function spatialContract(sourceAssetSha256: string) {
+  const transform = [
+    1, 0, 0, 0,
+    0, 1, 0, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1,
+  ];
+  const bytes = Buffer.alloc(16 * 8);
+  transform.forEach((value, index) => bytes.writeDoubleLE(value, index * 8));
+  return {
+    contract_version: 'fleet-spatial-v1',
+    source_asset_sha256: sourceAssetSha256,
+    pixel_dimensions: [1920, 1080],
+    frame_id: 'capture/camera-01',
+    task_frame_id: 'robot/base',
+    up_axis: 'Z',
+    handedness: 'right',
+    meters_per_unit: 1,
+    transform_to_task_frame: {
+      encoding: '4x4-row-major-f64-le',
+      matrix: transform,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      direction: 'source_to_task',
+    },
+    calibration_id: 'cal-e2e-01',
+    calibration_uncertainty_m: 0.001,
+    calibration_valid_until_utc: '2099-01-01T00:00:00Z',
+    capture_timestamp_value: 0,
+    capture_timestamp_unit: 'ms',
+    clock_domain: 'device_monotonic',
+    clock_id: 'camera-01-monotonic',
+    synchronization_uncertainty_ms: 0.25,
+  } as const;
+}
+
+const baseAssetSha256 = 'a'.repeat(64);
+const baseSpatialContract = spatialContract(baseAssetSha256);
 
 async function exerciseStudio(
   page: Page,
@@ -46,7 +85,7 @@ test('Sightline and Lumen routes work through the unified gateway', async ({ pag
   expect(lumenHealth.status()).toBe(200);
 
   const graphicsChain = await request.post(`${gateway}/sightline-api/v1/flywheel/graphics-chain`, {
-    data: { asset_sha256: 'a'.repeat(64), view_count: 24 },
+    data: { asset_sha256: baseAssetSha256, view_count: 24, spatial_contract: baseSpatialContract },
   });
   expect(graphicsChain.ok()).toBeTruthy();
   const chain = await graphicsChain.json();
@@ -68,8 +107,13 @@ test('Sightline and Lumen routes work through the unified gateway', async ({ pag
   );
   expect(persistedLumenBundle.ok()).toBeTruthy();
   expect(await persistedLumenBundle.json()).toEqual(surfaceStep.evidence_bundle);
+  const uncalibratedChain = await request.post(`${gateway}/sightline-api/v1/flywheel/graphics-chain`, {
+    data: { asset_sha256: 'd'.repeat(64), view_count: 24 },
+  });
+  expect(uncalibratedChain.status()).toBe(409);
+  expect((await uncalibratedChain.json()).detail).toContain('Spatial gate blocked');
   const replayedChainResponse = await request.post(`${gateway}/sightline-api/v1/flywheel/graphics-chain`, {
-    data: { asset_sha256: 'a'.repeat(64), view_count: 24 },
+    data: { asset_sha256: baseAssetSha256, view_count: 24, spatial_contract: baseSpatialContract },
   });
   expect(replayedChainResponse.ok()).toBeTruthy();
   const replayedChain = await replayedChainResponse.json();
@@ -82,7 +126,12 @@ test('Sightline and Lumen routes work through the unified gateway', async ({ pag
   }
 
   const reflexFaultResponse = await request.post(`${gateway}/sightline-api/v1/flywheel/graphics-chain`, {
-    data: { asset_sha256: 'b'.repeat(64), view_count: 24, inject_reflex_fault: 'system1_latency' },
+    data: {
+      asset_sha256: 'b'.repeat(64),
+      view_count: 24,
+      spatial_contract: spatialContract('b'.repeat(64)),
+      inject_reflex_fault: 'system1_latency',
+    },
   });
   expect(reflexFaultResponse.ok()).toBeTruthy();
   const reflexFault = await reflexFaultResponse.json();
@@ -90,7 +139,12 @@ test('Sightline and Lumen routes work through the unified gateway', async ({ pag
   expect(reflexFault.steps.find((step: { product: string }) => step.product === 'reflex').gate_status).toBe('SAFE_HOLD');
 
   const shieldFaultResponse = await request.post(`${gateway}/sightline-api/v1/flywheel/graphics-chain`, {
-    data: { asset_sha256: 'c'.repeat(64), view_count: 24, shield_hidden_prompt_detections: 1 },
+    data: {
+      asset_sha256: 'c'.repeat(64),
+      view_count: 24,
+      spatial_contract: spatialContract('c'.repeat(64)),
+      shield_hidden_prompt_detections: 1,
+    },
   });
   expect(shieldFaultResponse.ok()).toBeTruthy();
   const shieldFault = await shieldFaultResponse.json();

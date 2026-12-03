@@ -40,11 +40,11 @@ Each receiving service must validate the envelope, recompute its digest, verify 
 
 The first interop adapter should be an explicit HTTP client/server contract with a deterministic fixture. Do not couple the services through their internal Python packages or a shared mutable database. Persist immutable bundles and scene blobs through content-addressed storage; use Postgres for indexed metadata and lineage edges.
 
-The trust boundaries, current controls, and concrete security gaps are listed in [PLATFORM-THREAT-MODEL.md](PLATFORM-THREAT-MODEL.md). The proposed coordinate, unit, transform, and clock contract is in [COORDINATE-AND-UNIT-CONTRACT.md](COORDINATE-AND-UNIT-CONTRACT.md); treat it as draft until typed schema fields and adoption tests land across both APIs.
+The trust boundaries, current controls, and concrete security gaps are listed in [PLATFORM-THREAT-MODEL.md](PLATFORM-THREAT-MODEL.md). The `fleet-spatial-v1` coordinate, unit, transform, calibration, and clock contract is enforced at Sightline Spatial and independently checked by Lumen interop; its exact schema digest and limits are in [COORDINATE-AND-UNIT-CONTRACT.md](COORDINATE-AND-UNIT-CONTRACT.md). Camera-calibration provenance and pixel-grid transform lineage remain open before action-grade certification.
 
 ### Current implementation slice
 
-`POST /v1/flywheel/graphics-chain` in Sightline calls the bearer-authenticated `POST /v1/interop/sightline-graphics-chain` in Lumen. Lumen verifies the Spatial envelope and runs Surface, Contact, Shader, Motion, and Twin; Sightline verifies each returned digest, runs Reflex, then Shield before Verify so unsafe content is filtered before claim grounding. Sightline stores all nine bundles in its Postgres-backed run store; Lumen atomically stores its five bundles and the replayable response in prefixed Postgres tables and serves digest-addressed authenticated retrieval. Automated Verify results remain drafts with `claims_allowed: false` until a human review workflow exists. The Compose browser/API check covers nominal lineage, persisted retrieval/replay, Reflex `SAFE_HOLD`, and Shield-blocked Verify. Remaining follow-up before broader exposure includes coordinate/unit API enforcement, production secret rotation/TLS, retention policy, and fault injection for every graphics gate.
+`POST /v1/flywheel/graphics-chain` in Sightline calls the bearer-authenticated `POST /v1/interop/sightline-graphics-chain` in Lumen. Lumen verifies the Spatial envelope and the shared `fleet-spatial-v1` schema before running Surface, Contact, Shader, Motion, and Twin; Sightline verifies returned digests and keeps Reflex local, then runs Shield before Verify. Sightline stores the chain in its Postgres-backed run store; Lumen atomically stores five bundles and replayable responses in prefixed Postgres tables and serves authenticated digest-addressed retrieval. Missing or expired spatial calibration blocks the graphics handoff; the legacy Spatial→Reflex chain propagates it to `SAFE_HOLD` and keeps Verify claims draft. Remaining follow-up includes camera-calibration provenance and pixel-grid transforms, production secret rotation/TLS, retention, and fault injection for every graphics gate.
 
 ## Product boundaries and responsibilities
 
@@ -119,7 +119,7 @@ Work in small merges with acceptance gates at every boundary. Preserve all golde
 
 - Implemented: authenticated Sightline→Lumen exchange; both APIs verify bundle digests; Lumen stores five child bundles and idempotent responses in Postgres; Sightline persists the full nine-product chain; authenticated retrieval rechecks hashes; automated claims remain drafts.
 - Implemented: deterministic Compose coverage for nominal lineage, stored evidence retrieval, replay, Reflex `SAFE_HOLD`, Shield-blocked Verify, and gateway recovery after API container replacement.
-- Remaining: typed coordinate/unit enforcement, missing-parent and review-escalation adversarial cases, per-graphics-gate fault coverage, and production credential rotation/TLS/retention controls.
+- Remaining: camera-calibration provenance and pixel-grid transform adoption, missing-parent and review-escalation adversarial cases, per-graphics-gate fault coverage, and production credential rotation/TLS/retention controls.
 
 **Exit:** cross-service parity vectors and all adversarial/failure cases pass; the lineage graph verifies from root through final Verify; production-ready trust and retention controls are documented and enforced.
 

@@ -60,6 +60,7 @@
       }
     },
     "metrics": { "type": "object" },
+    "spatial_contract": { "type": "object" },
     "grounded_claims": {
       "type": "array",
       "items": {

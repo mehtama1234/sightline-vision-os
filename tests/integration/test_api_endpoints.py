@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from apps.api.main import create_app
 from packages.core.crypto import sha256_bytes, verify_evidence_bundle
+from tests.helpers import spatial_transform_digest, valid_spatial_contract
 
 CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "specs" / "contracts"
 EVIDENCE_SCHEMA = json.loads(
@@ -85,21 +86,28 @@ def test_spatial_reconstruct_pass_and_gate_block_with_schema_validation() -> Non
     client = TestClient(create_app("mock"))
     sha = sha256_bytes(b"spatial-scene")
 
-    r_pass = client.post(
-        "/v1/spatial/reconstruct",
-        json={"asset_sha256": sha, "view_count": 24, "enable_sam2_segments": True},
-    )
+    request_payload = {
+        "asset_sha256": sha,
+        "view_count": 24,
+        "enable_sam2_segments": True,
+        "spatial_contract": valid_spatial_contract(sha),
+    }
+    r_pass = client.post("/v1/spatial/reconstruct", json=request_payload)
     assert r_pass.status_code == 200
     data = r_pass.json()
     assert data["gate_status"] == "PASS"
     assert data["cache_hit"] is False
     jsonschema.validate(data["evidence_bundle"], EVIDENCE_SCHEMA)
+    spatial_schema = json.loads(
+        (CONTRACTS_DIR / "fleet-spatial-v1.schema.json").read_text(encoding="utf-8")
+    )
+    jsonschema.validate(data["evidence_bundle"]["spatial_contract"], spatial_schema)
     assert verify_evidence_bundle(data["evidence_bundle"])[0] is True
 
     # Second identical call hits deterministic DAG cache
     r_cached = client.post(
         "/v1/spatial/reconstruct",
-        json={"asset_sha256": sha, "view_count": 24, "enable_sam2_segments": True},
+        json=request_payload,
     )
     assert r_cached.status_code == 200
     assert r_cached.json()["cache_hit"] is True
@@ -112,11 +120,51 @@ def test_spatial_reconstruct_pass_and_gate_block_with_schema_validation() -> Non
             "view_count": 24,
             "reprojection_error_px": 3.2,
             "metric_scale_variance_pct": 6.4,
+            "spatial_contract": valid_spatial_contract(sha),
         },
     )
     assert r_cal.status_code == 200
     assert r_cal.json()["gate_status"] == "CALIBRATION_REQUIRED"
     jsonschema.validate(r_cal.json()["evidence_bundle"], EVIDENCE_SCHEMA)
+
+    missing = client.post("/v1/spatial/reconstruct", json={"asset_sha256": sha, "view_count": 24})
+    assert missing.status_code == 200
+    assert missing.json()["gate_status"] == "CALIBRATION_REQUIRED"
+    assert "spatial_contract_missing" in missing.json()["gate_evaluations"][-1]["reasons"][0]
+
+    mismatched = valid_spatial_contract(sha256_bytes(b"different-image"))
+    mismatch_response = client.post(
+        "/v1/spatial/reconstruct",
+        json={"asset_sha256": sha, "view_count": 24, "spatial_contract": mismatched},
+    )
+    assert mismatch_response.status_code == 422
+
+    tampered = valid_spatial_contract(sha)
+    tampered["transform_to_task_frame"]["matrix"][0] = 2.0
+    tamper_response = client.post(
+        "/v1/spatial/reconstruct",
+        json={"asset_sha256": sha, "view_count": 24, "spatial_contract": tampered},
+    )
+    assert tamper_response.status_code == 422
+
+    singular = valid_spatial_contract(sha)
+    singular_matrix = [0.0] * 16
+    singular_matrix[-1] = 1.0
+    singular["transform_to_task_frame"]["matrix"] = singular_matrix
+    singular["transform_to_task_frame"]["sha256"] = spatial_transform_digest(singular_matrix)
+    singular_response = client.post(
+        "/v1/spatial/reconstruct",
+        json={"asset_sha256": sha, "view_count": 24, "spatial_contract": singular},
+    )
+    assert singular_response.status_code == 422
+
+    expired = valid_spatial_contract(sha, valid_for_seconds=-1)
+    expired_response = client.post(
+        "/v1/spatial/reconstruct",
+        json={"asset_sha256": sha, "view_count": 24, "spatial_contract": expired},
+    )
+    assert expired_response.status_code == 200
+    assert expired_response.json()["gate_status"] == "CALIBRATION_REQUIRED"
 
 
 def test_studio_generate_endpoint_and_schema_validation() -> None:
@@ -251,7 +299,9 @@ def test_reflex_websocket_50hz_schema_fault_injection_and_safe_hold() -> None:
         ws.send_json({"action": "trigger_safe_hold", "reason": "operator_e_stop"})
         f1 = receive_until(
             ws,
-            lambda f: f["safety_state"] == "SAFE_HOLD" and f["interlock_reason"] == "operator_e_stop",
+            lambda f: (
+                f["safety_state"] == "SAFE_HOLD" and f["interlock_reason"] == "operator_e_stop"
+            ),
         )
         assert f1["safety_state"] == "SAFE_HOLD"
         assert f1["interlock_reason"] == "operator_e_stop"

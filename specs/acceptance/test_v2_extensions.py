@@ -469,6 +469,12 @@ def test_p4_flywheel_chain_merkle_lineage_and_fail_closed_shield(tmp_path: Path)
     assert [s["product"] for s in body["steps"]] == ["spatial", "reflex", "shield", "verify"]
     assert len(body["flywheel_links"]) == 3
 
+    # No coordinate contract means calibration is required and Reflex must hold.
+    assert body["steps"][0]["gate_status"] == "CALIBRATION_REQUIRED"
+    assert body["steps"][1]["gate_status"] == "SAFE_HOLD"
+    assert body["steps"][3]["evidence_bundle"]["claims_allowed"] is False
+    assert body["steps"][3]["evidence_bundle"]["review_status"] == "draft_awaiting_meaning_review"
+
     b1 = body["steps"][0]["evidence_bundle"]
     b2 = body["steps"][1]["evidence_bundle"]
     b3 = body["steps"][2]["evidence_bundle"]

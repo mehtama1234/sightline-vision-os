@@ -20,6 +20,7 @@ from packages.products.spatial import SpatialPipeline
 from packages.products.studio import StudioPipeline
 from packages.products.verify import VerifyPipeline
 from packages.workers.mock_worker import MockVisionWorker
+from tests.helpers import valid_spatial_contract
 
 FORBIDDEN_CIRCULAR_WORDS = (
     "more robust",
@@ -40,7 +41,12 @@ def test_spatial_pipeline_pass_and_calibration_required() -> None:
     asset_sha = sha256_bytes(b"warehouse-24-views")
 
     ok_res = pipeline.run(
-        SpatialReconstructRequest(asset_sha256=asset_sha, view_count=24, enable_sam2_segments=True)
+        SpatialReconstructRequest(
+            asset_sha256=asset_sha,
+            view_count=24,
+            enable_sam2_segments=True,
+            spatial_contract=valid_spatial_contract(asset_sha),
+        )
     )
     assert ok_res["gate_status"] == "PASS"
     assert len(ok_res["segments"]) >= 2
@@ -49,7 +55,12 @@ def test_spatial_pipeline_pass_and_calibration_required() -> None:
 
     # Sparse 2-view request triggers CALIBRATION_REQUIRED via Invariant 4
     sparse_res = pipeline.run(
-        SpatialReconstructRequest(asset_sha256=asset_sha, view_count=2, enable_sam2_segments=False)
+        SpatialReconstructRequest(
+            asset_sha256=asset_sha,
+            view_count=2,
+            enable_sam2_segments=False,
+            spatial_contract=valid_spatial_contract(asset_sha),
+        )
     )
     assert sparse_res["gate_status"] == "CALIBRATION_REQUIRED"
     assert sparse_res["segments"] == []
@@ -184,7 +195,9 @@ def test_research_trace_all_five_products_and_why_ladder_contract() -> None:
         assert len(wl.disproof_test) > 20
         lowered = wl.why_it_helps.lower()
         for banned in FORBIDDEN_CIRCULAR_WORDS:
-            assert banned not in lowered, f"{product} why_it_helps contains banned phrase {banned!r}"
+            assert banned not in lowered, (
+                f"{product} why_it_helps contains banned phrase {banned!r}"
+            )
 
     with pytest.raises(KeyError):
         get_research_trace("nonexistent")

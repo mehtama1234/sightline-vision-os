@@ -56,6 +56,7 @@ class FlywheelOrchestrator:
                 asset_sha256=request.asset_sha256,
                 view_count=request.view_count,
                 enable_sam2_segments=True,
+                spatial_contract=request.spatial_contract,
             )
         )
         spatial_bundle = spatial_res["evidence_bundle"]
@@ -86,6 +87,8 @@ class FlywheelOrchestrator:
             self._orchestrator,
             asset_sha256=request.asset_sha256,
         )
+        if spatial_bundle["gate_status"] != "PASS":
+            controller.trigger_safe_hold("upstream_spatial_coordinate_or_calibration_gate_blocked")
         if request.inject_reflex_fault is not None:
             controller.inject_fault(request.inject_reflex_fault)
         for _ in range(3):
@@ -183,6 +186,7 @@ class FlywheelOrchestrator:
             ),
             parent_bundle_sha256=b3_sha,
             upstream_shield_blocked=shield_blocked,
+            upstream_spatial_blocked=str(spatial_bundle["gate_status"]) != "PASS",
         )
         verify_bundle = verify_res["evidence_bundle"]
         verify_run_id = str(verify_bundle["run_id"])

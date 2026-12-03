@@ -282,6 +282,7 @@ def create_app(
                 asset_sha256=request.asset_sha256,
                 view_count=request.view_count,
                 enable_sam2_segments=True,
+                spatial_contract=request.spatial_contract,
             )
         )
         spatial_bundle = spatial["evidence_bundle"]

@@ -1,7 +1,8 @@
 # Fleet Coordinate and Unit Contract
 
-**Status:** Draft; payload producers and consumers must adopt this before action-grade interop.  
+**Status:** `fleet-spatial-v1` is enforced by Sightline Spatial and independently validated by Lumen interop. Adoption tests cover missing/expired calibration and tampered transforms; production calibration provenance and image-grid transforms remain open.
 **Version:** `fleet-spatial-v1`
+**Schema SHA-256:** `73ffa4743e2bbbf6e534d56600ae3a1811357bc7828e8b7212796e3ac041c2ba` (same bytes in both service repos)
 
 ## Rule
 
@@ -24,8 +25,8 @@ No coordinate or physical measurement crosses a service boundary as an unlabeled
 
 ## Time and synchronization
 
-- Every timestamp states its clock domain and unit; device monotonic time is distinct from wall-clock UTC.
-- Multi-camera or sensor fusion records synchronization offset, uncertainty, and calibration version. A missing or expired synchronization bound cannot silently become zero.
+- Every capture timestamp states its clock domain, unit, and clock ID; device monotonic time is distinct from wall-clock UTC.
+- Multi-camera or sensor fusion records a synchronization uncertainty bound and calibration version. A missing bound cannot silently become zero.
 - Reflex cadence is 50 Hz (20 ms tick). Gate measurements state their measurement window and clock source.
 
 ## Required bundle extension (proposed)
@@ -37,17 +38,24 @@ No coordinate or physical measurement crosses a service boundary as an unlabeled
     "source_asset_sha256": "<sha256>",
     "pixel_dimensions": [1920, 1080],
     "frame_id": "capture/camera-01",
+    "task_frame_id": "robot/base",
     "up_axis": "Z",
     "handedness": "right",
     "meters_per_unit": 1.0,
-    "transform_to_task_frame": {"encoding": "4x4-row-major-f64", "sha256": "<sha256>"},
+    "transform_to_task_frame": {"encoding": "4x4-row-major-f64-le", "matrix": ["16 float64 values"], "sha256": "<sha256>", "direction": "source_to_task"},
     "calibration_id": "cal-<immutable-id>",
-    "calibration_valid_until_utc": "<RFC3339 timestamp>"
+    "calibration_uncertainty_m": 0.001,
+    "calibration_valid_until_utc": "<RFC3339 timestamp>",
+    "capture_timestamp_value": 1234.5,
+    "capture_timestamp_unit": "ms",
+    "clock_domain": "device_monotonic",
+    "clock_id": "camera-01-monotonic",
+    "synchronization_uncertainty_ms": 0.25
   }
 }
 ```
 
-The concrete schema must replace illustrative placeholders with typed JSON Schema fields, numeric constraints, and a transform byte encoding. The matrix bytes themselves are content-addressed; the digest and canonical serialization are included in the Evidence Bundle. Review this contract against OpenUSD and robotics adapters before declaring it stable.
+The typed schema is `specs/contracts/fleet-spatial-v1.schema.json` in both services; each copy must stay byte-identical. Transform digest is SHA-256 over 16 little-endian float64 values in row-major order. Sightline validates schema, asset binding, invertibility, transform digest, and calibration expiry before signing; missing/expired calibration cannot receive metric `PASS`. Lumen independently checks schema, asset binding, transform digest, invertibility, and expiry before graphics work. Review this contract against OpenUSD and robotics adapters before declaring it stable.
 
 ## Adoption tests
 

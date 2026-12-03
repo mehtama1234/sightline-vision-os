@@ -61,9 +61,71 @@ paths:
                 asset_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
                 view_count: { type: integer, minimum: 2 }
                 enable_sam2_segments: { type: boolean, default: true }
+                spatial_contract:
+                  type: object
+                  required: [contract_version, source_asset_sha256, pixel_dimensions, frame_id, task_frame_id, up_axis, handedness, meters_per_unit, transform_to_task_frame, calibration_id, calibration_uncertainty_m, calibration_valid_until_utc, capture_timestamp_value, capture_timestamp_unit, clock_domain, clock_id, synchronization_uncertainty_ms]
+                  properties:
+                    contract_version: { type: string, const: fleet-spatial-v1 }
+                    source_asset_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                    pixel_dimensions:
+                      type: array
+                      minItems: 2
+                      maxItems: 2
+                      items: { type: integer, minimum: 1 }
+                    frame_id: { type: string, minLength: 1 }
+                    task_frame_id: { type: string, minLength: 1 }
+                    up_axis: { type: string, enum: [X, Y, Z] }
+                    handedness: { type: string, enum: [left, right] }
+                    meters_per_unit: { type: number, exclusiveMinimum: 0 }
+                    transform_to_task_frame:
+                      type: object
+                      required: [encoding, matrix, sha256, direction]
+                      properties:
+                        encoding: { type: string, const: 4x4-row-major-f64-le }
+                        matrix:
+                          type: array
+                          minItems: 16
+                          maxItems: 16
+                          items: { type: number }
+                        sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                        direction: { type: string, const: source_to_task }
+                    calibration_id: { type: string, minLength: 1 }
+                    calibration_uncertainty_m: { type: number, minimum: 0 }
+                    calibration_valid_until_utc: { type: string, format: date-time }
+                    capture_timestamp_value: { type: number, minimum: 0 }
+                    capture_timestamp_unit: { type: string, enum: [ms, s] }
+                    clock_domain: { type: string, enum: [device_monotonic, utc] }
+                    clock_id: { type: string, minLength: 1 }
+                    synchronization_uncertainty_ms: { type: number, minimum: 0 }
       responses:
         '200':
           description: 3DGS reconstruction metadata + Evidence Bundle
+  /v1/flywheel/graphics-chain:
+    post:
+      summary: Spatial capture to Lumen graphics gates and local Reflex/Shield/Verify
+      description: >
+        A metric/action-grade handoff requires a valid fleet-spatial-v1 contract.
+        Missing or expired calibration blocks the chain before the Lumen call.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [asset_sha256]
+              properties:
+                asset_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                view_count: { type: integer, minimum: 2, default: 24 }
+                spatial_contract:
+                  type: object
+                  description: Must conform to specs/contracts/fleet-spatial-v1.schema.json.
+                inject_reflex_fault: { type: string, enum: [system1_latency, system2_latency, kinematic_bounds] }
+                shield_hidden_prompt_detections: { type: integer, minimum: 0 }
+                shield_c2pa_tamper_detected: { type: boolean }
+      responses:
+        '200': { description: Nine stage Evidence Bundle chain and independently evaluated gates }
+        '409': { description: Spatial calibration/geometry gate blocked the downstream graphics handoff }
+        '422': { description: Request digest or spatial contract is malformed }
   /v1/studio/generate:
     post:
       summary: Sightline Studio — 4-Step Rectified Flow / Attention Surgery Video + C2PA Receipt

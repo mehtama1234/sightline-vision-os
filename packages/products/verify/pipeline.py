@@ -6,7 +6,7 @@ from typing import Any
 
 from packages.core.crypto import build_evidence_bundle, compute_params_hash
 from packages.core.invariants import enforce_claim_gate, evaluate_invariant_1, evaluate_invariant_2
-from packages.core.models import VerifyQueryRequest
+from packages.core.models import GateEvaluation, VerifyQueryRequest
 from packages.orchestrator.dag import DagNode, DeterministicDagOrchestrator
 from packages.workers.mock_worker import POOL_MODEL_IDS
 
@@ -25,12 +25,15 @@ class VerifyPipeline:
         *,
         parent_bundle_sha256: str | None = None,
         upstream_shield_blocked: bool = False,
+        upstream_spatial_blocked: bool = False,
     ) -> dict[str, Any]:
         params = request.model_dump(mode="json")
         if parent_bundle_sha256 is not None:
             params["parent_bundle_sha256"] = parent_bundle_sha256
         if upstream_shield_blocked:
             params["upstream_shield_blocked"] = True
+        if upstream_spatial_blocked:
+            params["upstream_spatial_blocked"] = True
         params_hash = compute_params_hash(params)
 
         nodes = [
@@ -57,15 +60,28 @@ class VerifyPipeline:
 
         vlm_node = dag_res.node_results["vlm"]
         vlm_out = vlm_node.output
-        enforced_claims = [enforce_claim_gate(c).model_dump(mode="json") for c in vlm_out["grounded_claims"]]
-        if upstream_shield_blocked:
+        enforced_claims = [
+            enforce_claim_gate(c).model_dump(mode="json") for c in vlm_out["grounded_claims"]
+        ]
+        if upstream_shield_blocked or upstream_spatial_blocked:
             enforced_claims = [{**c, "claims_allowed": False} for c in enforced_claims]
         inv2_gate = dag_res.gate_evaluations[0]
 
         verified_claims = sum(1 for c in enforced_claims if c["claims_allowed"])
         blocked_claims = len(enforced_claims) - verified_claims
-        any_claim_allowed = verified_claims > 0 and inv2_gate.passed and not upstream_shield_blocked
-        effective_gate_status = "GATED_BLOCKED" if upstream_shield_blocked else inv2_gate.gate_status
+        any_claim_allowed = (
+            verified_claims > 0
+            and inv2_gate.passed
+            and not upstream_shield_blocked
+            and not upstream_spatial_blocked
+        )
+        effective_gate_status = (
+            "GATED_BLOCKED"
+            if upstream_shield_blocked
+            else "CALIBRATION_REQUIRED"
+            if upstream_spatial_blocked
+            else inv2_gate.gate_status
+        )
 
         metrics: dict[str, Any] = {
             **vlm_out["metrics"],
@@ -75,6 +91,20 @@ class VerifyPipeline:
         }
         if upstream_shield_blocked:
             metrics["upstream_shield_blocked"] = True
+        if upstream_spatial_blocked:
+            metrics["upstream_spatial_blocked"] = True
+        inherited_gate_evaluations = [inv2_gate]
+        if upstream_spatial_blocked:
+            inherited_gate_evaluations.append(
+                GateEvaluation(
+                    invariant_id=4,
+                    name="upstream_spatial_coordinate_and_calibration_gate",
+                    passed=False,
+                    gate_status="CALIBRATION_REQUIRED",
+                    reasons=["upstream_spatial_coordinate_or_calibration_gate_blocked"],
+                    details={"claims_suppressed": True},
+                )
+            )
 
         run_id = f"run-verify-{params_hash[:8]}"
         bundle_doc: dict[str, Any] = {
@@ -110,8 +140,7 @@ class VerifyPipeline:
             "metrics": metrics,
             "gate_status": effective_gate_status,
             "gate_evaluations": [
-                inv1_gate.model_dump(mode="json"),
-                inv2_gate.model_dump(mode="json"),
+                gate.model_dump(mode="json") for gate in [inv1_gate, *inherited_gate_evaluations]
             ],
             "cache_hit": dag_res.cache_hit,
             "evidence_bundle": evidence_bundle.model_dump(mode="json", exclude_none=True),

@@ -90,6 +90,7 @@ export interface EvidenceBundle {
   cvpr_trace: CvprTrace;
   metrics?: Record<string, unknown>;
   grounded_claims?: VerifyGroundedClaim[];
+  spatial_contract?: SpatialCoordinateContract;
 }
 
 export interface AssetCreateRequest {
@@ -119,6 +120,27 @@ export interface SpatialReconstructRequest {
   asset_sha256: string;
   view_count: number;
   enable_sam2_segments: boolean;
+  spatial_contract?: SpatialCoordinateContract;
+}
+
+export interface SpatialCoordinateContract {
+  contract_version: 'fleet-spatial-v1';
+  source_asset_sha256: string;
+  pixel_dimensions: [number, number];
+  frame_id: string;
+  task_frame_id: string;
+  up_axis: 'X' | 'Y' | 'Z';
+  handedness: 'left' | 'right';
+  meters_per_unit: number;
+  transform_to_task_frame: {
+    encoding: '4x4-row-major-f64-le';
+    matrix: number[];
+    sha256: string;
+    direction: 'source_to_task';
+  };
+  calibration_id: string;
+  calibration_uncertainty_m: number;
+  calibration_valid_until_utc: string;
 }
 
 export interface SpatialReconstructResponse {
@@ -363,6 +385,7 @@ export interface AtlasAnalyzeResponse {
 export interface FlywheelChainRequest {
   asset_sha256: string;
   view_count?: number;
+  spatial_contract?: SpatialCoordinateContract;
   question?: string;
   inject_reflex_fault?: 'system1_latency' | 'system2_latency' | 'kinematic_bounds' | null;
   shield_policy?: ShieldPolicyProfile;
