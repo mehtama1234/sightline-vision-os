@@ -31,7 +31,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from apps.api.store import ContentAddressedAssetStore
-from packages.core.crypto import compute_bundle_sha256, verify_evidence_bundle
+from packages.core.crypto import compute_bundle_sha256, compute_params_hash, verify_evidence_bundle
 from packages.core.invariants import evaluate_invariant_6
 from packages.core.models import (
     AssetCreateRequest,
@@ -293,12 +293,22 @@ def create_app(
         interop_token = os.getenv("LUMEN_INTEROP_TOKEN")
         if not interop_token:
             raise HTTPException(status_code=503, detail="Lumen interop token is not configured.")
+        idempotency_key = "fleet-" + compute_params_hash(
+            {
+                "source_bundle_sha256": spatial_bundle["bundle_sha256"],
+                "views": request.view_count,
+                "shader_spp": 64,
+            }
+        )
         try:
             async with httpx.AsyncClient(timeout=60.0, trust_env=False) as client:
                 lumen_response = await client.post(
                     f"{lumen_url}/v1/interop/sightline-graphics-chain",
                     json={"sightline_bundle": spatial_bundle, "views": request.view_count},
-                    headers={"Authorization": f"Bearer {interop_token}"},
+                    headers={
+                        "Authorization": f"Bearer {interop_token}",
+                        "Idempotency-Key": idempotency_key,
+                    },
                 )
                 lumen_response.raise_for_status()
                 lumen_chain = lumen_response.json()

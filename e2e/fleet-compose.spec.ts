@@ -60,6 +60,20 @@ test('Sightline and Lumen routes work through the unified gateway', async ({ pag
   expect(nominalVerify.evidence_bundle.claims_allowed).toBe(false);
   expect(nominalVerify.evidence_bundle.grounded_claims.length).toBeGreaterThan(0);
   expect(nominalVerify.evidence_bundle.grounded_claims.every((claim: { claims_allowed: boolean }) => !claim.claims_allowed)).toBe(true);
+  const surfaceStep = chain.steps.find((step: { product: string }) => step.product === 'surface');
+  const lumenToken = process.env.LUMEN_INTEROP_TOKEN ?? 'local-fleet-demo-token-change-before-deploy';
+  const persistedLumenBundle = await request.get(
+    `${gateway}/lumen-api/v1/interop/evidence-bundles/${surfaceStep.bundle_sha256}`,
+    { headers: { Authorization: `Bearer ${lumenToken}` } },
+  );
+  expect(persistedLumenBundle.ok()).toBeTruthy();
+  expect(await persistedLumenBundle.json()).toEqual(surfaceStep.evidence_bundle);
+  const replayedChainResponse = await request.post(`${gateway}/sightline-api/v1/flywheel/graphics-chain`, {
+    data: { asset_sha256: 'a'.repeat(64), view_count: 24 },
+  });
+  expect(replayedChainResponse.ok()).toBeTruthy();
+  const replayedChain = await replayedChainResponse.json();
+  expect(replayedChain.bundle_sha256_chain).toEqual(chain.bundle_sha256_chain);
   const persistedRuns = await request.get(`${gateway}/sightline-api/v1/runs?limit=20`);
   expect(persistedRuns.ok()).toBeTruthy();
   const products = (await persistedRuns.json()).runs.map((run: { product: string }) => run.product);

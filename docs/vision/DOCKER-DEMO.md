@@ -1,6 +1,6 @@
 # Local Fleet Demo
 
-The Compose file composes two independently versioned services and their web apps. The only public port is the gateway at `http://localhost:3000`; `/vision/` opens Sightline and `/graphics/` opens Lumen. API routes and WebSockets are proxied through the same origin. PostgreSQL 16 with pgvector stores Sightline metadata, while immutable blobs live in the `sightline-cas` volume. Both workers use deterministic mock mode.
+The Compose file composes two independently versioned services and their web apps. The only public port is the gateway at `http://localhost:3000`; `/vision/` opens Sightline and `/graphics/` opens Lumen. API routes and WebSockets are proxied through the same origin. PostgreSQL 16 with pgvector stores Sightline metadata and the Lumen interop bundle/idempotency tables, while source blobs live in the `sightline-cas` volume. Both workers use deterministic mock mode.
 
 ## First checkout
 

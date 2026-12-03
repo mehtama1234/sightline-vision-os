@@ -22,7 +22,7 @@ Sightline owns capture, grounded claims, and local action safety. Lumen owns sce
 
 ## Consequences and remaining work
 
-The local bridge makes a nominal full-chain handoff testable without GPUs or hosted services. Service authentication is now implemented at the Lumen receiver; the current bridge is still not ready for exposure beyond the trusted Compose network: secret rotation/TLS, durable Lumen-side evidence storage, retry/idempotency records, comprehensive cross-chain gate-failure cases, and operational rate limits remain open. No `./graphics` Signal Desk primitives are added until the design-canvas process approves a concrete gap.
+The local bridge makes a full-chain handoff and retry testable without GPUs or hosted services. Service authentication, Postgres-backed Lumen bundle retrieval, and atomic idempotent response storage are implemented. The current bridge is still not ready for exposure beyond the trusted Compose network: secret rotation/TLS, retention/compaction, coordinate contract enforcement, comprehensive failure injection for every graphics gate, and operational rate limits remain open. No `./graphics` Signal Desk primitives are added until the design-canvas process approves a concrete gap.
 
 ## Verification
 
