@@ -1,0 +1,44 @@
+{
+  "evidence_id": "gate7-latest-fleet-ci-consent-2026-12-05",
+  "evidence_type": "latest_published_fleet_ci_and_consent_regression",
+  "date_utc": "2026-12-05",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "branch": "feat/unified-fleet-bridge-ui",
+    "commit": "1694f60e61b28ea6e1c7ead5b8d48ea10aabb458",
+    "working_tree_clean_before_verification": true
+  },
+  "local_verification": {
+    "commands": [
+      ".venv/bin/python scripts/validate-release-evidence.py",
+      "uv run --locked --extra dev pytest tests/unit/test_learning_consent.py tests/integration/test_learning_consent_api.py -q"
+    ],
+    "results": {
+      "release_evidence": "Validated 57 release evidence artifacts across gates [1, 2, 3, 4, 5, 6, 7].",
+      "learning_consent": "10 passed in 1.59s"
+    },
+    "warnings": [
+      "pytest-asyncio reports that asyncio_default_fixture_loop_scope is not explicitly set"
+    ]
+  },
+  "hosted_ci": [
+    {
+      "repository": "mehtama1234/sightline-vision-os",
+      "run_id": "47577386349",
+      "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47577386349",
+      "source_commit": "1694f60e61b28ea6e1c7ead5b8d48ea10aabb458",
+      "backend_and_acceptance": "passed",
+      "frontend": "stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable; downstream install, build, and Playwright steps were skipped",
+      "source_compose": "shared Evidence Bundle contract parity passed; stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable; downstream Compose and fleet E2E steps were skipped"
+    },
+    {
+      "repository": "mehtama1234/lumen-graphics-os",
+      "run_id": "47577369559",
+      "run_url": "https://github.com/mehtama1234/lumen-graphics-os/actions/runs/47577369559",
+      "source_commit": "898f9825d1d99733632e27dc2d15b02f412ed528",
+      "backend_and_acceptance": "passed",
+      "frontend": "stopped at Configure read access to the pinned Signal Desk package because SIGNAL_DESK_READ_TOKEN is unavailable; downstream install, build, and Playwright steps were skipped"
+    }
+  ],
+  "release_status": "local_consent_and_all_gate_catalog_checks_passed;hosted_backend_checks_passed;hosted_frontend_and_joined_fleet_gates_require_signal_desk_read_token"
+}
