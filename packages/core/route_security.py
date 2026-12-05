@@ -62,9 +62,9 @@ def required_route_capability(method: str, path: str, *, scope_type: str = "http
         if normalized_method == "GET":
             return "learning:dataset:read"
         return "api:unclassified"
-    if path == "/v1/learning/evaluations":
+    if path in {"/v1/learning/evaluations", "/v2/learning/evaluations"}:
         return "learning:evaluation:record" if normalized_method == "POST" else "api:unclassified"
-    if re.fullmatch(r"/v1/learning/evaluations/[^/]+", path):
+    if re.fullmatch(r"/v[12]/learning/evaluations/[^/]+", path):
         return "learning:evaluation:read" if normalized_method == "GET" else "api:unclassified"
     if path == "/v1/spatial/derive-pixel-grid":
         return "spatial:derive" if normalized_method == "POST" else "api:unclassified"

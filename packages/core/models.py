@@ -391,6 +391,26 @@ class LearningEvaluationSubmission(BaseModel):
     created_at: str = Field(json_schema_extra={"format": "date-time"})
 
 
+class LearningEvaluationRunnerAttestation(BaseModel):
+    """Ed25519 identity and signature of an isolated evaluation runner."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    runner_id: str = Field(min_length=1, max_length=128)
+    key_id: str = Field(min_length=1, max_length=128)
+    public_key_base64: str = Field(min_length=40, max_length=64, pattern=r"^[A-Za-z0-9+/]+={0,2}$")
+    signature_base64: str = Field(min_length=80, max_length=100, pattern=r"^[A-Za-z0-9+/]+={0,2}$")
+
+
+class LearningEvaluationSubmissionV2(LearningEvaluationSubmission):
+    """Tenant-bound evaluation submission signed by a trusted runner key."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tenant_binding_sha256: SHA256Str
+    runner_attestation: LearningEvaluationRunnerAttestation
+
+
 class RunSummary(BaseModel):
     """Stable index fields for product runs and internal flywheel stages."""
 

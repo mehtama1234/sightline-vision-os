@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
 from typing import Any
 
 import yaml
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
 from apps.api.main import create_app
+from packages.core.learning_evaluation import (
+    learning_evaluation_runner_statement_bytes,
+    learning_evaluation_tenant_binding_sha256,
+)
 from packages.core.models import VerifyQueryRequest
 
 
@@ -27,6 +34,36 @@ def _events(response_text: str) -> tuple[dict[str, Any], dict[str, Any]]:
         payload for name, payload in frames if name == "claim" and payload["swap_test_pass"]
     )
     return bundle, claim
+
+
+def _attest_evaluation_request(
+    request: dict[str, Any], tenant_principal_id: str, private_key: Ed25519PrivateKey
+) -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
+    public_key = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    public_key_base64 = base64.b64encode(public_key).decode("ascii")
+    attested: dict[str, Any] = {
+        **request,
+        "tenant_binding_sha256": learning_evaluation_tenant_binding_sha256(tenant_principal_id),
+        "runner_attestation": {
+            "runner_id": "isolated-evaluation-runner-test",
+            "key_id": "evaluation-runner-test-key-1",
+            "public_key_base64": public_key_base64,
+            "signature_base64": "",
+        },
+    }
+    attested["runner_attestation"]["signature_base64"] = base64.b64encode(
+        private_key.sign(learning_evaluation_runner_statement_bytes(attested))
+    ).decode("ascii")
+    trusted = {
+        "evaluation-runner-test-key-1": {
+            "runner_id": "isolated-evaluation-runner-test",
+            "public_key_base64": public_key_base64,
+        }
+    }
+    return attested, trusted
 
 
 def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monkeypatch) -> None:
@@ -91,6 +128,10 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     runtime_evaluation = application.openapi()["components"]["schemas"]["LearningEvaluationSubmission"]
     assert documented_evaluation["required"] == runtime_evaluation["required"]
     assert set(documented_evaluation["properties"]) == set(runtime_evaluation["properties"])
+    documented_evaluation_v2 = contract["components"]["schemas"]["LearningEvaluationSubmissionV2"]
+    runtime_evaluation_v2 = application.openapi()["components"]["schemas"]["LearningEvaluationSubmissionV2"]
+    assert set(documented_evaluation_v2["required"]) == set(runtime_evaluation_v2["required"])
+    assert set(documented_evaluation_v2["properties"]) == set(runtime_evaluation_v2["properties"])
     api_headers = {"Authorization": f"Bearer {controller_token}"}
     review_headers = {
         **api_headers,
@@ -364,6 +405,59 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     )
     assert evaluation_read.status_code == 200
     assert evaluation_read.json() == {"evaluation": evaluation}
+
+    runner_private_key = Ed25519PrivateKey.generate()
+    signed_request, trusted_runner_key = _attest_evaluation_request(
+        {**evaluation_request, "evaluation_id": "evaluation-v2-api-001"},
+        "tenant-a",
+        runner_private_key,
+    )
+    monkeypatch.setenv(
+        "SIGHTLINE_LEARNING_EVALUATION_RUNNER_KEYS_JSON", json.dumps(trusted_runner_key)
+    )
+    signed_recorded = client.post(
+        "/v2/learning/evaluations", json=signed_request, headers=perimeter_headers
+    )
+    assert signed_recorded.status_code == 200, signed_recorded.text
+    signed_evaluation = signed_recorded.json()["evaluation"]
+    assert signed_evaluation["schema_version"] == "learning-evaluation-result.v2"
+    assert signed_evaluation["tenant_principal_id"] == "tenant-a"
+    assert signed_recorded.json()["idempotent_replay"] is False
+    signed_replay = client.post(
+        "/v2/learning/evaluations", json=signed_request, headers=perimeter_headers
+    )
+    assert signed_replay.status_code == 200
+    assert signed_replay.json() == {"evaluation": signed_evaluation, "idempotent_replay": True}
+    signed_read = client.get(
+        "/v2/learning/evaluations/evaluation-v2-api-001", headers=perimeter_headers
+    )
+    assert signed_read.status_code == 200
+    assert signed_read.json() == {"evaluation": signed_evaluation}
+
+    tampered_signed_request = json.loads(json.dumps(signed_request))
+    tampered_signed_request["gate_results"][0]["metric_digest"] = "b" * 64
+    tampered_response = client.post(
+        "/v2/learning/evaluations", json=tampered_signed_request, headers=perimeter_headers
+    )
+    assert tampered_response.status_code == 403
+    untrusted_signed_request = json.loads(json.dumps(signed_request))
+    untrusted_signed_request["evaluation_id"] = "evaluation-untrusted-runner"
+    untrusted_signed_request["runner_attestation"]["key_id"] = "unknown-runner-key"
+    untrusted_response = client.post(
+        "/v2/learning/evaluations", json=untrusted_signed_request, headers=perimeter_headers
+    )
+    assert untrusted_response.status_code == 403
+
+    missing_trust_config = monkeypatch.context()
+    with missing_trust_config as no_keys:
+        no_keys.delenv("SIGHTLINE_LEARNING_EVALUATION_RUNNER_KEYS_JSON")
+        no_registry_response = client.post(
+            "/v2/learning/evaluations",
+            json={**signed_request, "evaluation_id": "evaluation-no-registry"},
+            headers=perimeter_headers,
+        )
+        assert no_registry_response.status_code == 503
+
     with monkeypatch.context() as stale_source:
         stale_source.setattr(application.state.asset_store, "get", stale_asset_record)
         expired_evaluation = client.post(

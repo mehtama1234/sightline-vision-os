@@ -6,6 +6,8 @@ metrics. A verified receipt is not model-activation authorization.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import json
 from functools import lru_cache
@@ -13,15 +15,35 @@ from pathlib import Path
 from typing import Any, cast
 
 import jsonschema
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-_SCHEMA_PATH = (
+_SCHEMA_PATH_V1 = (
     Path(__file__).resolve().parents[2] / "specs/contracts/learning-evaluation-result.schema.json"
+)
+_SCHEMA_PATH_V2 = (
+    Path(__file__).resolve().parents[2] / "specs/contracts/learning-evaluation-result.v2.schema.json"
+)
+
+_RUNNER_REQUEST_FIELDS = (
+    "evaluation_id",
+    "tenant_binding_sha256",
+    "dataset_id",
+    "dataset_revision_sha256",
+    "candidate_model_sha256",
+    "baseline_model_sha256",
+    "suite_revision",
+    "runner_image_sha256",
+    "gate_results",
+    "decision",
+    "created_at",
 )
 
 
-@lru_cache(maxsize=1)
-def _schema() -> dict[str, Any]:
-    return cast(dict[str, Any], json.loads(_SCHEMA_PATH.read_text(encoding="utf-8")))
+@lru_cache(maxsize=2)
+def _schema(version: int) -> dict[str, Any]:
+    path = _SCHEMA_PATH_V2 if version == 2 else _SCHEMA_PATH_V1
+    return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
 
 
 def learning_evaluation_result_sha256(result: dict[str, Any]) -> str:
@@ -31,11 +53,92 @@ def learning_evaluation_result_sha256(result: dict[str, Any]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+def learning_evaluation_tenant_binding_sha256(tenant_principal_id: str) -> str:
+    """Return a domain-separated pseudonymous binding for signed runner submissions."""
+    payload = b"sightline-learning-evaluation-tenant.v1\x00" + tenant_principal_id.encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def learning_evaluation_runner_statement_bytes(payload: dict[str, Any]) -> bytes:
+    """Canonical bytes an isolated runner signs; server-derived fields are excluded."""
+    attestation = payload["runner_attestation"]
+    statement = {key: payload[key] for key in _RUNNER_REQUEST_FIELDS}
+    statement["schema_version"] = "learning-evaluation-result.v2"
+    statement["runner_attestation"] = {
+        "runner_id": attestation["runner_id"],
+        "key_id": attestation["key_id"],
+        "public_key_base64": attestation["public_key_base64"],
+    }
+    canonical = json.dumps(statement, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return canonical.encode("utf-8")
+
+
+def _decode_canonical_base64(value: Any, expected_length: int) -> bytes | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        decoded = base64.b64decode(value, validate=True)
+    except (ValueError, binascii.Error):
+        return None
+    if len(decoded) != expected_length or base64.b64encode(decoded).decode("ascii") != value:
+        return None
+    return decoded
+
+
+def verify_learning_evaluation_runner_signature(payload: dict[str, Any]) -> bool:
+    """Verify an Ed25519 runner signature without deciding whether its key is trusted."""
+    try:
+        attestation = payload["runner_attestation"]
+        public_bytes = _decode_canonical_base64(attestation["public_key_base64"], 32)
+        signature = _decode_canonical_base64(attestation["signature_base64"], 64)
+        if public_bytes is None or signature is None:
+            return False
+        Ed25519PublicKey.from_public_bytes(public_bytes).verify(
+            signature, learning_evaluation_runner_statement_bytes(payload)
+        )
+        return True
+    except (KeyError, TypeError, ValueError, InvalidSignature):
+        return False
+
+
+def verify_trusted_learning_evaluation_runner(
+    payload: dict[str, Any], trusted_keys: dict[str, dict[str, str]], *, tenant_principal_id: str
+) -> bool:
+    """Verify tenant binding and match the signature to the active runner trust registry."""
+    try:
+        attestation = payload["runner_attestation"]
+        key_id = attestation["key_id"]
+        trusted = trusted_keys.get(key_id)
+        if not isinstance(trusted, dict):
+            return False
+        if trusted.get("runner_id") != attestation.get("runner_id"):
+            return False
+        if trusted.get("public_key_base64") != attestation.get("public_key_base64"):
+            return False
+        if payload.get("tenant_binding_sha256") != learning_evaluation_tenant_binding_sha256(
+            tenant_principal_id
+        ):
+            return False
+        return verify_learning_evaluation_runner_signature(payload)
+    except (KeyError, TypeError):
+        return False
+
+
 def verify_learning_evaluation_result(result: dict[str, Any]) -> bool:
     """Verify shape, exact gate coverage, non-compensatory decision, and digest."""
+    version = result.get("schema_version")
+    if version not in {"learning-evaluation-result.v1", "learning-evaluation-result.v2"}:
+        return False
+    schema_version = 2 if version.endswith(".v2") else 1
     try:
-        jsonschema.validate(result, _schema(), format_checker=jsonschema.FormatChecker())
-    except jsonschema.ValidationError:
+        jsonschema.validate(result, _schema(schema_version), format_checker=jsonschema.FormatChecker())
+    except (jsonschema.ValidationError, OSError, json.JSONDecodeError):
+        return False
+    if schema_version == 2 and (
+        result["tenant_binding_sha256"]
+        != learning_evaluation_tenant_binding_sha256(result["tenant_principal_id"])
+        or not verify_learning_evaluation_runner_signature(result)
+    ):
         return False
     gate_results = result["gate_results"]
     if sorted(item["invariant_id"] for item in gate_results) != list(range(1, 9)):

@@ -69,6 +69,7 @@ from packages.core.learning_dataset import (
 from packages.core.learning_evaluation import (
     learning_evaluation_result_sha256,
     verify_learning_evaluation_result,
+    verify_trusted_learning_evaluation_runner,
 )
 from packages.core.models import (
     AssetCreateRequest,
@@ -81,6 +82,7 @@ from packages.core.models import (
     LearningConsentGrantV2Request,
     LearningDatasetAdmissionRequest,
     LearningEvaluationSubmission,
+    LearningEvaluationSubmissionV2,
     MeaningReviewReceipt,
     MeaningReviewRequest,
     MeaningReviewResponse,
@@ -1753,28 +1755,41 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"revision": stored, "idempotent_replay": replayed}
 
-    @application.post("/v1/learning/evaluations")
-    async def record_learning_evaluation(
-        request: LearningEvaluationSubmission,
-        http_request: Request,
-        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    def active_learning_evaluation_runner_keys() -> dict[str, dict[str, str]]:
+        raw_keys = os.getenv("SIGHTLINE_LEARNING_EVALUATION_RUNNER_KEYS_JSON", "")
+        if not raw_keys:
+            return {}
+        try:
+            decoded = json.loads(raw_keys)
+        except json.JSONDecodeError:
+            return {}
+        if not isinstance(decoded, dict):
+            return {}
+        keys: dict[str, dict[str, str]] = {}
+        for key_id, entry in decoded.items():
+            if (
+                isinstance(key_id, str)
+                and key_id
+                and isinstance(entry, dict)
+                and isinstance(entry.get("runner_id"), str)
+                and isinstance(entry.get("public_key_base64"), str)
+                and set(entry) == {"runner_id", "public_key_base64"}
+            ):
+                keys[key_id] = {
+                    "runner_id": entry["runner_id"],
+                    "public_key_base64": entry["public_key_base64"],
+                }
+        return keys
+
+    def persist_learning_evaluation_result(
+        result: dict[str, Any], *, tenant_principal_id: str
     ) -> dict[str, Any]:
-        actor_principal_id = require_learning_controller(
-            http_request, tenant_principal_id, "learning:evaluation:record"
-        )
-        result: dict[str, Any] = {
-            "schema_version": "learning-evaluation-result.v1",
-            **request.model_dump(mode="json"),
-            "tenant_principal_id": tenant_principal_id,
-            "recorded_by_principal_id": actor_principal_id,
-            "result_sha256": "0" * 64,
-        }
         result["result_sha256"] = learning_evaluation_result_sha256(result)
         if not verify_learning_evaluation_result(result):
             raise HTTPException(status_code=422, detail="Evaluation receipt failed contract verification.")
 
         existing = storage.get_learning_evaluation_result(
-            request.evaluation_id, tenant_principal_id=tenant_principal_id
+            result["evaluation_id"], tenant_principal_id=tenant_principal_id
         )
         if existing is not None:
             if existing != result:
@@ -1782,9 +1797,9 @@ def create_app(
             return {"evaluation": existing, "idempotent_replay": True}
 
         history = load_learning_dataset_history(
-            request.dataset_id, tenant_principal_id=tenant_principal_id
+            result["dataset_id"], tenant_principal_id=tenant_principal_id
         )
-        if not any(item.get("manifest_sha256") == request.dataset_revision_sha256 for item in history):
+        if not any(item.get("manifest_sha256") == result["dataset_revision_sha256"] for item in history):
             raise HTTPException(status_code=409, detail="Evaluation dataset revision is not in the tenant's dataset history.")
         consent_histories: dict[str, list[dict[str, Any]]] = {}
         current_reviews: dict[str, str] = {}
@@ -1829,7 +1844,62 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"evaluation": stored, "idempotent_replay": replayed}
 
+    @application.post("/v1/learning/evaluations")
+    async def record_learning_evaluation(
+        request: LearningEvaluationSubmission,
+        http_request: Request,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        actor_principal_id = require_learning_controller(
+            http_request, tenant_principal_id, "learning:evaluation:record"
+        )
+        result: dict[str, Any] = {
+            "schema_version": "learning-evaluation-result.v1",
+            **request.model_dump(mode="json"),
+            "tenant_principal_id": tenant_principal_id,
+            "recorded_by_principal_id": actor_principal_id,
+            "result_sha256": "0" * 64,
+        }
+        return persist_learning_evaluation_result(
+            result, tenant_principal_id=tenant_principal_id
+        )
+
+    @application.post("/v2/learning/evaluations")
+    async def record_attested_learning_evaluation(
+        request: LearningEvaluationSubmissionV2,
+        http_request: Request,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        actor_principal_id = require_learning_controller(
+            http_request, tenant_principal_id, "learning:evaluation:record"
+        )
+        trusted_keys = active_learning_evaluation_runner_keys()
+        if not trusted_keys:
+            raise HTTPException(
+                status_code=503,
+                detail="No learning evaluation runner trust keys are configured.",
+            )
+        submission = request.model_dump(mode="json")
+        if not verify_trusted_learning_evaluation_runner(
+            submission, trusted_keys, tenant_principal_id=tenant_principal_id
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Learning evaluation runner attestation is invalid or untrusted.",
+            )
+        result: dict[str, Any] = {
+            "schema_version": "learning-evaluation-result.v2",
+            **submission,
+            "tenant_principal_id": tenant_principal_id,
+            "recorded_by_principal_id": actor_principal_id,
+            "result_sha256": "0" * 64,
+        }
+        return persist_learning_evaluation_result(
+            result, tenant_principal_id=tenant_principal_id
+        )
+
     @application.get("/v1/learning/evaluations/{evaluation_id}")
+    @application.get("/v2/learning/evaluations/{evaluation_id}")
     async def get_learning_evaluation(
         evaluation_id: str,
         http_request: Request,

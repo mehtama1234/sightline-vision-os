@@ -636,7 +636,47 @@ paths:
         '401': { description: Missing or invalid service principal credential }
         '403': { description: Principal lacks evaluation record capability }
         '409': { description: Dataset, consent, review lineage, or evaluation ID conflict }
+  /v2/learning/evaluations:
+    post:
+      summary: Record a tenant-scoped evaluation receipt signed by a trusted isolated runner
+      description: Requires learning:evaluation:record and a configured active runner key. The Ed25519 signature binds all submitted metrics, hard-gate decisions, dataset/model/suite/image digests, runner identity, and an authenticated-tenant binding. The receipt is evidence only and never promotes a model.
+      security:
+        - RouteServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LearningEvaluationSubmissionV2' }
+      responses:
+        '200':
+          description: Immutable attested evaluation receipt and replay indicator
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningEvaluationResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal lacks evaluation capability or runner attestation is invalid or untrusted }
+        '409': { description: Dataset, consent, review lineage, or evaluation ID conflict }
+        '503': { description: No active evaluation runner trust keys are configured }
   /v1/learning/evaluations/{evaluation_id}:
+    get:
+      summary: Read a verified tenant-scoped evaluation receipt
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: evaluation_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Verified immutable evaluation receipt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningEvaluationReadResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal lacks evaluation read capability }
+        '404': { description: Evaluation was not found for this tenant }
+  /v2/learning/evaluations/{evaluation_id}:
     get:
       summary: Read a verified tenant-scoped evaluation receipt
       security:
@@ -1226,7 +1266,46 @@ components:
         decision: { type: string, enum: [PASS, FAIL] }
         created_at: { type: string, format: date-time }
     LearningEvaluationResult:
-      $ref: './learning-evaluation-result.schema.json'
+      oneOf:
+        - $ref: './learning-evaluation-result.schema.json'
+        - $ref: './learning-evaluation-result.v2.schema.json'
+    LearningEvaluationSubmissionV2:
+      type: object
+      additionalProperties: false
+      required: [evaluation_id, tenant_binding_sha256, dataset_id, dataset_revision_sha256, candidate_model_sha256, baseline_model_sha256, suite_revision, runner_image_sha256, runner_attestation, gate_results, decision, created_at]
+      properties:
+        evaluation_id: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+        tenant_binding_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        dataset_id: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+        dataset_revision_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        candidate_model_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        baseline_model_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        suite_revision: { type: string, minLength: 1, maxLength: 128 }
+        runner_image_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        runner_attestation:
+          type: object
+          additionalProperties: false
+          required: [runner_id, key_id, public_key_base64, signature_base64]
+          properties:
+            runner_id: { type: string, minLength: 1, maxLength: 128 }
+            key_id: { type: string, minLength: 1, maxLength: 128 }
+            public_key_base64: { type: string, minLength: 40, maxLength: 64, pattern: '^[A-Za-z0-9+/]+={0,2}$' }
+            signature_base64: { type: string, minLength: 80, maxLength: 100, pattern: '^[A-Za-z0-9+/]+={0,2}$' }
+        gate_results:
+          type: array
+          minItems: 8
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [invariant_id, passed, gate_status, metric_digest]
+            properties:
+              invariant_id: { type: integer, minimum: 1, maximum: 8 }
+              passed: { type: boolean }
+              gate_status: { type: string, enum: [PASS, GATED_BLOCKED, CALIBRATION_REQUIRED, SAFE_HOLD] }
+              metric_digest: { type: string, pattern: '^[a-f0-9]{64}$' }
+        decision: { type: string, enum: [PASS, FAIL] }
+        created_at: { type: string, format: date-time }
     LearningEvaluationResponse:
       type: object
       additionalProperties: false

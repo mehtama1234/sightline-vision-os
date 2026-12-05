@@ -34,8 +34,12 @@ def test_sensitive_routes_map_to_narrow_capabilities() -> None:
         "GET", "/v1/learning/datasets/set-1/revisions"
     ) == "learning:dataset:read"
     assert required_route_capability("POST", "/v1/learning/evaluations") == "learning:evaluation:record"
+    assert required_route_capability("POST", "/v2/learning/evaluations") == "learning:evaluation:record"
     assert required_route_capability(
         "GET", "/v1/learning/evaluations/eval-1"
+    ) == "learning:evaluation:read"
+    assert required_route_capability(
+        "GET", "/v2/learning/evaluations/eval-1"
     ) == "learning:evaluation:read"
     assert required_route_capability("GET", "/v1/learning/consents/consent-1") == "learning:consent"
     assert required_route_capability("GET", "/v2/learning/consents/consent-1") == "learning:consent"

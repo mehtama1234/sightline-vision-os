@@ -1,15 +1,21 @@
 from __future__ import annotations
 
+import base64
 import sqlite3
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from packages.core.learning_evaluation import (
     learning_evaluation_result_sha256,
+    learning_evaluation_runner_statement_bytes,
+    learning_evaluation_tenant_binding_sha256,
     verify_learning_evaluation_result,
+    verify_trusted_learning_evaluation_runner,
 )
 from packages.storage.repository import SqliteRepository
 
@@ -102,3 +108,73 @@ def test_evaluation_store_rejects_cross_tenant_or_mutated_receipt(tmp_path: Path
     with pytest.raises(ValueError, match="invalid"):
         repository.append_learning_evaluation_result(changed, tenant_principal_id="tenant-a")
     repository.close()
+
+
+def _attested_result() -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
+    private_key = Ed25519PrivateKey.generate()
+    public_key = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    public_key_base64 = base64.b64encode(public_key).decode("ascii")
+    request = _result()
+    request.pop("tenant_principal_id")
+    request.pop("recorded_by_principal_id")
+    request.pop("result_sha256")
+    request["schema_version"] = "learning-evaluation-result.v2"
+    request["evaluation_id"] = "eval-attested-1"
+    request["tenant_binding_sha256"] = learning_evaluation_tenant_binding_sha256("tenant-a")
+    request["runner_attestation"] = {
+        "runner_id": "runner-isolated-test",
+        "key_id": "runner-key-test-1",
+        "public_key_base64": public_key_base64,
+        "signature_base64": "",
+    }
+    request["runner_attestation"]["signature_base64"] = base64.b64encode(
+        private_key.sign(learning_evaluation_runner_statement_bytes(request))
+    ).decode("ascii")
+    result = {
+        **request,
+        "tenant_principal_id": "tenant-a",
+        "recorded_by_principal_id": "controller-a",
+        "result_sha256": "0" * 64,
+    }
+    result["result_sha256"] = learning_evaluation_result_sha256(result)
+    trusted_keys = {
+        "runner-key-test-1": {
+            "runner_id": "runner-isolated-test",
+            "public_key_base64": public_key_base64,
+        }
+    }
+    return result, trusted_keys
+
+
+def test_attested_v2_result_verifies_signature_and_authenticated_tenant_binding() -> None:
+    result, trusted_keys = _attested_result()
+    request = {key: value for key, value in result.items() if key not in {
+        "tenant_principal_id", "recorded_by_principal_id", "result_sha256"
+    }}
+    assert verify_trusted_learning_evaluation_runner(
+        request, trusted_keys, tenant_principal_id="tenant-a"
+    )
+    assert verify_learning_evaluation_result(result)
+    assert not verify_trusted_learning_evaluation_runner(
+        request, trusted_keys, tenant_principal_id="tenant-b"
+    )
+
+
+def test_attested_v2_rejects_metric_mutation_and_untrusted_key() -> None:
+    result, trusted_keys = _attested_result()
+    request = {key: value for key, value in result.items() if key not in {
+        "tenant_principal_id", "recorded_by_principal_id", "result_sha256"
+    }}
+    tampered = deepcopy(request)
+    tampered["gate_results"][0]["metric_digest"] = "f" * 64
+    assert not verify_trusted_learning_evaluation_runner(
+        tampered, trusted_keys, tenant_principal_id="tenant-a"
+    )
+    untrusted = deepcopy(request)
+    untrusted["runner_attestation"]["key_id"] = "unknown-key"
+    assert not verify_trusted_learning_evaluation_runner(
+        untrusted, trusted_keys, tenant_principal_id="tenant-a"
+    )
