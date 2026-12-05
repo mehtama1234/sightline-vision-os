@@ -1,0 +1,185 @@
+"""Authenticated consent API binds events to stored tenant review lineage."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import yaml
+from fastapi.testclient import TestClient
+
+from apps.api.main import create_app
+from packages.core.models import VerifyQueryRequest
+
+
+def _events(response_text: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    frames = [
+        (
+            frame.partition("\n")[0].removeprefix("event: "),
+            json.loads(frame.partition("data: ")[2]),
+        )
+        for frame in response_text.split("\n\n")
+        if frame.strip()
+    ]
+    bundle = next(payload for name, payload in frames if name == "bundle")
+    claim = next(
+        payload for name, payload in frames if name == "claim" and payload["swap_test_pass"]
+    )
+    return bundle, claim
+
+
+def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monkeypatch) -> None:
+    controller_token = "tenant-a-learning-controller-credential-00000001"
+    reader_token = "tenant-b-read-only-credential-0000000000000001"
+    reviewer_token = "meaning-review-api-test-token-0000000000000001"
+    monkeypatch.setenv("SIGHTLINE_ENFORCE_ROUTE_AUTH", "true")
+    monkeypatch.setenv(
+        "SIGHTLINE_API_SERVICE_PRINCIPALS",
+        json.dumps(
+            [
+                {
+                    "principal_id": "tenant-a-data-controller",
+                    "tenant_principal_id": "tenant-a",
+                    "capabilities": [
+                        "assets:write",
+                        "learning:consent",
+                        "product:verify:execute",
+                        "meaning_review:decide",
+                    ],
+                    "tokens": [controller_token],
+                },
+                {
+                    "principal_id": "tenant-b-reader",
+                    "tenant_principal_id": "tenant-b",
+                    "capabilities": ["runs:read"],
+                    "tokens": [reader_token],
+                },
+            ]
+        ),
+    )
+    monkeypatch.setenv(
+        "SIGHTLINE_MEANING_REVIEW_CREDENTIALS",
+        json.dumps({"reviewer-a": [reviewer_token]}),
+    )
+    monkeypatch.delenv("SIGHTLINE_MEANING_REVIEW_TOKEN", raising=False)
+    monkeypatch.delenv("SIGHTLINE_MEANING_REVIEWER_ID", raising=False)
+    monkeypatch.delenv("SIGHTLINE_ENFORCE_SCOPED_CREDENTIALS", raising=False)
+
+    application = create_app("mock", "sqlite:///:memory:")
+    client = TestClient(application)
+    contract = yaml.safe_load(
+        (Path(__file__).parents[2] / "specs/contracts/openapi.yaml").read_text(encoding="utf-8")
+    )
+    documented_request = contract["components"]["schemas"]["LearningConsentGrantRequest"]
+    runtime_request = application.openapi()["components"]["schemas"]["LearningConsentGrantRequest"]
+    assert documented_request["required"] == runtime_request["required"]
+    assert set(documented_request["properties"]) == set(runtime_request["properties"])
+    api_headers = {"Authorization": f"Bearer {controller_token}"}
+    review_headers = {
+        **api_headers,
+        "Idempotency-Key": "meaning-review-api-test-0001",
+        "X-Meaning-Review-Credential": f"Bearer {reviewer_token}",
+    }
+    perimeter_headers = {"Authorization": f"Bearer {controller_token}"}
+
+    unauthorized = client.post(
+        "/v1/learning/consents",
+        json={
+            "consent_id": "api-consent-001",
+            "bundle_sha256": "a" * 64,
+            "claim_id": "claim-1",
+            "use_scope": "calibration",
+            "purpose": "Calibrate chart grounding",
+            "policy_revision": "policy-1",
+        },
+        headers={"Idempotency-Key": "consent-api-idempotency-0001"},
+    )
+    assert unauthorized.status_code == 401
+
+    upload = client.post(
+        "/v1/assets/upload",
+        files={"file": ("chart.png", b"verified chart bytes", "image/png")},
+        headers=perimeter_headers,
+    )
+    assert upload.status_code == 201
+    digest = upload.json()["payload_sha256"]
+    run_response = client.post(
+        "/v1/verify/query",
+        json=VerifyQueryRequest(
+            asset_sha256=digest,
+            question="Check the chart and its footnote",
+        ).model_dump(mode="json"),
+        headers=perimeter_headers,
+    )
+    assert run_response.status_code == 200
+    bundle, claim = _events(run_response.text)
+    review_response = client.post(
+        f"/v1/runs/{bundle['run_id']}/meaning-review",
+        json={
+            "bundle_sha256": bundle["bundle_sha256"],
+            "claim_id": claim["claim_id"],
+            "decision": "approve",
+            "rationale": "The chart claim matches the cited region.",
+        },
+        headers=review_headers,
+    )
+    assert review_response.status_code == 200, review_response.text
+    assert review_response.json()["review_receipt"]["claims_allowed"] is True
+
+    grant_request = {
+        "consent_id": "api-consent-001",
+        "bundle_sha256": bundle["bundle_sha256"],
+        "claim_id": claim["claim_id"],
+        "use_scope": "calibration",
+        "purpose": "Calibrate chart grounding",
+        "policy_revision": "policy-1",
+    }
+    grant_headers = {
+        **perimeter_headers,
+        "Idempotency-Key": "consent-api-idempotency-0001",
+        "X-Tenant-Principal-Id": "tenant-b",
+        "X-Actor-Principal-Id": "attacker-controlled-name",
+    }
+    grant = client.post("/v1/learning/consents", json=grant_request, headers=grant_headers)
+    assert grant.status_code == 200, grant.text
+    event = grant.json()["event"]
+    assert grant.json()["idempotent_replay"] is False
+    assert event["actor_principal_id"] == "tenant-a-data-controller"
+    assert event["tenant_principal_id"] == "tenant-a"
+    assert (
+        event["review_receipt_sha256"] == review_response.json()["review_receipt"]["receipt_sha256"]
+    )
+
+    replay = client.post("/v1/learning/consents", json=grant_request, headers=grant_headers)
+    assert replay.status_code == 200
+    assert replay.json() == {"event": event, "idempotent_replay": True}
+    conflicting_replay = client.post(
+        "/v1/learning/consents",
+        json={**grant_request, "purpose": "A different calibration purpose"},
+        headers=grant_headers,
+    )
+    assert conflicting_replay.status_code == 409
+
+    other_tenant = client.get(
+        "/v1/learning/consents/api-consent-001",
+        headers={"Authorization": f"Bearer {reader_token}"},
+    )
+    assert other_tenant.status_code == 403
+
+    revoke_headers = {
+        **perimeter_headers,
+        "Idempotency-Key": "consent-api-revoke-0001",
+    }
+    revoke = client.post("/v1/learning/consents/api-consent-001/revoke", headers=revoke_headers)
+    assert revoke.status_code == 200, revoke.text
+    assert revoke.json()["event"]["event_type"] == "revoke"
+    revoked_replay = client.post(
+        "/v1/learning/consents/api-consent-001/revoke", headers=revoke_headers
+    )
+    assert revoked_replay.status_code == 200
+    assert revoked_replay.json()["idempotent_replay"] is True
+    history = client.get("/v1/learning/consents/api-consent-001", headers=perimeter_headers)
+    assert history.status_code == 200
+    assert history.json()["active"] is False
+    assert [item["event_type"] for item in history.json()["events"]] == ["grant", "revoke"]

@@ -76,7 +76,10 @@ def test_openapi_contract_describes_meaning_review_route_and_runtime_request() -
         (Path(__file__).parents[2] / "specs/contracts/openapi.yaml").read_text(encoding="utf-8")
     )
     operation = contract["paths"]["/v1/runs/{run_id}/meaning-review"]["post"]
-    assert operation["security"] == [{"MeaningReviewBearerAuth": []}]
+    assert operation["security"] == [
+        {"MeaningReviewBearerAuth": []},
+        {"RouteServiceBearerAuth": [], "MeaningReviewCredentialHeader": []},
+    ]
     parameters = {parameter["name"]: parameter for parameter in operation["parameters"]}
     assert parameters["run_id"]["in"] == "path"
     assert parameters["Idempotency-Key"]["required"] is True

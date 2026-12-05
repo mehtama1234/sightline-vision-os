@@ -257,6 +257,27 @@ class MeaningReviewResponse(BaseModel):
     idempotent_replay: bool
 
 
+class LearningConsentGrantRequest(BaseModel):
+    """Tenant data-controller request to grant one claim-specific learning use."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    consent_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+    bundle_sha256: SHA256Str
+    claim_id: str = Field(min_length=1, max_length=128)
+    use_scope: Literal["training", "calibration"]
+    purpose: str = Field(min_length=8, max_length=512)
+    policy_revision: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+
+    @field_validator("purpose")
+    @classmethod
+    def _purpose_must_contain_text(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 8:
+            raise ValueError("purpose must contain at least eight non-whitespace characters")
+        return value
+
+
 class RunSummary(BaseModel):
     """Stable index fields for product runs and internal flywheel stages."""
 

@@ -49,6 +49,10 @@ from packages.core.crypto import (
     verify_evidence_bundle,
 )
 from packages.core.invariants import evaluate_invariant_6
+from packages.core.learning_consent import (
+    learning_consent_event_sha256,
+    learning_consent_history_state,
+)
 from packages.core.models import (
     AssetCreateRequest,
     AssetRecord,
@@ -56,6 +60,7 @@ from packages.core.models import (
     EdgeTtaHeartbeatRequest,
     FlywheelChainRequest,
     HealthResponse,
+    LearningConsentGrantRequest,
     MeaningReviewReceipt,
     MeaningReviewRequest,
     MeaningReviewResponse,
@@ -626,6 +631,109 @@ def create_app(
         with cas_store.tenant_scope(DEFAULT_TENANT_PRINCIPAL_ID):
             yield DEFAULT_TENANT_PRINCIPAL_ID
 
+    def require_learning_controller(request: Request, tenant_principal_id: str) -> str:
+        """Require a verified tenant-bound controller; caller identity headers are ignored."""
+        state = request.scope.get("state")
+        principal = state.get("verified_service_principal") if isinstance(state, dict) else None
+        capabilities = principal.get("capabilities") if isinstance(principal, dict) else None
+        if route_principal_registry is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Learning consent requires configured tenant-scoped service principals.",
+            )
+        if (
+            not isinstance(principal, dict)
+            or not isinstance(capabilities, list)
+            or "learning:consent" not in capabilities
+            or principal.get("tenant_principal_id") != tenant_principal_id
+            or not isinstance(principal.get("principal_id"), str)
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="A tenant-bound learning:consent principal is required.",
+            )
+        return str(principal["principal_id"])
+
+    def consent_event_id(tenant_principal_id: str, consent_id: str, idempotency_key: str) -> str:
+        seed = f"{tenant_principal_id}:{consent_id}:{idempotency_key}".encode()
+        return f"lce-{hashlib.sha256(seed).hexdigest()[:32]}"
+
+    def load_learning_consent_history(
+        consent_id: str, *, tenant_principal_id: str
+    ) -> list[dict[str, Any]]:
+        try:
+            return storage.list_learning_consent_events(
+                consent_id, tenant_principal_id=tenant_principal_id
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=409, detail="Stored consent history failed chain verification."
+            ) from exc
+
+    def approved_consent_lineage(
+        bundle_sha256: str, claim_id: str, *, tenant_principal_id: str
+    ) -> tuple[dict[str, Any], str]:
+        bundle = storage.get_evidence_bundle(
+            bundle_sha256, tenant_principal_id=tenant_principal_id
+        )
+        if (
+            bundle is None
+            or bundle.get("bundle_sha256") != bundle_sha256
+            or not _verify_stored_bundle_lineage(bundle, storage, tenant_principal_id)
+        ):
+            raise HTTPException(status_code=409, detail="Consent requires verified stored bundle lineage.")
+        current_bundle = bundle
+        for _ in range(32):
+            if current_bundle.get("gate_status") != "PASS" or not current_bundle.get("c2pa_verified"):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Consent requires every stored upstream gate and provenance check to pass.",
+                )
+            parent_digest = current_bundle.get("parent_bundle_sha256")
+            if parent_digest is None:
+                break
+            parent_bundle = storage.get_evidence_bundle(
+                str(parent_digest), tenant_principal_id=tenant_principal_id
+            )
+            if parent_bundle is None:
+                raise HTTPException(status_code=409, detail="Consent parent bundle is missing.")
+            current_bundle = parent_bundle
+        run_id = bundle.get("run_id")
+        if not isinstance(run_id, str):
+            raise HTTPException(status_code=409, detail="Stored bundle has no Verify run lineage.")
+        run = storage.get_run(run_id, tenant_principal_id=tenant_principal_id)
+        if (
+            run is None
+            or run.get("product") != "verify"
+            or run.get("bundle_sha256") != bundle_sha256
+            or run.get("gate_status") != "PASS"
+            or bundle.get("gate_status") != "PASS"
+            or bundle.get("claims_allowed") is not False
+            or not bundle.get("c2pa_verified")
+        ):
+            raise HTTPException(status_code=409, detail="Consent requires a passing, tenant-owned Verify run.")
+        claims = bundle.get("grounded_claims")
+        claim = next(
+            (item for item in claims if isinstance(item, dict) and item.get("claim_id") == claim_id),
+            None,
+        ) if isinstance(claims, list) else None
+        if claim is None or not claim.get("swap_test_pass"):
+            raise HTTPException(status_code=409, detail="Consent requires a grounded claim in the stored bundle.")
+        reviews = storage.list_meaning_reviews(run_id, tenant_principal_id=tenant_principal_id)
+        review = next((item for item in reversed(reviews) if item.get("claim_id") == claim_id), None)
+        if (
+            review is None
+            or review.get("decision") != "approve"
+            or review.get("review_status") != "approved"
+            or review.get("claims_allowed") is not True
+            or review.get("parent_bundle_sha256") != bundle_sha256
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Consent requires the latest stored Meaning Review to approve this claim and bundle.",
+            )
+        return bundle, str(review["receipt_sha256"])
+
     def require_tenant_owned_asset(digest: str, *, tenant_principal_id: str) -> None:
         """Require tenant-owned asset metadata and a present CAS object for scoped callers."""
         if route_principal_registry is None:
@@ -987,6 +1095,9 @@ def create_app(
         run_id: str,
         request: MeaningReviewRequest,
         authorization: Annotated[str | None, Header()] = None,
+        reviewer_authorization: Annotated[
+            str | None, Header(alias="X-Meaning-Review-Credential")
+        ] = None,
         idempotency_key: Annotated[
             str | None, Header(alias="Idempotency-Key", min_length=12, max_length=128)
         ] = None,
@@ -998,7 +1109,10 @@ def create_app(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Meaning Review is unavailable until reviewer credentials are configured.",
             )
-        auth_scheme, _, supplied_token = (authorization or "").partition(" ")
+        supplied_authorization = (
+            reviewer_authorization if route_principal_registry is not None else authorization
+        )
+        auth_scheme, _, supplied_token = (supplied_authorization or "").partition(" ")
         if auth_scheme.lower() != "bearer":
             supplied_token = ""
         reviewer_id: str | None = None
@@ -1120,6 +1234,175 @@ def create_app(
             review_receipt=MeaningReviewReceipt.model_validate(stored_receipt),
             idempotent_replay=replayed,
         )
+
+    @application.post("/v1/learning/consents")
+    async def grant_learning_consent(
+        request: LearningConsentGrantRequest,
+        http_request: Request,
+        idempotency_key: Annotated[
+            str | None, Header(alias="Idempotency-Key", min_length=12, max_length=128)
+        ] = None,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        actor_principal_id = require_learning_controller(http_request, tenant_principal_id)
+        if idempotency_key is None or idempotency_key.strip() != idempotency_key:
+            raise HTTPException(status_code=400, detail="A valid Idempotency-Key header is required.")
+        event_id = consent_event_id(tenant_principal_id, request.consent_id, idempotency_key)
+        history = load_learning_consent_history(
+            request.consent_id, tenant_principal_id=tenant_principal_id
+        )
+        if history:
+            replay = next((item for item in history if item.get("event_id") == event_id), None)
+            replay_request = {
+                "event_type": "grant",
+                "tenant_principal_id": tenant_principal_id,
+                "bundle_sha256": request.bundle_sha256,
+                "claim_id": request.claim_id,
+                "use_scope": request.use_scope,
+                "purpose": request.purpose,
+                "policy_revision": request.policy_revision,
+                "actor_principal_id": actor_principal_id,
+            }
+            if replay is not None and all(
+                replay.get(key) == value for key, value in replay_request.items()
+            ):
+                return {"event": replay, "idempotent_replay": True}
+            raise HTTPException(status_code=409, detail="Consent ID already has a different event history.")
+
+        _bundle, review_sha256 = approved_consent_lineage(
+            request.bundle_sha256, request.claim_id, tenant_principal_id=tenant_principal_id
+        )
+        expected_grant = {
+            "event_type": "grant",
+            "tenant_principal_id": tenant_principal_id,
+            "bundle_sha256": request.bundle_sha256,
+            "claim_id": request.claim_id,
+            "review_receipt_sha256": review_sha256,
+            "use_scope": request.use_scope,
+            "purpose": request.purpose,
+            "policy_revision": request.policy_revision,
+            "actor_principal_id": actor_principal_id,
+        }
+        event: dict[str, Any] = {
+            "schema_version": "learning-consent-event.v1",
+            "consent_id": request.consent_id,
+            "event_id": event_id,
+            "event_index": 1,
+            "event_type": "grant",
+            "tenant_principal_id": tenant_principal_id,
+            "bundle_sha256": request.bundle_sha256,
+            "claim_id": request.claim_id,
+            "review_receipt_sha256": review_sha256,
+            "use_scope": request.use_scope,
+            "purpose": request.purpose,
+            "policy_revision": request.policy_revision,
+            "actor_principal_id": actor_principal_id,
+            "occurred_at": datetime.now(UTC).isoformat(),
+            "previous_event_sha256": None,
+            "event_sha256": "0" * 64,
+        }
+        event["event_sha256"] = learning_consent_event_sha256(event)
+        try:
+            stored_event, replayed = storage.append_learning_consent_event(
+                event, tenant_principal_id=tenant_principal_id
+            )
+        except ValueError as exc:
+            concurrent_history = load_learning_consent_history(
+                request.consent_id, tenant_principal_id=tenant_principal_id
+            )
+            concurrent_replay = next(
+                (item for item in concurrent_history if item.get("event_id") == event_id), None
+            )
+            if concurrent_replay is not None and all(
+                concurrent_replay.get(key) == value for key, value in expected_grant.items()
+            ):
+                return {"event": concurrent_replay, "idempotent_replay": True}
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"event": stored_event, "idempotent_replay": replayed}
+
+    @application.get("/v1/learning/consents/{consent_id}")
+    async def get_learning_consent(
+        consent_id: str,
+        http_request: Request,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        require_learning_controller(http_request, tenant_principal_id)
+        history = load_learning_consent_history(
+            consent_id, tenant_principal_id=tenant_principal_id
+        )
+        if not history:
+            raise HTTPException(status_code=404, detail="Consent history was not found.")
+        return {
+            "consent_id": consent_id,
+            "active": learning_consent_history_state(history) is True,
+            "events": history,
+        }
+
+    @application.post("/v1/learning/consents/{consent_id}/revoke")
+    async def revoke_learning_consent(
+        consent_id: str,
+        http_request: Request,
+        idempotency_key: Annotated[
+            str | None, Header(alias="Idempotency-Key", min_length=12, max_length=128)
+        ] = None,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        actor_principal_id = require_learning_controller(http_request, tenant_principal_id)
+        if idempotency_key is None or idempotency_key.strip() != idempotency_key:
+            raise HTTPException(status_code=400, detail="A valid Idempotency-Key header is required.")
+        history = load_learning_consent_history(
+            consent_id, tenant_principal_id=tenant_principal_id
+        )
+        if not history:
+            raise HTTPException(status_code=404, detail="Consent history was not found.")
+        event_id = consent_event_id(tenant_principal_id, consent_id, idempotency_key)
+        if learning_consent_history_state(history) is False:
+            previous = history[-1]
+            if (
+                previous.get("event_id") == event_id
+                and previous.get("event_type") == "revoke"
+                and previous.get("actor_principal_id") == actor_principal_id
+            ):
+                return {"event": previous, "idempotent_replay": True}
+            raise HTTPException(status_code=409, detail="Consent is already revoked.")
+        if learning_consent_history_state(history) is not True:
+            raise HTTPException(status_code=409, detail="Consent history is invalid or inactive.")
+        previous = history[-1]
+        event: dict[str, Any] = {
+            **{
+                key: value
+                for key, value in previous.items()
+                if key not in {"event_id", "event_index", "event_type", "occurred_at", "previous_event_sha256", "event_sha256", "actor_principal_id"}
+            },
+            "event_id": event_id,
+            "event_index": len(history) + 1,
+            "event_type": "revoke",
+            "actor_principal_id": actor_principal_id,
+            "occurred_at": datetime.now(UTC).isoformat(),
+            "previous_event_sha256": previous["event_sha256"],
+            "event_sha256": "0" * 64,
+        }
+        event["event_sha256"] = learning_consent_event_sha256(event)
+        try:
+            stored_event, replayed = storage.append_learning_consent_event(
+                event, tenant_principal_id=tenant_principal_id
+            )
+        except ValueError as exc:
+            concurrent_history = load_learning_consent_history(
+                consent_id, tenant_principal_id=tenant_principal_id
+            )
+            concurrent_replay = next(
+                (item for item in concurrent_history if item.get("event_id") == event_id), None
+            )
+            if (
+                concurrent_replay is not None
+                and concurrent_replay.get("event_type") == "revoke"
+                and concurrent_replay.get("actor_principal_id") == actor_principal_id
+                and concurrent_replay.get("previous_event_sha256") == previous.get("event_sha256")
+            ):
+                return {"event": concurrent_replay, "idempotent_replay": True}
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"event": stored_event, "idempotent_replay": replayed}
 
     @application.post("/v1/spatial/reconstruct")
     async def spatial_reconstruct(

@@ -46,6 +46,12 @@ def required_route_capability(method: str, path: str, *, scope_type: str = "http
         return "runs:read" if normalized_method == "GET" else "api:unclassified"
     if re.fullmatch(r"/v1/runs/[^/]+/meaning-review", path):
         return "meaning_review:decide" if normalized_method == "POST" else "api:unclassified"
+    if path == "/v1/learning/consents":
+        return "learning:consent" if normalized_method == "POST" else "api:unclassified"
+    if re.fullmatch(r"/v1/learning/consents/[^/]+", path):
+        return "learning:consent" if normalized_method == "GET" else "api:unclassified"
+    if re.fullmatch(r"/v1/learning/consents/[^/]+/revoke", path):
+        return "learning:consent" if normalized_method == "POST" else "api:unclassified"
     if path == "/v1/spatial/derive-pixel-grid":
         return "spatial:derive" if normalized_method == "POST" else "api:unclassified"
     product_capabilities = {

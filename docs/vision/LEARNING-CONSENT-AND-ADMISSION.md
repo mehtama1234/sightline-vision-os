@@ -1,6 +1,6 @@
 # Learning Consent and Evidence Admission
 
-**Status:** Target contract; no learning dataset or training path is enabled
+**Status:** Authenticated consent and revocation API implemented; no learning dataset or training path is enabled
 **Scope:** Sightline reviewed claims and future calibration/training datasets
 
 ## Product boundary
@@ -26,7 +26,7 @@ The long-term path is:
 
 `packages/core/learning_consent.py` verifies canonical event digests, sequential indices, single-scope continuity, and grant/revocation order. A revoked history is valid but inactive; malformed history is rejected. A new grant requires a new consent ID so a stale receipt cannot silently reactivate.
 
-The SQLite and PostgreSQL repositories now persist these events in a tenant-partitioned append-only table. Event replay is idempotent for the same tenant and event ID/content. The event digest chain is not a signature or an independent audit anchor. A future write API must derive the actor from a verified tenant-scoped credential with an explicit `learning:consent` capability; caller-supplied tenant and actor identifiers are not authoritative. Event tips must be exported to an independently controlled audit system before production use.
+The SQLite and PostgreSQL repositories persist these events in a tenant-partitioned append-only table. `POST /v1/learning/consents` requires a server-configured tenant principal with the `learning:consent` capability, derives actor and tenant IDs from the verified principal, and checks the tenant-owned Verify run, every bundle digest in its parent chain, the grounded claim, and the latest approved Meaning Review receipt before granting consent. `GET /v1/learning/consents/{consent_id}` returns the verified tenant-scoped chain; `POST /v1/learning/consents/{consent_id}/revoke` appends an immediate revocation. Both writes accept idempotency keys. Caller-supplied actor and tenant headers are ignored. The event digest chain is not a signature or an independent audit anchor. Event tips must be exported to an independently controlled audit system before production use.
 
 ## Admission invariants
 
@@ -40,6 +40,6 @@ The SQLite and PostgreSQL repositories now persist these events in a tenant-part
 
 ## Current implementation and remaining work
 
-The event schema, history verifier, and append-only SQLite/PostgreSQL persistence are implemented and tested, including mutation, cross-tenant, replay, concurrent SQLite writers, and revoked-state cases. No consent API binds events to stored review lineage or an authenticated tenant data-controller session, and no training/calibration dataset or model update path consumes this contract. Consequently, the platform must continue to treat all review receipts as review-only evidence and must not reuse them for learning.
+The event schema, history verifier, append-only SQLite/PostgreSQL persistence, and authenticated tenant consent/revocation API are implemented and tested, including mutation, cross-tenant, replay, concurrent SQLite writers, and revoked-state cases. The API binds grants to actual stored run, bundle, claim, and approved review receipt lineage. No training/calibration dataset or model update path consumes this contract. Consequently, dataset admission and model changes remain disabled; review receipts alone must never be reused for learning.
 
-Close Gate 5 by adding authenticated tenant consent storage and revocation, API-level admission checks over actual stored run/review lineage, immutable dataset revision manifests, versioned evaluation runs with hard thresholds, and a tested rollback that proves invalid or revoked examples cannot enter an active model. Include the consent event chain in backup/restore evidence and tenant-isolation tests.
+Close Gate 5 by adding immutable dataset revision manifests, versioned evaluation runs with hard thresholds, and a tested rollback that proves invalid or revoked examples cannot enter an active model. Include the consent event chain in backup/restore evidence and tenant-isolation tests.

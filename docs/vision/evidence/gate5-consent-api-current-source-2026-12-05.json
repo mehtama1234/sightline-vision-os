@@ -1,0 +1,34 @@
+{
+  "gate": 5,
+  "slice": "Authenticated tenant consent grant, history, and revocation API",
+  "recorded_at": "2026-12-05T12:47:17Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "dfe83bd7021c58052705f41d29341c4d5ff916cf",
+  "source_tree_dirty": true,
+  "implementation": {
+    "routes": [
+      "POST /v1/learning/consents",
+      "GET /v1/learning/consents/{consent_id}",
+      "POST /v1/learning/consents/{consent_id}/revoke"
+    ],
+    "authorization": "Requires a server-configured service principal bound to a tenant with learning:consent capability. Tenant and actor IDs come from verified middleware identity; caller-supplied identity headers are ignored.",
+    "grant_admission": "Requires tenant-owned passing Verify run, valid Evidence Bundle digests through the complete stored parent chain, passing gate and provenance state, grounded claim, and latest approved stored Meaning Review receipt.",
+    "persistence": "Append-only SQLite/PostgreSQL event ledger; grant and revocation use deterministic tenant-scoped idempotency event IDs and chain-tip validation.",
+    "review_credential": "Scoped route auth uses Authorization for the route service principal and X-Meaning-Review-Credential for the separate reviewer credential; local compatibility mode retains the previous Authorization behavior."
+  },
+  "verification": {
+    "end_to_end": "1 route-authenticated API integration test passed grant, replay, revoke, replay, and current-state reads; denied anonymous access and a wrong-capability principal; asserted tenant isolation and ignored spoofed tenant/actor headers; validated request schema against OpenAPI.",
+    "focused_suite": "31 consent API, Meaning Review, route security, contract, and SQLite storage tests passed.",
+    "full_locked_suite": "198 passed, 4 opt-in skips in a fresh CPython 3.12.14 environment created with uv sync --locked --all-extras.",
+    "ruff": "ruff check passed across apps, packages, scripts, tests, and acceptance specs.",
+    "mypy": "Passed across 53 app/package files.",
+    "release_catalog": "26 artifacts across gates 1-7 validated after this record and its Gate 7 record were indexed.",
+    "diff_check": "git diff --check passed."
+  },
+  "limits": [
+    "No dataset admission, immutable dataset revision, model evaluation, training/calibration, or rollback path consumes consent yet.",
+    "Event hash chains have no external signature or independent audit anchor.",
+    "The API trusts configured service bearer identities; production human federation, ingress/TLS, managed credential rotation, and external audit controls remain open.",
+    "Consent events are not yet included in a demonstrated coordinated backup/restore drill."
+  ]
+}

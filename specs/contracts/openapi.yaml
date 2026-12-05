@@ -317,9 +317,12 @@ paths:
         The reviewer identity comes from server-side credential configuration. Active and previous
         Reviewer credentials and identities are bound server-side with
         SIGHTLINE_MEANING_REVIEW_CREDENTIALS. The receipt is append-only and does not modify the
-        source Evidence Bundle.
+        source Evidence Bundle. When RouteServiceBearerAuth is active, provide that credential in
+        Authorization and the separate reviewer credential in X-Meaning-Review-Credential.
       security:
         - MeaningReviewBearerAuth: []
+        - RouteServiceBearerAuth: []
+          MeaningReviewCredentialHeader: []
       parameters:
         - name: run_id
           in: path
@@ -329,6 +332,10 @@ paths:
           in: header
           required: true
           schema: { type: string, minLength: 12, maxLength: 128 }
+        - name: X-Meaning-Review-Credential
+          in: header
+          required: false
+          schema: { type: string }
       requestBody:
         required: true
         content:
@@ -347,6 +354,83 @@ paths:
         '404': { description: Verify run or claim was not found }
         '409': { description: Review is unsafe, lineage is invalid, or the idempotency key conflicts }
         '503': { description: Meaning Review credentials are not configured }
+  /v1/learning/consents:
+    post:
+      summary: Grant learning consent for one approved, tenant-owned Verify claim
+      description: >-
+        Requires a verified tenant-scoped service principal with learning:consent capability.
+        Tenant and actor identities are derived from that principal. Bundle, complete parent
+        lineage, grounded claim, and latest stored approved Meaning Review receipt are checked
+        before an append-only grant event is recorded. Meaning Review alone does not grant consent.
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 12, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningConsentGrantRequest'
+      responses:
+        '200':
+          description: Append-only grant event and idempotent replay indicator
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningConsentResponse' }
+        '400': { description: Missing or invalid Idempotency-Key }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal is not authorized for tenant learning consent }
+        '409': { description: Tenant, review, evidence lineage, or consent history failed validation }
+        '503': { description: Tenant-scoped service principals are not configured }
+  /v1/learning/consents/{consent_id}:
+    get:
+      summary: Read one tenant-scoped consent history
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: consent_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Verified consent event chain and current active state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningConsentHistoryResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal is not authorized for tenant learning consent }
+        '404': { description: Consent history was not found in this tenant }
+  /v1/learning/consents/{consent_id}/revoke:
+    post:
+      summary: Append a revocation for an active tenant consent
+      description: Revocation takes effect immediately for future dataset admission.
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: consent_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 12, maxLength: 128 }
+      responses:
+        '200':
+          description: Append-only revocation and idempotent replay indicator
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningConsentResponse' }
+        '400': { description: Missing or invalid Idempotency-Key }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal is not authorized for tenant learning consent }
+        '404': { description: Consent history was not found in this tenant }
+        '409': { description: Consent is already revoked or its history is invalid }
   /v1/spatial/derive-pixel-grid:
     post:
       summary: Derive and store a coordinate-pinned image grid from explicit preprocessing operations
@@ -505,6 +589,19 @@ paths:
           description: Pinned CVPR 2026 research trace payload
 components:
   securitySchemes:
+    RouteServiceBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: >-
+        SIGHTLINE_API_SERVICE_PRINCIPALS entry bound to a tenant and required route capability.
+    MeaningReviewCredentialHeader:
+      type: apiKey
+      in: header
+      name: X-Meaning-Review-Credential
+      description: >-
+        Used with RouteServiceBearerAuth when scoped route authentication is enabled.
+        In local compatibility mode MeaningReviewBearerAuth uses Authorization directly.
     GpuServiceBearerAuth:
       type: http
       scheme: bearer
@@ -692,6 +789,40 @@ components:
         review_receipt:
           $ref: '#/components/schemas/MeaningReviewReceipt'
         idempotent_replay: { type: boolean }
+    LearningConsentGrantRequest:
+      type: object
+      additionalProperties: false
+      required: [consent_id, bundle_sha256, claim_id, use_scope, purpose, policy_revision]
+      properties:
+        consent_id: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+        bundle_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        claim_id: { type: string, minLength: 1, maxLength: 128 }
+        use_scope: { type: string, enum: [training, calibration] }
+        purpose:
+          type: string
+          minLength: 8
+          maxLength: 512
+          description: Must contain at least eight non-whitespace characters.
+        policy_revision: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+    LearningConsentEvent:
+      $ref: './learning-consent-event.schema.json'
+    LearningConsentResponse:
+      type: object
+      additionalProperties: false
+      required: [event, idempotent_replay]
+      properties:
+        event: { $ref: '#/components/schemas/LearningConsentEvent' }
+        idempotent_replay: { type: boolean }
+    LearningConsentHistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [consent_id, active, events]
+      properties:
+        consent_id: { type: string }
+        active: { type: boolean }
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/LearningConsentEvent' }
     RunSummary:
       type: object
       additionalProperties: false

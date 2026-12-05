@@ -77,6 +77,11 @@
       "sha256": "e7d36a66d73a1fac971bf41138222066deacedad06d51cb834a5d3c16e06f13f"
     },
     {
+      "path": "docs/vision/evidence/gate5-consent-api-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "5acc0c6d7013dfb4eebb34396302cddceff6669a6d5b1586c6c58f6e2a6c58ea"
+    },
+    {
       "path": "docs/vision/evidence/gate5-consent-ledger-current-source-2026-12-05.json",
       "gate": 5,
       "sha256": "b01cb5493694a91eb1bd7001276bc7ff08a64780fb6964fb56ef96653c19d028"
@@ -110,6 +115,11 @@
       "path": "docs/vision/evidence/gate7-current-source-release-check-2026-12-05.json",
       "gate": 7,
       "sha256": "817ebf472cee55508c9c18ebe72870fcd7190046efd4afd014c6499064e841f9"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-current-source-release-check-after-consent-api-2026-12-05.json",
+      "gate": 7,
+      "sha256": "8abbd9a7be6402e94910de3ae2a016816ddbbc415a0f8bc100ac53ab4577bd7a"
     },
     {
       "path": "docs/vision/evidence/gate7-current-source-release-check-after-consent-ledger-2026-12-05.json",
