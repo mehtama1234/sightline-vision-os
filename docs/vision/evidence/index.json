@@ -124,7 +124,7 @@
     {
       "path": "docs/vision/evidence/gate5-immutable-policy-revision-registry-2026-12-05.json",
       "gate": 5,
-      "sha256": "1e617345a50dae034b3bbdcc5499126f6d95d1c53620634724c6d665269ff9e6"
+      "sha256": "fd43625779ef56af5915e23dab0d66e9e0eefe072a959d938e5be29433b7b853"
     },
     {
       "path": "docs/vision/evidence/gate5-learning-consent-contract-current-source-2026-12-05.json",

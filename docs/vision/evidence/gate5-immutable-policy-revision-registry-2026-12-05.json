@@ -3,8 +3,8 @@
   "slice": "Tenant-scoped immutable learning policy revision registry",
   "recorded_at": "2026-12-05T14:36:19Z",
   "repository": "sightline-vision-os",
-  "repository_head": "469a9fd22a343359bb029f4642ec7a19647ef2f5",
-  "source_tree_dirty": true,
+  "repository_head": "603e3a5caa1ef95573dc390a6a2e7e6ff5508021",
+  "source_tree_dirty": false,
   "verification": {
     "registry": "SQLite and PostgreSQL now store canonical policy snapshots under (tenant_principal_id, policy_revision). Exact replay, cross-tenant namespace, conflicting content, and immutable-row behavior are verified by SQLite tests. The v2 consent path exercised registration against PostgreSQL in the recovery drill; an opt-in Postgres integration test now asserts replay, conflict, and the append-only trigger but could not run locally because SIGHTLINE_TEST_POSTGRES_URL was unset.",
     "immutability": "Both schemas reject policy row UPDATE and DELETE. Existing consent/dataset/evidence rows are not rewritten.",
@@ -14,10 +14,11 @@
     "ruff": "Ruff check on all changed Python files passed.",
     "mypy": "Mypy on packages/storage/repository.py and apps/api/main.py passed.",
     "recovery": "PostgreSQL 16 + Moto S3 recovery drill passed after registry wiring; restored one object, bundle, review, consent tip, dataset revision, and evaluation. Corrupt object failed closed and modified signed-manifest payload was rejected.",
-    "shared_fleet": "All six pre-existing Compose containers remained up; the three API/Postgres services reported healthy.",
+    "shared_fleet": "All six pre-existing Compose containers remained up; the three API/Postgres services reported healthy after the isolated Postgres integration test.",
     "evidence_catalog": "Before adding this artifact, the evidence catalog validated 38 artifacts across all seven release gates.",
-    "postgres_regression": "Added an opt-in PostgreSQL integration assertion for idempotent registration, changed-content rejection, and the append-only trigger. The existing integration suite skips when SIGHTLINE_TEST_POSTGRES_URL is unset; the recovery drill independently exercised the v2 grant against PostgreSQL.",
-    "hosted_ci": "GitHub Actions run 47531501102 passed backend acceptance invariants, v2 acceptance, full backend tests, PostgreSQL/S3 recovery, evidence catalog, Ruff, and Mypy on code commit 603e3a5caa1ef95573dc390a6a2e7e6ff5508021 (the subsequent ab994b2 commit only clarifies evidence wording). Frontend/Playwright and source Compose/fleet jobs stopped at the explicit private Signal Desk dependency access guard because SIGNAL_DESK_READ_TOKEN is unavailable; their downstream build/E2E steps were skipped."
+    "postgres_regression": "PostgreSQL 16 integration test passed 1/1 against a disposable digest-pinned pgvector/pg16 container: exact policy replay, changed-content conflict, tenant-scoped registry, and append-only delete trigger. The v2 consent recovery drill separately exercised registration on PostgreSQL.",
+    "hosted_ci": "GitHub Actions run 47531501102 passed backend acceptance invariants, v2 acceptance, full backend tests, PostgreSQL/S3 recovery, evidence catalog, Ruff, and Mypy on code commit 603e3a5caa1ef95573dc390a6a2e7e6ff5508021 (the subsequent ab994b2 commit only clarifies evidence wording). Frontend/Playwright and source Compose/fleet jobs stopped at the explicit private Signal Desk dependency access guard because SIGNAL_DESK_READ_TOKEN is unavailable; their downstream build/E2E steps were skipped.",
+    "isolated_postgres": "Created a temporary PostgreSQL 16 container on an ephemeral loopback port with tmpfs data; ran the registry integration test (1 passed), then removed only that container. All six pre-existing shared fleet containers remained up and healthy."
   },
   "limits": [
     "The registry makes policy declarations immutable but does not prove that redaction or differential privacy ran.",
