@@ -1,0 +1,36 @@
+{
+  "gate": 7,
+  "schema_version": "gate7-hosted-backend-postgres-ci-evidence-v1",
+  "slice": "Hosted backend and isolated PostgreSQL verification for unified fleet PR",
+  "recorded_at_utc": "2026-12-05T18:07:10Z",
+  "repository": "mehtama1234/sightline-vision-os",
+  "pull_request": "https://github.com/mehtama1234/sightline-vision-os/pull/1",
+  "hosted_run": {
+    "run_id": "47551656168",
+    "url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47551656168",
+    "source_branch": "feat/unified-fleet-bridge-ui",
+    "source_commit": "bf1212ae6f545edc6b61ef6e0694c8f6578b0452",
+    "backend_job_id": "145772496758",
+    "backend_job_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47551656168/job/145772496758",
+    "backend_status": "success"
+  },
+  "verification": {
+    "acceptance": "8 passed",
+    "v2_extension_acceptance": "8 passed",
+    "backend_unit_and_integration": "219 passed",
+    "postgres_s3_recovery_drill": "passed against isolated PostgreSQL 16 and S3-compatible recovery test services",
+    "ruff": "passed",
+    "mypy": "passed; 57 source files"
+  },
+  "frontend_and_source_fleet": {
+    "status": "blocked_at_secret_preflight",
+    "exact_blocker": "SIGNAL_DESK_READ_TOKEN was missing; node install, browser tests, Compose build and joined-fleet E2E were skipped.",
+    "frontend_job": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47551656168/job/145772497027",
+    "source_fleet_job": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47551656168/job/145772497013"
+  },
+  "limits": [
+    "Hosted backend tests include real PostgreSQL and recovery service containers, but do not prove production credentials, retention policy, or RTO/RPO.",
+    "No production OIDC identity provider or tenant membership source was configured.",
+    "The frontend and joined Compose browser gates remain pending the read-only shared-package secret."
+  ]
+}
