@@ -13,6 +13,14 @@ def test_public_routes_and_preflight_are_explicit_exceptions() -> None:
 def test_sensitive_routes_map_to_narrow_capabilities() -> None:
     assert required_route_capability("POST", "/v1/assets/upload") == "assets:write"
     assert required_route_capability("GET", "/v1/runs/run-123") == "runs:read"
+    assert (
+        required_route_capability("POST", "/v1/spatial/agentic-search")
+        == "product:spatial:execute"
+    )
+    assert (
+        required_route_capability("POST", "/v1/reflex/distill-safehold")
+        == "product:reflex:execute"
+    )
     assert required_route_capability("POST", "/v1/learning/consents") == "learning:consent"
     assert required_route_capability("GET", "/v1/learning/consents/consent-1") == "learning:consent"
     assert (

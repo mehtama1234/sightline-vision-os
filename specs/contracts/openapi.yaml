@@ -480,6 +480,48 @@ paths:
       responses:
         '200':
           description: 3DGS reconstruction metadata + Evidence Bundle
+  /v1/spatial/agentic-search:
+    post:
+      summary: Validate a candidate spatial procedure script and metric gates
+      description: >-
+        Requires tenant-owned content-addressed source bytes when scoped principals are enabled.
+        Unsafe syntax is blocked and metric/reprojection thresholds remain non-compensatory. The
+        candidate script is checked but not executed; this prototype does not perform synthesis.
+        The result is persisted as a draft-only Spatial Evidence Bundle.
+      security:
+        - RouteServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AgenticSpatialSearchRequest' }
+      responses:
+        '200':
+          description: AST safety decision and persisted Evidence Bundle
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgenticSpatialSearchResponse' }
+        '404': { description: Source asset is not owned by the authenticated tenant }
+  /v1/reflex/distill-safehold:
+    post:
+      summary: Offline simulation gate for a SAFE_HOLD trace candidate
+      description: >-
+        This operation is outside the online 50 Hz Reflex safety loop and cannot grant claims.
+        The route evaluates caller-supplied simulated metrics; it does not yet verify a stored
+        SAFE_HOLD trace, train a model, or activate a checkpoint.
+      security:
+        - RouteServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SafeHoldDistillRequest' }
+      responses:
+        '200':
+          description: Distillation gate result and persisted draft-only Reflex Evidence Bundle
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SafeHoldDistillResponse' }
   /v1/flywheel/graphics-chain:
     post:
       summary: Spatial capture to Lumen graphics gates and local Reflex/Shield/Verify
@@ -823,6 +865,42 @@ components:
         events:
           type: array
           items: { $ref: '#/components/schemas/LearningConsentEvent' }
+    AgenticSpatialSearchRequest:
+      type: object
+      required: [asset_sha256, script_source, reprojection_error_px, metric_scale_variance_pct]
+      properties:
+        asset_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        script_source: { type: string, minLength: 4, maxLength: 8000 }
+        reprojection_error_px: { type: number, minimum: 0 }
+        metric_scale_variance_pct: { type: number, minimum: 0 }
+        has_reflection_cue: { type: boolean, default: false }
+    AgenticSpatialSearchResponse:
+      type: object
+      required: [gate_status, ast_safe, ast_violations, script_sha256, evidence_bundle]
+      properties:
+        gate_status: { type: string, enum: [PASS, GATED_BLOCKED, CALIBRATION_REQUIRED] }
+        ast_safe: { type: boolean }
+        ast_violations: { type: array, items: { type: string } }
+        script_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        evidence_bundle: { $ref: '#/components/schemas/EvidenceBundle' }
+    SafeHoldDistillRequest:
+      type: object
+      required: [trace_sha256, interlock_reason, simulated_system1_ms, simulated_system2_ms]
+      properties:
+        trace_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        interlock_reason: { type: string, minLength: 3 }
+        simulated_system1_ms: { type: number, minimum: 0 }
+        simulated_system2_ms: { type: number, minimum: 0 }
+        kinematic_bounds_ok: { type: boolean, default: true }
+    SafeHoldDistillResponse:
+      type: object
+      required: [gate_status, distilled_checkpoint_approved, checkpoint_id, online_50hz_agent_in_loop, evidence_bundle]
+      properties:
+        gate_status: { type: string, enum: [PASS, SAFE_HOLD] }
+        distilled_checkpoint_approved: { type: boolean }
+        checkpoint_id: { type: [string, 'null'] }
+        online_50hz_agent_in_loop: { type: boolean, const: false }
+        evidence_bundle: { $ref: '#/components/schemas/EvidenceBundle' }
     RunSummary:
       type: object
       additionalProperties: false

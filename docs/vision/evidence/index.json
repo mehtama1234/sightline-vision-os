@@ -127,6 +127,11 @@
       "sha256": "062d4eb2359de93b3a5235b8b19ebc9dddcc290e1c84e860bcbbcdfec4640c9f"
     },
     {
+      "path": "docs/vision/evidence/gate7-current-source-release-check-after-main-merge-2026-12-05.json",
+      "gate": 7,
+      "sha256": "f67c682723ee49494c47ad70abedb47cb548904e2f16d7c9a1b60e433a9c9855"
+    },
+    {
       "path": "docs/vision/evidence/gate7-release-evidence-catalog-current-source-2026-12-05.json",
       "gate": 7,
       "sha256": "17bf59eac8120484186bb7f118cdfc43aa03c71ac6213cf81672e4f77eb16316"

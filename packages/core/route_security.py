@@ -56,6 +56,8 @@ def required_route_capability(method: str, path: str, *, scope_type: str = "http
         return "spatial:derive" if normalized_method == "POST" else "api:unclassified"
     product_capabilities = {
         "/v1/spatial/reconstruct": "product:spatial:execute",
+        "/v1/spatial/agentic-search": "product:spatial:execute",
+        "/v1/reflex/distill-safehold": "product:reflex:execute",
         "/v1/studio/generate": "product:studio:execute",
         "/v1/verify/query": "product:verify:execute",
         "/v1/edge/tta-heartbeat": "product:edge:execute",

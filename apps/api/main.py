@@ -41,6 +41,12 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from apps.api.store import ContentAddressedAssetStore
+from packages.core.agentic_search import (
+    AgenticSpatialSearchRequest,
+    SafeHoldDistillRequest,
+    distill_safehold_trace,
+    run_agentic_spatial_search,
+)
 from packages.core.crypto import (
     compute_bundle_sha256,
     compute_params_hash,
@@ -1755,6 +1761,29 @@ def create_app(
             ],
             "gate_status": overall_status,
         }
+
+    @application.post("/v1/spatial/agentic-search")
+    async def spatial_agentic_search(
+        request: AgenticSpatialSearchRequest,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        require_tenant_owned_asset(request.asset_sha256, tenant_principal_id=tenant_principal_id)
+        result = run_agentic_spatial_search(request)
+        _persist_pipeline_result(
+            "spatial", result, tenant_principal_id=tenant_principal_id
+        )
+        return result
+
+    @application.post("/v1/reflex/distill-safehold")
+    async def reflex_distill_safehold(
+        request: SafeHoldDistillRequest,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        result = distill_safehold_trace(request)
+        _persist_pipeline_result(
+            "reflex", result, tenant_principal_id=tenant_principal_id
+        )
+        return result
 
     @application.get("/v1/research/trace/{product}", response_model=ResearchTraceResponse)
     async def research_trace(product: ProductName) -> ResearchTraceResponse:

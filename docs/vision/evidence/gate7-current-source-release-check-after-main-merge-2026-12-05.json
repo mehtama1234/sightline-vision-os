@@ -1,0 +1,32 @@
+{
+  "gate": 7,
+  "slice": "Latest main merge, tenant-scoped ADR-005 routes, and release verification",
+  "recorded_at": "2026-12-05T12:53:28Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "6f52bd387de3ac18b35fb3356bdb2655d4f200ad",
+  "source_tree_dirty": true,
+  "merged_base_head": "d4e35864a6585b5968e3930b018ee487703139b2",
+  "lockfile_sha256": "e058c5855752327620d07a1563b4783fa5e5e4536ac8ed2aebb5b3b672b48963",
+  "integration": {
+    "merge": "Fetched current origin/main; resolved the sole apps/api/main.py import conflict, retaining both consent API imports and ADR-005 agentic-search imports/routes.",
+    "route_security": "ADR-005 spatial search and SAFE_HOLD distillation routes now classify as product:spatial:execute and product:reflex:execute; both persist into verified tenant scope. Spatial search verifies tenant-owned CAS assets for scoped callers.",
+    "contract": "Added OpenAPI schemas and operations for both ADR-005 routes.",
+    "prototype_limit": "ADR-005 endpoints are gate prototypes: they validate scripts or caller-supplied simulation metrics but do not execute code, verify stored SAFE_HOLD traces, train models, or activate checkpoints."
+  },
+  "verification": {
+    "full_suite": "202 passed, 4 opt-in skips.",
+    "ruff": "ruff check apps packages scripts tests specs/acceptance passed.",
+    "mypy": "mypy apps packages passed across 54 source files.",
+    "release_catalog": "26 evidence artifacts validated before this new record was indexed; final catalog records 27 across gates 1-7.",
+    "openapi": "Consent API and ADR-005 route contracts parsed; request/runtime contract tests passed.",
+    "diff_check": "git diff --check and cached merge diff check passed.",
+    "tenant_scope": "A scoped API integration now proves that Spatial agentic-search rejects missing tenant assets and that both ADR-005 API results persist only to their verified tenant."
+  },
+  "limits": [
+    "GitHub Actions workflow is active and declares push/pull_request triggers, but no hosted workflow run was reported for the preceding feature head; verify after pushing the merge commit.",
+    "This is local current-source verification, not a published clean-clone or hosted CI result.",
+    "Four opt-in PostgreSQL tests were skipped by the full local suite; the consent storage PostgreSQL 16 integration passed separately before this API merge.",
+    "Production identity/TLS, managed storage/retention, dataset admission, evaluation/rollback, external audit anchoring, and provider cost/termination proof remain open.",
+    "ADR-005 agentic-search and distillation remain proof-of-contract prototypes without actual synthesis, stored trace verification, or model training/activation."
+  ]
+}
