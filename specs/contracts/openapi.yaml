@@ -63,6 +63,28 @@ paths:
         '409': { description: Idempotency key reused with different job parameters }
         '422': { description: Invalid request or model/rate-card mismatch }
         '503': { description: GPU control plane is disabled or unavailable }
+  /v1/internal/gpu/telemetry:
+    get:
+      summary: Read a tenant-scoped GPU job telemetry snapshot
+      description: >-
+        Summarizes lifecycle timestamps and estimated reserved cost for the newest bounded sample.
+        Cost values are server-side estimates and do not represent provider billing settlement.
+      security:
+        - GpuServiceBearerAuth: []
+      parameters:
+        - name: sample_limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+      responses:
+        '200':
+          description: Tenant-scoped operational summary without job payloads or lease tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GpuJobTelemetry' }
+        '401': { description: Missing or unauthorized service credential }
+        '422': { description: Invalid sample limit }
+        '503': { description: GPU control plane is disabled or unavailable }
   /v1/internal/gpu/jobs/claim:
     post:
       summary: Claim the next queued GPU job
@@ -956,6 +978,29 @@ components:
           type: array
           items: { $ref: '#/components/schemas/GpuJobReservation' }
         next_cursor: { type: [string, 'null'], maxLength: 512 }
+    GpuJobTelemetry:
+      type: object
+      additionalProperties: false
+      required: [schema_version, tenant_principal_id, sampled_at, sample_limit, jobs_sampled, queued_jobs, rejected_jobs, leased_jobs, succeeded_jobs, failed_jobs, cancelled_jobs, attempts_started, retries, estimated_reserved_cost_usd]
+      properties:
+        schema_version: { type: string, const: gpu-job-telemetry.v1 }
+        tenant_principal_id: { type: string, minLength: 1, maxLength: 128 }
+        sampled_at: { type: string, format: date-time }
+        sample_limit: { type: integer, minimum: 1, maximum: 100 }
+        jobs_sampled: { type: integer, minimum: 0 }
+        queued_jobs: { type: integer, minimum: 0 }
+        rejected_jobs: { type: integer, minimum: 0 }
+        leased_jobs: { type: integer, minimum: 0 }
+        succeeded_jobs: { type: integer, minimum: 0 }
+        failed_jobs: { type: integer, minimum: 0 }
+        cancelled_jobs: { type: integer, minimum: 0 }
+        attempts_started: { type: integer, minimum: 0 }
+        retries: { type: integer, minimum: 0 }
+        estimated_reserved_cost_usd: { type: string }
+        first_queue_wait_p50_seconds: { type: [number, 'null'], minimum: 0 }
+        first_queue_wait_p95_seconds: { type: [number, 'null'], minimum: 0 }
+        first_attempt_p50_seconds: { type: [number, 'null'], minimum: 0 }
+        first_attempt_p95_seconds: { type: [number, 'null'], minimum: 0 }
     MeaningReviewRequest:
       type: object
       additionalProperties: false

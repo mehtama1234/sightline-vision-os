@@ -12,8 +12,10 @@ import hashlib
 import json
 import os
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
+from math import ceil
+from typing import Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -92,6 +94,31 @@ class GpuJobPage(BaseModel):
 
     jobs: tuple[GpuJobReservation, ...]
     next_cursor: str | None
+
+
+class GpuJobTelemetry(BaseModel):
+    """Tenant-scoped operational summary over the newest bounded job sample."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    schema_version: Literal["gpu-job-telemetry.v1"]
+    tenant_principal_id: str = Field(min_length=1, max_length=128)
+    sampled_at: datetime
+    sample_limit: int = Field(ge=1, le=100)
+    jobs_sampled: int = Field(ge=0)
+    queued_jobs: int = Field(ge=0)
+    rejected_jobs: int = Field(ge=0)
+    leased_jobs: int = Field(ge=0)
+    succeeded_jobs: int = Field(ge=0)
+    failed_jobs: int = Field(ge=0)
+    cancelled_jobs: int = Field(ge=0)
+    attempts_started: int = Field(ge=0)
+    retries: int = Field(ge=0)
+    estimated_reserved_cost_usd: Decimal = Field(ge=0, max_digits=18, decimal_places=8)
+    first_queue_wait_p50_seconds: float | None = Field(default=None, ge=0)
+    first_queue_wait_p95_seconds: float | None = Field(default=None, ge=0)
+    first_attempt_p50_seconds: float | None = Field(default=None, ge=0)
+    first_attempt_p95_seconds: float | None = Field(default=None, ge=0)
 
 
 class GpuModelRate(BaseModel):
@@ -309,6 +336,94 @@ class GpuControlPlane:
             registry=self._config.registry,
         )
         return self._ledger.list_events(principal=principal, job_id=job_id)
+
+    @staticmethod
+    def _percentile(values: list[float], percentile: float) -> float | None:
+        if not values:
+            return None
+        ordered = sorted(values)
+        return ordered[max(0, ceil(percentile * len(ordered)) - 1)]
+
+    def telemetry(
+        self, *, authorization: str | None, sample_limit: int = 100
+    ) -> GpuJobTelemetry:
+        """Summarize recent immutable lifecycle records for the verified tenant."""
+        principal = self._resolve(
+            authorization,
+            capability="gpu:jobs:read",
+            registry=self._config.registry,
+        )
+        tenant_id = principal.tenant_principal_id
+        if not tenant_id:
+            raise PermissionError("Verified principal has no tenant binding.")
+        if not 1 <= sample_limit <= 100:
+            raise ValueError("GPU telemetry sample size must be between 1 and 100.")
+        jobs = self._ledger.list_for_tenant(principal=principal, limit=sample_limit)
+        queue_waits: list[float] = []
+        attempt_durations: list[float] = []
+        attempts = 0
+        retries = 0
+        reserved_cost = Decimal("0")
+        for job in jobs:
+            if job.status in {"queued", "leased", "succeeded", "failed"} or (
+                job.status == "cancelled" and job.attempt_count > 0
+            ):
+                reserved_cost += job.decision.estimated_cost_usd
+            attempts += job.attempt_count
+            retries += max(0, job.attempt_count - 1)
+            events = self._ledger.list_events(
+                principal=principal, job_id=job.job.job_id
+            )
+            first_claim = next(
+                (event for event in events if event.event_type == "lease_claimed"), None
+            )
+            if first_claim is None:
+                continue
+            first_submit = next(
+                (event for event in events if event.event_type == "submitted"), None
+            )
+            if first_submit is not None:
+                wait = (first_claim.created_at - first_submit.created_at).total_seconds()
+                if wait >= 0:
+                    queue_waits.append(wait)
+            first_outcome = next(
+                (
+                    event
+                    for event in events
+                    if event.attempt_count == first_claim.attempt_count
+                    and event.event_type
+                    in {"attempt_succeeded", "attempt_failed", "cancellation_acknowledged"}
+                ),
+                None,
+            )
+            if first_outcome is not None:
+                duration = (first_outcome.created_at - first_claim.created_at).total_seconds()
+                if duration >= 0:
+                    attempt_durations.append(duration)
+        status_counts = {
+            status: sum(job.status == status for job in jobs)
+            for status in ("queued", "rejected", "leased", "succeeded", "failed", "cancelled")
+        }
+        return GpuJobTelemetry(
+            schema_version="gpu-job-telemetry.v1",
+            tenant_principal_id=tenant_id,
+            sampled_at=datetime.now(UTC),
+            sample_limit=sample_limit,
+            jobs_sampled=len(jobs),
+            queued_jobs=status_counts["queued"],
+            rejected_jobs=status_counts["rejected"],
+            leased_jobs=status_counts["leased"],
+            succeeded_jobs=status_counts["succeeded"],
+            failed_jobs=status_counts["failed"],
+            cancelled_jobs=status_counts["cancelled"],
+            attempts_started=attempts,
+            retries=retries,
+            estimated_reserved_cost_usd=reserved_cost,
+            first_queue_wait_p50_seconds=self._percentile(queue_waits, 0.50),
+            first_queue_wait_p95_seconds=self._percentile(queue_waits, 0.95),
+            first_attempt_p50_seconds=self._percentile(attempt_durations, 0.50),
+            first_attempt_p95_seconds=self._percentile(attempt_durations, 0.95),
+        )
 
     @staticmethod
     def _encode_cursor(job: GpuJobReservation, tenant_principal_id: str) -> str:

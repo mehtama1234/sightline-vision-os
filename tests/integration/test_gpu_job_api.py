@@ -159,6 +159,34 @@ def test_gpu_job_routes_enforce_identity_scope_idempotency_and_server_pricing(
     assert finish.status_code == 200
     assert finish.json()["status"] == "succeeded"
 
+    telemetry = client.get(
+        "/v1/internal/gpu/telemetry?sample_limit=10",
+        headers={"Authorization": f"Bearer {SUBMIT_A}"},
+    )
+    assert telemetry.status_code == 200, telemetry.text
+    telemetry_body = telemetry.json()
+    assert telemetry_body["schema_version"] == "gpu-job-telemetry.v1"
+    assert telemetry_body["tenant_principal_id"] == "tenant-a"
+    assert telemetry_body["jobs_sampled"] == 1
+    assert telemetry_body["succeeded_jobs"] == 1
+    assert telemetry_body["attempts_started"] == 1
+    assert telemetry_body["retries"] == 0
+    assert telemetry_body["estimated_reserved_cost_usd"] == "0.24"
+    assert telemetry_body["first_queue_wait_p50_seconds"] is not None
+    assert telemetry_body["first_attempt_p95_seconds"] is not None
+    other_tenant_telemetry = client.get(
+        "/v1/internal/gpu/telemetry",
+        headers={"Authorization": f"Bearer {SUBMIT_B}"},
+    )
+    assert other_tenant_telemetry.status_code == 200
+    assert other_tenant_telemetry.json()["jobs_sampled"] == 0
+    assert other_tenant_telemetry.json()["estimated_reserved_cost_usd"] == "0"
+    assert client.get("/v1/internal/gpu/telemetry").status_code == 401
+    assert client.get(
+        "/v1/internal/gpu/telemetry?sample_limit=101",
+        headers={"Authorization": f"Bearer {SUBMIT_A}"},
+    ).status_code == 422
+
     second_headers = {"Authorization": f"Bearer {SUBMIT_A}", "Idempotency-Key": "scene-002"}
     second = client.post("/v1/internal/gpu/jobs", json=_request("d" * 64), headers=second_headers)
     assert second.status_code == 200
@@ -377,12 +405,19 @@ def test_gpu_job_openapi_documents_auth_and_server_owned_fields() -> None:
     assert queue["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].endswith(
         "GpuJobPage"
     )
+    telemetry = openapi["paths"]["/v1/internal/gpu/telemetry"]["get"]
+    assert {"GpuServiceBearerAuth": []} in telemetry["security"]
+    assert telemetry["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].endswith(
+        "GpuJobTelemetry"
+    )
+    runtime_telemetry = openapi["components"]["schemas"]["GpuJobTelemetry"]
 
     contract_path = Path(__file__).parents[2] / "specs/contracts/openapi.yaml"
     contract = yaml.safe_load(contract_path.read_text(encoding="utf-8"))
     assert contract["components"]["securitySchemes"]["GpuServiceBearerAuth"] == scheme
     for path in (
         "/v1/internal/gpu/jobs",
+        "/v1/internal/gpu/telemetry",
         "/v1/internal/gpu/jobs/claim",
         "/v1/internal/gpu/jobs/{job_id}",
         "/v1/internal/gpu/jobs/{job_id}/events",
@@ -399,6 +434,9 @@ def test_gpu_job_openapi_documents_auth_and_server_owned_fields() -> None:
         "GpuLeaseCheckRequest"
     )
     assert "GpuJobEvent" in contract["components"]["schemas"]
+    documented_telemetry = contract["components"]["schemas"]["GpuJobTelemetry"]
+    assert documented_telemetry["required"] == runtime_telemetry["required"]
+    assert set(documented_telemetry["properties"]) == set(runtime_telemetry["properties"])
 
 
 def test_provider_neutral_runner_claims_executes_and_finishes_through_authenticated_routes(

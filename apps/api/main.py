@@ -131,6 +131,7 @@ from packages.workers.gpu_control_plane import (
     GpuJobPage,
     GpuJobReservation,
     GpuJobSubmissionRequest,
+    GpuJobTelemetry,
     GpuLeaseCheckRequest,
     GpuLeaseCheckResponse,
     GpuLeaseClaimRequest,
@@ -958,6 +959,21 @@ def create_app(
                 authorization=gpu_authorization_header(credentials),
                 limit=limit,
                 cursor=cursor,
+            )
+        )
+
+    @application.get("/v1/internal/gpu/telemetry", response_model=GpuJobTelemetry)
+    def get_gpu_job_telemetry(
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(GPU_BEARER_SCHEME)
+        ],
+        sample_limit: Annotated[int, Query(ge=1, le=100)] = 100,
+    ) -> GpuJobTelemetry:
+        control_plane = require_gpu_control_plane()
+        return run_gpu_action(
+            lambda: control_plane.telemetry(
+                authorization=gpu_authorization_header(credentials),
+                sample_limit=sample_limit,
             )
         )
 
