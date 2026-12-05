@@ -262,7 +262,7 @@ def test_postgres_ledger_atomic_admission_replay_lease_and_cancel() -> None:
             attempt_count=1,
             execution_id=f"execution-{job.job_id}",
             currency="USD",
-            actual_cost_usd=Decimal("0.19"),
+            actual_cost_usd=Decimal("0.14"),
             actual_gpu_seconds=Decimal("9.25"),
             issued_at=datetime.now(UTC),
             signature_base64="AA==",
@@ -286,7 +286,7 @@ def test_postgres_ledger_atomic_admission_replay_lease_and_cancel() -> None:
         assert ledger_a.cost_settlement_totals(
             principal=submitter,
             job_ids=(job.job_id,),
-        ) == (1, Decimal("0.19"))
+        ) == (1, Decimal("0.14"))
         assert ledger_a.cost_settlement_totals(
             principal=_principal(
                 "postgres-integration-other-tenant",
@@ -295,6 +295,81 @@ def test_postgres_ledger_atomic_admission_replay_lease_and_cancel() -> None:
             ),
             job_ids=(job.job_id,),
         ) == (0, Decimal("0"))
+
+        # A complete signed settlement replaces the estimate for budget admission.
+        # Without reconciliation, 0.24 + 0.30 would exceed this 0.48 daily cap.
+        ledger_a.set_budget_policy(
+            trusted_principal_id=tenant,
+            policy=TenantBudgetPolicy(
+                tenant_principal_id=tenant,
+                policy_revision="integration-budget-reconciled-v1",
+                per_job_limit_usd=Decimal("0.50"),
+                daily_limit_usd=Decimal("0.48"),
+                max_active_jobs=2,
+            ),
+        )
+        followup_quote = GpuCostQuote(
+            rate_card_version="integration-rates-v2",
+            rate_card_sha256="d" * 64,
+            estimated_gpu_seconds=Decimal("15"),
+            estimated_cost_usd=Decimal("0.30"),
+        )
+        followup_job = _job("pg-settled-budget-followup", day_digest="7", tenant_id=tenant)
+        followup = ledger_a.reserve(
+            principal=submitter,
+            job=followup_job,
+            quote=followup_quote,
+            utc_day=day,
+        )
+        assert followup.status == "queued"
+        followup_lease = ledger_a.claim_next(worker_principal=worker, lease_seconds=30)
+        assert followup_lease is not None and followup_lease.job.job_id == followup_job.job_id
+        assert followup_lease.lease_token is not None
+        assert ledger_a.finish_attempt(
+            worker_principal=worker,
+            job_id=followup_job.job_id,
+            lease_token=followup_lease.lease_token,
+            succeeded=True,
+        ).status == "succeeded"
+        followup_unsigned = GpuCostSettlementReceipt(
+            schema_version="gpu-cost-settlement.v1",
+            provider_id="test-provider",
+            key_id="integration-key",
+            receipt_id=uuid4(),
+            job_id=followup_job.job_id,
+            tenant_principal_id=tenant,
+            attempt_count=1,
+            execution_id=f"execution-{followup_job.job_id}",
+            actual_gpu_seconds=Decimal("20"),
+            actual_cost_usd=Decimal("0.40"),
+            currency="USD",
+            issued_at=datetime.now(UTC),
+            signature_base64="AA==",
+        )
+        followup_receipt = followup_unsigned.model_copy(update={
+            "signature_base64": base64.b64encode(
+                provider_key.sign(followup_unsigned.signed_payload())
+            ).decode("ascii")
+        })
+        ledger_b.record_cost_settlement(
+            worker_principal=worker,
+            receipt=followup_receipt,
+            receipt_sha256=followup_receipt.receipt_sha256(),
+        )
+        overage = ledger_a.reserve(
+            principal=submitter,
+            job=_job("pg-settled-budget-overage", day_digest="8", tenant_id=tenant),
+            quote=GpuCostQuote(
+                rate_card_version="integration-rates-v2",
+                rate_card_sha256="d" * 64,
+                estimated_gpu_seconds=Decimal("1"),
+                estimated_cost_usd=Decimal("0.01"),
+            ),
+            utc_day=day,
+        )
+        assert overage.status == "rejected"
+        assert overage.decision.reason == "daily_budget_exceeded"
+
         conflicting_receipt = receipt.model_copy(update={
             "receipt_id": uuid4(),
             "actual_cost_usd": Decimal("0.20"),
