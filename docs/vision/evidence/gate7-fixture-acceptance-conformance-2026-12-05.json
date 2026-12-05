@@ -1,0 +1,100 @@
+{
+  "evidence_id": "gate7-fixture-acceptance-conformance-2026-12-05",
+  "evidence_type": "fixture_only_baseline_acceptance_conformance",
+  "gate": 7,
+  "date_utc": "2026-12-05",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "branch": "feat/unified-fleet-bridge-ui",
+    "commit": "89b64383e13b1970a44df94c3954e34bc22b3581",
+    "working_tree_clean_before_and_after": true
+  },
+  "command": "uv run --locked --extra dev python scripts/run-acceptance-conformance.py --output /tmp/sightline-acceptance-conformance-89b6438.json",
+  "result": {
+    "schema_version": "acceptance-conformance-attestation.v1",
+    "suite_id": "sightline-baseline-invariants-1-through-6",
+    "suite_sha256": "0a9ca641fba712118e6c5f7b2d385f76968aad9973b4d42ea065a735cd56967a",
+    "source_commit": "89b64383e13b1970a44df94c3954e34bc22b3581",
+    "python_version": "3.12.14",
+    "pytest_version": "9.2.0",
+    "execution_profile": {
+      "worker_mode": "fixture-only",
+      "cuda_visible_devices": "",
+      "transformers_offline": "1",
+      "credential_environment_filtered": true,
+      "network_isolation_enforced": false
+    },
+    "cases": [
+      {
+        "case_id": "specs.acceptance.test_invariants::test_all_five_products_covered_by_fixtures",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_invariants::test_contracts_and_vision_docs_exist",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_invariants::test_invariant_1_zero_unpinned_pixels_and_sha256_integrity",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_invariants::test_invariant_2_no_coordinate_no_claim",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_invariants::test_invariant_3_non_compensatory_50hz_reflex_and_safe_hold",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_invariants::test_invariant_4_spatial_metric_scale_and_reprojection_gate",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_invariants::test_invariant_5_edge_bounded_tta_and_quantization_guard",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_invariants::test_invariant_6_signal_desk_ui_vision_extension_contract",
+        "status": "passed"
+      }
+    ],
+    "counts": {
+      "total": 8,
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0
+    },
+    "attestation_sha256": "49d1cec3e85c832d30fd0c0ab964d5354ed8a3110c94b1c90698b6a7591bf6ee"
+  },
+  "additional_local_checks": {
+    "commands": [
+      "uv run --locked --extra dev --extra observability pytest tests/unit tests/integration -q",
+      "uv run --locked --extra dev ruff check",
+      "uv run --locked --extra dev mypy apps packages scripts/run-acceptance-conformance.py",
+      ".venv/bin/python scripts/validate-release-evidence.py",
+      "git diff --check"
+    ],
+    "results": {
+      "unit_and_integration": "220 passed, 6 skipped in 7.97s; skips are opt-in local PostgreSQL tests",
+      "ruff": "All checks passed",
+      "mypy": "Success: no issues found in 58 source files",
+      "existing_catalog_before_this_artifact": "Validated 62 release evidence artifacts across gates [1, 2, 3, 4, 5, 6, 7].",
+      "diff": "No whitespace errors"
+    }
+  },
+  "limitations": [
+    "This checks repository-owned fixture and contract conformance; it is not a model-performance evaluation.",
+    "CUDA/HIP devices are hidden and offline model-hub flags are set, but this runner does not enforce OS-level network isolation.",
+    "The report is content-hashed, not cryptographically signed by an independently enrolled runner."
+  ],
+  "hosted_ci": [
+    {
+      "run_id": "47583252697",
+      "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47583252697",
+      "source_commit": "89b64383e13b1970a44df94c3954e34bc22b3581",
+      "backend_and_acceptance": "passed, including PostgreSQL/S3 recovery, release catalog, Ruff, and Mypy",
+      "frontend": "stopped at SIGNAL_DESK_READ_TOKEN before dependency install, build, or Playwright",
+      "source_compose": "shared Evidence Bundle contract parity passed; stopped at SIGNAL_DESK_READ_TOKEN before Compose and joined-fleet E2E"
+    }
+  ]
+}
