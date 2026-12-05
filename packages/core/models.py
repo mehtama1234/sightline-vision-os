@@ -278,6 +278,18 @@ class LearningConsentGrantRequest(BaseModel):
         return value
 
 
+class LearningDatasetAdmissionRequest(BaseModel):
+    """Admit one active consent into a new immutable dataset revision."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    consent_id: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
 class RunSummary(BaseModel):
     """Stable index fields for product runs and internal flywheel stages."""
 

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sightline.local/specs/contracts/learning-dataset-revision.schema.json",
+  "title": "Learning Dataset Revision Manifest",
+  "description": "One immutable tenant-scoped dataset revision admitted from active claim-specific consent.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "dataset_id",
+    "revision",
+    "revision_id",
+    "tenant_principal_id",
+    "admitted_by_principal_id",
+    "use_scope",
+    "policy_revision",
+    "example_count",
+    "source",
+    "parent_revision_sha256",
+    "created_at",
+    "manifest_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": "learning-dataset-revision.v1" },
+    "dataset_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "revision_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "tenant_principal_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "admitted_by_principal_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "use_scope": { "enum": ["training", "calibration"] },
+    "policy_revision": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "example_count": { "const": 1 },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["consent_id", "consent_event_sha256", "bundle_sha256", "claim_id", "review_receipt_sha256"],
+      "properties": {
+        "consent_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+        "consent_event_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "bundle_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "claim_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "review_receipt_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "parent_revision_sha256": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      ]
+    },
+    "created_at": { "type": "string", "format": "date-time" },
+    "manifest_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  }
+}

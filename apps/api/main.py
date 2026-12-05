@@ -12,6 +12,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import secrets
 import struct
 import uuid
@@ -59,6 +60,7 @@ from packages.core.learning_consent import (
     learning_consent_event_sha256,
     learning_consent_history_state,
 )
+from packages.core.learning_dataset import learning_dataset_revision_sha256
 from packages.core.models import (
     AssetCreateRequest,
     AssetRecord,
@@ -67,6 +69,7 @@ from packages.core.models import (
     FlywheelChainRequest,
     HealthResponse,
     LearningConsentGrantRequest,
+    LearningDatasetAdmissionRequest,
     MeaningReviewReceipt,
     MeaningReviewRequest,
     MeaningReviewResponse,
@@ -637,7 +640,11 @@ def create_app(
         with cas_store.tenant_scope(DEFAULT_TENANT_PRINCIPAL_ID):
             yield DEFAULT_TENANT_PRINCIPAL_ID
 
-    def require_learning_controller(request: Request, tenant_principal_id: str) -> str:
+    def require_learning_controller(
+        request: Request,
+        tenant_principal_id: str,
+        required_capability: str = "learning:consent",
+    ) -> str:
         """Require a verified tenant-bound controller; caller identity headers are ignored."""
         state = request.scope.get("state")
         principal = state.get("verified_service_principal") if isinstance(state, dict) else None
@@ -650,13 +657,13 @@ def create_app(
         if (
             not isinstance(principal, dict)
             or not isinstance(capabilities, list)
-            or "learning:consent" not in capabilities
+            or required_capability not in capabilities
             or principal.get("tenant_principal_id") != tenant_principal_id
             or not isinstance(principal.get("principal_id"), str)
         ):
             raise HTTPException(
                 status_code=403,
-                detail="A tenant-bound learning:consent principal is required.",
+                detail=f"A tenant-bound {required_capability} principal is required.",
             )
         return str(principal["principal_id"])
 
@@ -674,6 +681,18 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(
                 status_code=409, detail="Stored consent history failed chain verification."
+            ) from exc
+
+    def load_learning_dataset_history(
+        dataset_id: str, *, tenant_principal_id: str
+    ) -> list[dict[str, Any]]:
+        try:
+            return storage.list_learning_dataset_revisions(
+                dataset_id, tenant_principal_id=tenant_principal_id
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=409, detail="Stored learning dataset history failed chain verification."
             ) from exc
 
     def approved_consent_lineage(
@@ -1409,6 +1428,90 @@ def create_app(
                 return {"event": concurrent_replay, "idempotent_replay": True}
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"event": stored_event, "idempotent_replay": replayed}
+
+    @application.post("/v1/learning/datasets/{dataset_id}/revisions")
+    async def admit_learning_dataset_revision(
+        dataset_id: str,
+        request: LearningDatasetAdmissionRequest,
+        http_request: Request,
+        idempotency_key: Annotated[
+            str | None, Header(alias="Idempotency-Key", min_length=12, max_length=128)
+        ] = None,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        actor_principal_id = require_learning_controller(
+            http_request, tenant_principal_id, "learning:dataset:admit"
+        )
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", dataset_id):
+            raise HTTPException(status_code=422, detail="Invalid dataset identifier.")
+        if idempotency_key is None or idempotency_key.strip() != idempotency_key:
+            raise HTTPException(status_code=400, detail="A valid Idempotency-Key header is required.")
+        history = load_learning_dataset_history(dataset_id, tenant_principal_id=tenant_principal_id)
+        seed = f"{tenant_principal_id}:{dataset_id}:{idempotency_key}".encode()
+        revision_id = f"ldr-{hashlib.sha256(seed).hexdigest()[:32]}"
+        previous = next((item for item in history if item.get("revision_id") == revision_id), None)
+        if previous is not None:
+            if previous.get("source", {}).get("consent_id") != request.consent_id:
+                raise HTTPException(status_code=409, detail="Idempotency key was used for another consent.")
+            return {"revision": previous, "idempotent_replay": True}
+
+        consent_history = load_learning_consent_history(
+            request.consent_id, tenant_principal_id=tenant_principal_id
+        )
+        if learning_consent_history_state(consent_history) is not True:
+            raise HTTPException(status_code=409, detail="Dataset admission requires active learning consent.")
+        grant = consent_history[0]
+        _bundle, current_review_sha256 = approved_consent_lineage(
+            str(grant["bundle_sha256"]), str(grant["claim_id"]),
+            tenant_principal_id=tenant_principal_id,
+        )
+        if current_review_sha256 != grant.get("review_receipt_sha256"):
+            raise HTTPException(status_code=409, detail="Consent review lineage is no longer current.")
+        manifest: dict[str, Any] = {
+            "schema_version": "learning-dataset-revision.v1",
+            "dataset_id": dataset_id,
+            "revision": len(history) + 1,
+            "revision_id": revision_id,
+            "tenant_principal_id": tenant_principal_id,
+            "admitted_by_principal_id": actor_principal_id,
+            "use_scope": grant["use_scope"],
+            "policy_revision": grant["policy_revision"],
+            "example_count": 1,
+            "source": {
+                "consent_id": request.consent_id,
+                "consent_event_sha256": grant["event_sha256"],
+                "bundle_sha256": grant["bundle_sha256"],
+                "claim_id": grant["claim_id"],
+                "review_receipt_sha256": grant["review_receipt_sha256"],
+            },
+            "parent_revision_sha256": history[-1]["manifest_sha256"] if history else None,
+            "created_at": datetime.now(UTC).isoformat(),
+            "manifest_sha256": "0" * 64,
+        }
+        manifest["manifest_sha256"] = learning_dataset_revision_sha256(manifest)
+        try:
+            stored, replayed = storage.append_learning_dataset_revision(
+                manifest, tenant_principal_id=tenant_principal_id
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"revision": stored, "idempotent_replay": replayed}
+
+    @application.get("/v1/learning/datasets/{dataset_id}/revisions")
+    async def get_learning_dataset_revisions(
+        dataset_id: str,
+        http_request: Request,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        require_learning_controller(http_request, tenant_principal_id, "learning:dataset:read")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", dataset_id):
+            raise HTTPException(status_code=422, detail="Invalid dataset identifier.")
+        return {
+            "dataset_id": dataset_id,
+            "revisions": load_learning_dataset_history(
+                dataset_id, tenant_principal_id=tenant_principal_id
+            ),
+        }
 
     @application.post("/v1/spatial/reconstruct")
     async def spatial_reconstruct(

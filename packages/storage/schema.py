@@ -108,6 +108,29 @@ BEGIN
     SELECT RAISE(ABORT, 'learning_consent_events is append-only');
 END;
 
+CREATE TABLE IF NOT EXISTS learning_dataset_revisions (
+    tenant_principal_id TEXT NOT NULL,
+    dataset_id TEXT NOT NULL,
+    revision INTEGER NOT NULL CHECK (revision >= 1),
+    revision_id TEXT NOT NULL,
+    manifest_sha256 TEXT NOT NULL,
+    manifest_json TEXT NOT NULL,
+    PRIMARY KEY (tenant_principal_id, dataset_id, revision),
+    UNIQUE (tenant_principal_id, dataset_id, revision_id)
+);
+
+CREATE TRIGGER IF NOT EXISTS learning_dataset_revisions_reject_update
+BEFORE UPDATE ON learning_dataset_revisions
+BEGIN
+    SELECT RAISE(ABORT, 'learning_dataset_revisions is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS learning_dataset_revisions_reject_delete
+BEFORE DELETE ON learning_dataset_revisions
+BEGIN
+    SELECT RAISE(ABORT, 'learning_dataset_revisions is append-only');
+END;
+
 CREATE TABLE IF NOT EXISTS evidence_bundles (
     tenant_principal_id TEXT NOT NULL DEFAULT 'sightline-local-default',
     bundle_sha256 TEXT PRIMARY KEY,
@@ -306,6 +329,29 @@ DROP TRIGGER IF EXISTS learning_consent_events_reject_mutation ON learning_conse
 CREATE TRIGGER learning_consent_events_reject_mutation
 BEFORE UPDATE OR DELETE ON learning_consent_events
 FOR EACH ROW EXECUTE FUNCTION reject_learning_consent_event_mutation();
+
+CREATE TABLE IF NOT EXISTS learning_dataset_revisions (
+    tenant_principal_id TEXT NOT NULL,
+    dataset_id TEXT NOT NULL,
+    revision INTEGER NOT NULL CHECK (revision >= 1),
+    revision_id TEXT NOT NULL,
+    manifest_sha256 CHAR(64) NOT NULL,
+    manifest_json JSONB NOT NULL,
+    PRIMARY KEY (tenant_principal_id, dataset_id, revision),
+    UNIQUE (tenant_principal_id, dataset_id, revision_id)
+);
+
+CREATE OR REPLACE FUNCTION reject_learning_dataset_revision_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'learning_dataset_revisions is append-only';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS learning_dataset_revisions_reject_mutation ON learning_dataset_revisions;
+CREATE TRIGGER learning_dataset_revisions_reject_mutation
+BEFORE UPDATE OR DELETE ON learning_dataset_revisions
+FOR EACH ROW EXECUTE FUNCTION reject_learning_dataset_revision_mutation();
 
 CREATE TABLE IF NOT EXISTS evidence_bundles (
     tenant_principal_id TEXT NOT NULL DEFAULT 'sightline-local-default',

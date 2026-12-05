@@ -1,6 +1,6 @@
 # Learning Consent and Evidence Admission
 
-**Status:** Authenticated consent and revocation API implemented; no learning dataset or training path is enabled
+**Status:** Authenticated consent and immutable lineage-only dataset revision admission implemented; no training or calibration path is enabled
 **Scope:** Sightline reviewed claims and future calibration/training datasets
 
 ## Product boundary
@@ -13,7 +13,7 @@ The long-term path is:
 2. Deterministic grounding and independent hard gates pass. The claim remains draft until an authenticated reviewer approves it.
 3. An authorized tenant data controller grants a separate consent for exactly one reviewed claim, evidence digest, allowed use (`training` or `calibration`), purpose, and policy revision.
 4. Dataset admission checks tenant ownership, the full parent chain, the approved review receipt, active consent, source retention status, and the candidate's evaluation policy. Any missing or mismatched fact denies admission.
-5. An immutable dataset revision records the admitted example digests, source receipts, policy, and evaluation manifest. Model changes remain disabled until a versioned evaluation passes every hard threshold.
+5. An immutable dataset revision records a source receipt, policy, scope, tenant, actor, and parent digest. The current endpoint records `example_count: 1` as an admission lineage marker; it does not materialize a training example or dataset payload. Model changes remain disabled until versioned evaluation passes every hard threshold.
 6. A failed evaluation, withdrawn consent, or policy breach blocks future use and triggers the declared rollback/retraining procedure. Existing model versions retain their dataset and evaluation lineage.
 
 ## Consent event contract
@@ -40,6 +40,6 @@ The SQLite and PostgreSQL repositories persist these events in a tenant-partitio
 
 ## Current implementation and remaining work
 
-The event schema, history verifier, append-only SQLite/PostgreSQL persistence, and authenticated tenant consent/revocation API are implemented and tested, including mutation, cross-tenant, replay, concurrent SQLite writers, and revoked-state cases. The API binds grants to actual stored run, bundle, claim, and approved review receipt lineage. No training/calibration dataset or model update path consumes this contract. Consequently, dataset admission and model changes remain disabled; review receipts alone must never be reused for learning.
+The event schema, history verifier, append-only SQLite/PostgreSQL persistence, and authenticated tenant consent/revocation API bind grants to stored run, bundle, claim, and approved review lineage. Dataset revision admission now has a versioned manifest schema, canonical digest and parent-chain checks, and tenant-scoped append-only SQLite/PostgreSQL tables. The API requires active consent and rechecks the current review receipt before adding a revision; deterministic idempotency, tenant isolation, reads, and revoked-consent denial have end-to-end coverage. The source record is lineage-only: no example payload is exported or transformed, and no training/calibration, evaluation, or model update path consumes it. Model changes therefore remain disabled.
 
-Close Gate 5 by adding immutable dataset revision manifests, versioned evaluation runs with hard thresholds, and a tested rollback that proves invalid or revoked examples cannot enter an active model. Include the consent event chain in backup/restore evidence and tenant-isolation tests.
+Next, define privacy, redaction, and retention policy before materializing examples; add versioned evaluation runs with non-compensatory hard thresholds and a tested rollback that proves invalid or revoked examples cannot enter an active model. Add the new Postgres table to runtime integration coverage and include consent and dataset chain tips in backup/restore evidence. Hash chains still need an independently controlled audit anchor and production key/identity operations.

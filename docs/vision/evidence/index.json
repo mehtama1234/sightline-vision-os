@@ -87,6 +87,11 @@
       "sha256": "b01cb5493694a91eb1bd7001276bc7ff08a64780fb6964fb56ef96653c19d028"
     },
     {
+      "path": "docs/vision/evidence/gate5-dataset-admission-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "9d33c60e1b614a870491513d00b70b7d653b13ae2860a8a37ff033f44669fd80"
+    },
+    {
       "path": "docs/vision/evidence/gate5-learning-consent-contract-current-source-2026-12-05.json",
       "gate": 5,
       "sha256": "a6392b2c1cfea16d480238603f473d401e9ec2e3ed0fb779d9a8f8b800018318"

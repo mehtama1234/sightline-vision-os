@@ -431,6 +431,53 @@ paths:
         '403': { description: Principal is not authorized for tenant learning consent }
         '404': { description: Consent history was not found in this tenant }
         '409': { description: Consent is already revoked or its history is invalid }
+  /v1/learning/datasets/{dataset_id}/revisions:
+    post:
+      summary: Admit an immutable dataset revision from active consent
+      description: Requires a tenant principal with learning:dataset:admit. The server verifies active consent and the current approved Meaning Review lineage before appending a revision manifest.
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: dataset_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 12, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LearningDatasetAdmissionRequest' }
+      responses:
+        '200':
+          description: Immutable dataset revision and replay indicator
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningDatasetAdmissionResponse' }
+        '400': { description: Missing or invalid Idempotency-Key }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal lacks dataset admission capability }
+        '409': { description: Consent, review lineage, or dataset chain is invalid }
+    get:
+      summary: Read verified tenant-scoped dataset revision history
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: dataset_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Verified revision chain
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningDatasetHistoryResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal lacks dataset read capability }
   /v1/spatial/derive-pixel-grid:
     post:
       summary: Derive and store a coordinate-pinned image grid from explicit preprocessing operations
@@ -865,6 +912,30 @@ components:
         events:
           type: array
           items: { $ref: '#/components/schemas/LearningConsentEvent' }
+    LearningDatasetAdmissionRequest:
+      type: object
+      additionalProperties: false
+      required: [consent_id]
+      properties:
+        consent_id: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+    LearningDatasetRevision:
+      $ref: './learning-dataset-revision.schema.json'
+    LearningDatasetAdmissionResponse:
+      type: object
+      additionalProperties: false
+      required: [revision, idempotent_replay]
+      properties:
+        revision: { $ref: '#/components/schemas/LearningDatasetRevision' }
+        idempotent_replay: { type: boolean }
+    LearningDatasetHistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [dataset_id, revisions]
+      properties:
+        dataset_id: { type: string }
+        revisions:
+          type: array
+          items: { $ref: '#/components/schemas/LearningDatasetRevision' }
     AgenticSpatialSearchRequest:
       type: object
       required: [asset_sha256, script_source, reprojection_error_px, metric_scale_variance_pct]

@@ -17,6 +17,10 @@ from packages.core.learning_consent import (
     learning_consent_history_state,
     validate_learning_consent_append,
 )
+from packages.core.learning_dataset import (
+    validate_learning_dataset_append,
+    verify_learning_dataset_history,
+)
 from packages.core.models import AssetRecord, C2PAManifest, StorageBackend
 from packages.storage.schema import POSTGRES_SCHEMA_SQL, SQLITE_SCHEMA_SQL
 
@@ -89,6 +93,14 @@ def _learning_consent_event_from_row(row: Any) -> dict[str, Any]:
     if event.get("event_sha256") != str(row["event_sha256"]):
         raise ValueError("Stored learning consent event digest does not match its index.")
     return event
+
+
+def _learning_dataset_manifest_from_row(row: Any) -> dict[str, Any]:
+    raw_manifest = row["manifest_json"]
+    manifest = json.loads(str(raw_manifest)) if isinstance(raw_manifest, str) else dict(raw_manifest)
+    if manifest.get("manifest_sha256") != str(row["manifest_sha256"]):
+        raise ValueError("Stored learning dataset manifest digest does not match its index.")
+    return manifest
 
 
 def resolve_database_url(explicit_url: str | None = None) -> str:
@@ -211,6 +223,18 @@ class StorageRepository(ABC):
         self, consent_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
     ) -> list[dict[str, Any]]:
         """Return and verify one tenant's grant/revocation chain."""
+
+    @abstractmethod
+    def append_learning_dataset_revision(
+        self, manifest: dict[str, Any], *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> tuple[dict[str, Any], bool]:
+        """Append an immutable manifest and return `(manifest, idempotent_replay)`."""
+
+    @abstractmethod
+    def list_learning_dataset_revisions(
+        self, dataset_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> list[dict[str, Any]]:
+        """Return and verify one tenant's dataset revision chain."""
 
     @abstractmethod
     def save_flywheel_link(
@@ -823,6 +847,66 @@ class SqliteRepository(StorageRepository):
                 )
                 self._conn.commit()
                 return event, False
+            except Exception:
+                self._conn.rollback()
+                raise
+
+    def list_learning_dataset_revisions(
+        self, dataset_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM learning_dataset_revisions WHERE dataset_id = ? AND tenant_principal_id = ? ORDER BY revision",
+                (dataset_id, tenant_principal_id),
+            ).fetchall()
+        manifests = [_learning_dataset_manifest_from_row(row) for row in rows]
+        if not verify_learning_dataset_history(manifests):
+            raise ValueError("Stored learning dataset history failed chain verification.")
+        return manifests
+
+    def append_learning_dataset_revision(
+        self,
+        manifest: dict[str, Any],
+        *,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
+    ) -> tuple[dict[str, Any], bool]:
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                duplicate = self._conn.execute(
+                    "SELECT * FROM learning_dataset_revisions WHERE tenant_principal_id = ? AND dataset_id = ? AND revision_id = ?",
+                    (tenant_principal_id, manifest.get("dataset_id"), manifest.get("revision_id")),
+                ).fetchone()
+                if duplicate is not None:
+                    existing = _learning_dataset_manifest_from_row(duplicate)
+                    if existing != manifest:
+                        raise ValueError("Learning dataset revision ID was reused with different content.")
+                    self._conn.commit()
+                    return existing, True
+                rows = self._conn.execute(
+                    "SELECT * FROM learning_dataset_revisions WHERE tenant_principal_id = ? AND dataset_id = ? ORDER BY revision",
+                    (tenant_principal_id, manifest.get("dataset_id")),
+                ).fetchall()
+                history = [_learning_dataset_manifest_from_row(row) for row in rows]
+                validate_learning_dataset_append(
+                    manifest, history, tenant_principal_id=tenant_principal_id
+                )
+                self._conn.execute(
+                    "INSERT INTO learning_dataset_revisions (tenant_principal_id, dataset_id, revision, revision_id, manifest_sha256, manifest_json) VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        tenant_principal_id,
+                        manifest["dataset_id"],
+                        manifest["revision"],
+                        manifest["revision_id"],
+                        manifest["manifest_sha256"],
+                        json.dumps(manifest, sort_keys=True, separators=(",", ":")),
+                    ),
+                )
+                self._conn.commit()
+                return manifest, False
+            except sqlite3.IntegrityError as exc:
+                self._conn.rollback()
+                raise ValueError("Learning dataset revision conflicts with an existing sequence entry.") from exc
             except Exception:
                 self._conn.rollback()
                 raise
@@ -1492,6 +1576,95 @@ class PostgresRepository(StorageRepository):
                         raise ValueError("Learning consent event conflicts with an existing sequence entry.")
                     conn.commit()
                     return event, False
+            except Exception:
+                conn.rollback()
+                raise
+
+    def list_learning_dataset_revisions(
+        self, dataset_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> list[dict[str, Any]]:
+        conn = self._ensure_connection()
+        with self._lock, conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM learning_dataset_revisions WHERE dataset_id = %s AND tenant_principal_id = %s ORDER BY revision",
+                (dataset_id, tenant_principal_id),
+            )
+            rows = cur.fetchall()
+        manifests = [_learning_dataset_manifest_from_row(row) for row in rows]
+        if not verify_learning_dataset_history(manifests):
+            raise ValueError("Stored learning dataset history failed chain verification.")
+        return manifests
+
+    def append_learning_dataset_revision(
+        self,
+        manifest: dict[str, Any],
+        *,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
+    ) -> tuple[dict[str, Any], bool]:
+        conn = self._ensure_connection()
+        with self._lock:
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                        (f"learning-dataset:{tenant_principal_id}:{manifest.get('dataset_id')}",),
+                    )
+                    cur.execute(
+                        "SELECT * FROM learning_dataset_revisions WHERE tenant_principal_id = %s AND dataset_id = %s AND revision_id = %s",
+                        (
+                            tenant_principal_id,
+                            manifest.get("dataset_id"),
+                            manifest.get("revision_id"),
+                        ),
+                    )
+                    duplicate = cur.fetchone()
+                    if duplicate is not None:
+                        existing = _learning_dataset_manifest_from_row(duplicate)
+                        if existing != manifest:
+                            raise ValueError("Learning dataset revision ID was reused with different content.")
+                        conn.commit()
+                        return existing, True
+                    cur.execute(
+                        "SELECT * FROM learning_dataset_revisions WHERE tenant_principal_id = %s AND dataset_id = %s ORDER BY revision",
+                        (tenant_principal_id, manifest.get("dataset_id")),
+                    )
+                    history = [
+                        _learning_dataset_manifest_from_row(row) for row in cur.fetchall()
+                    ]
+                    validate_learning_dataset_append(
+                        manifest, history, tenant_principal_id=tenant_principal_id
+                    )
+                    cur.execute(
+                        "INSERT INTO learning_dataset_revisions (tenant_principal_id, dataset_id, revision, revision_id, manifest_sha256, manifest_json) VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                        (
+                            tenant_principal_id,
+                            manifest["dataset_id"],
+                            manifest["revision"],
+                            manifest["revision_id"],
+                            manifest["manifest_sha256"],
+                            json.dumps(manifest, sort_keys=True, separators=(",", ":")),
+                        ),
+                    )
+                    if cur.rowcount != 1:
+                        conn.rollback()
+                        with conn.cursor() as retry_cur:
+                            retry_cur.execute(
+                                "SELECT * FROM learning_dataset_revisions WHERE tenant_principal_id = %s AND dataset_id = %s AND revision_id = %s",
+                                (
+                                    tenant_principal_id,
+                                    manifest.get("dataset_id"),
+                                    manifest.get("revision_id"),
+                                ),
+                            )
+                            duplicate = retry_cur.fetchone()
+                        if duplicate is not None and _learning_dataset_manifest_from_row(duplicate) == manifest:
+                            conn.commit()
+                            return manifest, True
+                        raise ValueError(
+                            "Learning dataset revision conflicts with an existing sequence entry."
+                        )
+                    conn.commit()
+                    return manifest, False
             except Exception:
                 conn.rollback()
                 raise

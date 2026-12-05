@@ -44,6 +44,8 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
                     "capabilities": [
                         "assets:write",
                         "learning:consent",
+                        "learning:dataset:admit",
+                        "learning:dataset:read",
                         "product:verify:execute",
                         "meaning_review:decide",
                     ],
@@ -75,6 +77,10 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     runtime_request = application.openapi()["components"]["schemas"]["LearningConsentGrantRequest"]
     assert documented_request["required"] == runtime_request["required"]
     assert set(documented_request["properties"]) == set(runtime_request["properties"])
+    documented_admission = contract["components"]["schemas"]["LearningDatasetAdmissionRequest"]
+    runtime_admission = application.openapi()["components"]["schemas"]["LearningDatasetAdmissionRequest"]
+    assert documented_admission["required"] == runtime_admission["required"]
+    assert set(documented_admission["properties"]) == set(runtime_admission["properties"])
     api_headers = {"Authorization": f"Bearer {controller_token}"}
     review_headers = {
         **api_headers,
@@ -151,6 +157,30 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
         event["review_receipt_sha256"] == review_response.json()["review_receipt"]["receipt_sha256"]
     )
 
+    dataset_headers = {**perimeter_headers, "Idempotency-Key": "dataset-admit-api-0001"}
+    admission = client.post(
+        "/v1/learning/datasets/chart-calibration/revisions",
+        json={"consent_id": "api-consent-001"},
+        headers=dataset_headers,
+    )
+    assert admission.status_code == 200, admission.text
+    revision = admission.json()["revision"]
+    assert revision["revision"] == 1
+    assert revision["admitted_by_principal_id"] == "tenant-a-data-controller"
+    assert revision["source"]["consent_event_sha256"] == event["event_sha256"]
+    admission_replay = client.post(
+        "/v1/learning/datasets/chart-calibration/revisions",
+        json={"consent_id": "api-consent-001"},
+        headers=dataset_headers,
+    )
+    assert admission_replay.status_code == 200
+    assert admission_replay.json() == {"revision": revision, "idempotent_replay": True}
+    dataset_history = client.get(
+        "/v1/learning/datasets/chart-calibration/revisions", headers=perimeter_headers
+    )
+    assert dataset_history.status_code == 200
+    assert dataset_history.json()["revisions"] == [revision]
+
     replay = client.post("/v1/learning/consents", json=grant_request, headers=grant_headers)
     assert replay.status_code == 200
     assert replay.json() == {"event": event, "idempotent_replay": True}
@@ -183,3 +213,9 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     assert history.status_code == 200
     assert history.json()["active"] is False
     assert [item["event_type"] for item in history.json()["events"]] == ["grant", "revoke"]
+    blocked_admission = client.post(
+        "/v1/learning/datasets/chart-calibration/revisions",
+        json={"consent_id": "api-consent-001"},
+        headers={**perimeter_headers, "Idempotency-Key": "dataset-admit-api-0002"},
+    )
+    assert blocked_admission.status_code == 409
