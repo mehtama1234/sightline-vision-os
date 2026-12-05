@@ -1,0 +1,28 @@
+{
+  "gate": 5,
+  "slice": "Versioned non-compensatory evaluation receipt contract",
+  "recorded_at": "2026-12-05T13:31:24Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "bf386912349d62811e2e46d60832b76b6003de4a",
+  "source_tree_dirty": true,
+  "implementation": {
+    "contract": "specs/contracts/learning-evaluation-result.schema.json requires lineage for dataset revision, candidate and baseline model, suite revision, runner image, eight platform invariant results, decision, timestamp, and canonical result digest.",
+    "verifier": "packages/core/learning_evaluation.py checks schema, exactly one result for each invariant 1-8, consistent non-compensatory PASS/FAIL decision, and canonical digest.",
+    "activation_boundary": "Receipt verification proves structural integrity only. Metric digests do not prove trusted measurement; results are unsigned, unanchored, and not connected to model activation."
+  },
+  "verification": {
+    "focused_tests": "3 passed: valid receipt; any non-PASS gate prevents PASS decision while consistent FAIL is accepted; duplicate gate and content mutation are rejected.",
+    "ruff": "Passed on the verifier and focused tests.",
+    "mypy": "Passed on the verifier and focused tests.",
+    "catalog": "This record is included in the SHA-256 release evidence catalog.",
+    "full_suite": "209 passed, 5 opt-in skips.",
+    "repository_ruff": "Passed: uv run --locked ruff check apps packages scripts tests.",
+    "repository_mypy": "Passed: 56 app/package source files.",
+    "release_catalog": "Validated 31 evidence artifacts across gates 1-7."
+  },
+  "limits": [
+    "No trusted evaluation runner or signed evaluation result is implemented.",
+    "No redaction, privacy, retention, differential privacy, training/calibration, promotion, rollback, or forgetting path consumes this receipt.",
+    "This contract does not close Gate 5 or authorize a model update."
+  ]
+}
