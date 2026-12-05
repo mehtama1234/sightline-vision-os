@@ -1,19 +1,17 @@
 from __future__ import annotations
 
-import base64
 import sqlite3
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
 import pytest
-from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from packages.core.learning_evaluation import (
     learning_evaluation_result_sha256,
-    learning_evaluation_runner_statement_bytes,
     learning_evaluation_tenant_binding_sha256,
+    sign_learning_evaluation_runner_submission,
     verify_learning_evaluation_result,
     verify_trusted_learning_evaluation_runner,
 )
@@ -112,29 +110,23 @@ def test_evaluation_store_rejects_cross_tenant_or_mutated_receipt(tmp_path: Path
 
 def _attested_result() -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
     private_key = Ed25519PrivateKey.generate()
-    public_key = private_key.public_key().public_bytes(
-        encoding=serialization.Encoding.Raw,
-        format=serialization.PublicFormat.Raw,
-    )
-    public_key_base64 = base64.b64encode(public_key).decode("ascii")
     request = _result()
     request.pop("tenant_principal_id")
     request.pop("recorded_by_principal_id")
     request.pop("result_sha256")
-    request["schema_version"] = "learning-evaluation-result.v2"
+    request.pop("schema_version")
     request["evaluation_id"] = "eval-attested-1"
     request["tenant_binding_sha256"] = learning_evaluation_tenant_binding_sha256("tenant-a")
-    request["runner_attestation"] = {
-        "runner_id": "runner-isolated-test",
-        "key_id": "runner-key-test-1",
-        "public_key_base64": public_key_base64,
-        "signature_base64": "",
-    }
-    request["runner_attestation"]["signature_base64"] = base64.b64encode(
-        private_key.sign(learning_evaluation_runner_statement_bytes(request))
-    ).decode("ascii")
+    signed_request = sign_learning_evaluation_runner_submission(
+        request,
+        runner_id="runner-isolated-test",
+        key_id="runner-key-test-1",
+        private_key=private_key,
+    )
+    public_key_base64 = signed_request["runner_attestation"]["public_key_base64"]
     result = {
-        **request,
+        **signed_request,
+        "schema_version": "learning-evaluation-result.v2",
         "tenant_principal_id": "tenant-a",
         "recorded_by_principal_id": "controller-a",
         "result_sha256": "0" * 64,
@@ -147,6 +139,58 @@ def _attested_result() -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
         }
     }
     return result, trusted_keys
+
+
+def test_runner_signing_helper_is_reproducible_and_does_not_mutate_submission() -> None:
+    private_key = Ed25519PrivateKey.generate()
+    submission = {
+        "evaluation_id": "eval-signing-helper",
+        "tenant_binding_sha256": learning_evaluation_tenant_binding_sha256("tenant-a"),
+        "dataset_id": "dataset-1",
+        "dataset_revision_sha256": "a" * 64,
+        "candidate_model_sha256": "b" * 64,
+        "baseline_model_sha256": "c" * 64,
+        "suite_revision": "suite-1",
+        "runner_image_sha256": "d" * 64,
+        "gate_results": [
+            {"invariant_id": gate_id, "passed": True, "gate_status": "PASS", "metric_digest": "e" * 64}
+            for gate_id in range(1, 9)
+        ],
+        "decision": "PASS",
+        "created_at": "2026-12-05T12:00:00Z",
+    }
+    original = deepcopy(submission)
+    signed = sign_learning_evaluation_runner_submission(
+        submission,
+        runner_id="runner-isolated-test",
+        key_id="runner-key-test-1",
+        private_key=private_key,
+    )
+    repeated = sign_learning_evaluation_runner_submission(
+        submission,
+        runner_id="runner-isolated-test",
+        key_id="runner-key-test-1",
+        private_key=private_key,
+    )
+    assert submission == original
+    assert signed == repeated
+    assert verify_trusted_learning_evaluation_runner(
+        signed,
+        {
+            "runner-key-test-1": {
+                "runner_id": "runner-isolated-test",
+                "public_key_base64": signed["runner_attestation"]["public_key_base64"],
+            }
+        },
+        tenant_principal_id="tenant-a",
+    )
+    with pytest.raises(ValueError, match="server-owned"):
+        sign_learning_evaluation_runner_submission(
+            {**submission, "tenant_principal_id": "tenant-a"},
+            runner_id="runner-isolated-test",
+            key_id="runner-key-test-1",
+            private_key=private_key,
+        )
 
 
 def test_attested_v2_result_verifies_signature_and_authenticated_tenant_binding() -> None:

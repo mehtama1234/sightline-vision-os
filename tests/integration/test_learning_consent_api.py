@@ -2,20 +2,18 @@
 
 from __future__ import annotations
 
-import base64
 import json
 from pathlib import Path
 from typing import Any
 
 import yaml
-from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
 from apps.api.main import create_app
 from packages.core.learning_evaluation import (
-    learning_evaluation_runner_statement_bytes,
     learning_evaluation_tenant_binding_sha256,
+    sign_learning_evaluation_runner_submission,
 )
 from packages.core.models import VerifyQueryRequest
 
@@ -39,28 +37,20 @@ def _events(response_text: str) -> tuple[dict[str, Any], dict[str, Any]]:
 def _attest_evaluation_request(
     request: dict[str, Any], tenant_principal_id: str, private_key: Ed25519PrivateKey
 ) -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
-    public_key = private_key.public_key().public_bytes(
-        encoding=serialization.Encoding.Raw,
-        format=serialization.PublicFormat.Raw,
-    )
-    public_key_base64 = base64.b64encode(public_key).decode("ascii")
-    attested: dict[str, Any] = {
+    unsigned: dict[str, Any] = {
         **request,
         "tenant_binding_sha256": learning_evaluation_tenant_binding_sha256(tenant_principal_id),
-        "runner_attestation": {
-            "runner_id": "isolated-evaluation-runner-test",
-            "key_id": "evaluation-runner-test-key-1",
-            "public_key_base64": public_key_base64,
-            "signature_base64": "",
-        },
     }
-    attested["runner_attestation"]["signature_base64"] = base64.b64encode(
-        private_key.sign(learning_evaluation_runner_statement_bytes(attested))
-    ).decode("ascii")
+    attested = sign_learning_evaluation_runner_submission(
+        unsigned,
+        runner_id="isolated-evaluation-runner-test",
+        key_id="evaluation-runner-test-key-1",
+        private_key=private_key,
+    )
     trusted = {
         "evaluation-runner-test-key-1": {
             "runner_id": "isolated-evaluation-runner-test",
-            "public_key_base64": public_key_base64,
+            "public_key_base64": attested["runner_attestation"]["public_key_base64"],
         }
     }
     return attested, trusted

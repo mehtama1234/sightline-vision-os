@@ -16,7 +16,11 @@ from typing import Any, cast
 
 import jsonschema
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PrivateKey,
+    Ed25519PublicKey,
+)
 
 _SCHEMA_PATH_V1 = (
     Path(__file__).resolve().parents[2] / "specs/contracts/learning-evaluation-result.schema.json"
@@ -71,6 +75,46 @@ def learning_evaluation_runner_statement_bytes(payload: dict[str, Any]) -> bytes
     }
     canonical = json.dumps(statement, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return canonical.encode("utf-8")
+
+
+def sign_learning_evaluation_runner_submission(
+    submission: dict[str, Any],
+    *,
+    runner_id: str,
+    key_id: str,
+    private_key: Ed25519PrivateKey,
+) -> dict[str, Any]:
+    """Return a v2 runner submission signed using the canonical receipt statement."""
+    if "schema_version" in submission:
+        raise ValueError("Runner submissions omit the server-selected schema version.")
+    if "runner_attestation" in submission or "tenant_principal_id" in submission:
+        raise ValueError("Runner submissions cannot include server-owned receipt fields.")
+    if not runner_id or not key_id:
+        raise ValueError("Runner and key IDs must be non-empty.")
+
+    public_key = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    public_key_base64 = base64.b64encode(public_key).decode("ascii")
+    attestation = {
+        "runner_id": runner_id,
+        "key_id": key_id,
+        "public_key_base64": public_key_base64,
+    }
+    statement_payload = {
+        **submission,
+        "schema_version": "learning-evaluation-result.v2",
+        "runner_attestation": attestation,
+    }
+    signature = private_key.sign(learning_evaluation_runner_statement_bytes(statement_payload))
+    return {
+        **submission,
+        "runner_attestation": {
+            **attestation,
+            "signature_base64": base64.b64encode(signature).decode("ascii"),
+        },
+    }
 
 
 def _decode_canonical_base64(value: Any, expected_length: int) -> bytes | None:
