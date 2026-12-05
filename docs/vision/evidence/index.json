@@ -232,6 +232,11 @@
       "sha256": "f67c682723ee49494c47ad70abedb47cb548904e2f16d7c9a1b60e433a9c9855"
     },
     {
+      "path": "docs/vision/evidence/gate7-external-runner-signing-callback-2026-12-05.json",
+      "gate": 7,
+      "sha256": "28c2a8e5ac331f0ead2579787110566edda8513de8993c3234c02d6388143f87"
+    },
+    {
       "path": "docs/vision/evidence/gate7-hosted-backend-postgres-ci-2026-12-05.json",
       "gate": 7,
       "sha256": "d36a1f37584ba6c20cdd297b0609c930d1b968e93ba29b95423d864adae64298"
