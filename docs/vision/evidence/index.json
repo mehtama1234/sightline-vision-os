@@ -187,6 +187,11 @@
       "sha256": "07f9457d23229e85ae9626e2354822ba10ff0699a1d66a18fd28e3ab2b3ea97c"
     },
     {
+      "path": "docs/vision/evidence/gate7-current-published-pr-clean-clone-2026-12-05.json",
+      "gate": 7,
+      "sha256": "99a953bd98751e840b8f3e207182badea8026fe9e419008f48fbd6d6b6631206"
+    },
+    {
       "path": "docs/vision/evidence/gate7-current-source-clean-snapshot-2026-12-05.json",
       "gate": 7,
       "sha256": "f96afdbc9177b020c5840cc55f937fd391b7956bf7bb0373ac897a424ecc38be"
