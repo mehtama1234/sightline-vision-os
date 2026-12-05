@@ -47,7 +47,13 @@ def _valid_manifest() -> dict[str, Any]:
                 "object_count": 1,
                 "objects": [{"key": "cas/asset", "size_bytes": 7, "sha256": digest}],
             },
-            "evidence_anchor": {"bundle_sha256": digest},
+            "evidence_anchor": {
+                "bundle_sha256": digest,
+                "consent_id": "consent-restore-001",
+                "consent_tip_sha256": "e" * 64,
+                "dataset_id": "dataset-restore-001",
+                "dataset_revision_tip_sha256": "f" * 64,
+            },
         },
     }
 
@@ -67,6 +73,7 @@ def test_backup_manifest_contract_accepts_canonical_envelope() -> None:
         lambda value: value["payload"]["database"].update(sha256="not-a-digest"),
         lambda value: value["payload"].update(manifest_version="unknown-v9"),
         lambda value: value["payload"]["source"].update(revision="not-a-git-revision"),
+        lambda value: value["payload"]["evidence_anchor"].update(consent_tip_sha256="bad"),
         lambda value: value["payload"].update(created_at="not-a-time"),
     ],
 )

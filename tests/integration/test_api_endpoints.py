@@ -436,21 +436,50 @@ def test_assets_register_idempotent_and_rejects_unpinned_sha() -> None:
 def test_sqlite_and_cas_backup_restore_preserves_verified_evidence_chain(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Restore assets, run evidence, claims, and review receipts as one local snapshot."""
+    """Restore CAS, reviewed evidence, consent, and admitted dataset history together."""
     reviewer_token = "restore-reviewer-credential-" + "r" * 40
-    monkeypatch.setenv("SIGHTLINE_MEANING_REVIEW_TOKEN", reviewer_token)
-    monkeypatch.setenv("SIGHTLINE_MEANING_REVIEWER_ID", "restore-reviewer")
+    controller_token = "restore-controller-credential-" + "c" * 40
+    monkeypatch.setenv("SIGHTLINE_ENFORCE_ROUTE_AUTH", "true")
+    monkeypatch.setenv(
+        "SIGHTLINE_API_SERVICE_PRINCIPALS",
+        json.dumps(
+            [
+                {
+                    "principal_id": "restore-controller",
+                    "tenant_principal_id": "restore-tenant",
+                    "capabilities": [
+                        "assets:write",
+                        "product:verify:execute",
+                        "meaning_review:decide",
+                        "runs:read",
+                        "learning:consent",
+                        "learning:dataset:admit",
+                        "learning:dataset:read",
+                    ],
+                    "tokens": [controller_token],
+                }
+            ]
+        ),
+    )
+    monkeypatch.setenv(
+        "SIGHTLINE_MEANING_REVIEW_CREDENTIALS",
+        json.dumps({"restore-reviewer": [reviewer_token]}),
+    )
+    monkeypatch.delenv("SIGHTLINE_MEANING_REVIEW_TOKEN", raising=False)
+    monkeypatch.delenv("SIGHTLINE_MEANING_REVIEWER_ID", raising=False)
     source_db = tmp_path / "source" / "sightline.db"
     source_cas = tmp_path / "source" / "cas"
     source_db.parent.mkdir(parents=True)
     source_client = TestClient(
         create_app("mock", f"sqlite:///{source_db}", cas_dir=source_cas)
     )
+    controller_headers = {"Authorization": f"Bearer {controller_token}"}
     payload = b"sightline durable evidence recovery fixture"
     uploaded = source_client.post(
         "/v1/assets/upload",
         files={"file": ("evidence.bin", payload, "application/octet-stream")},
         data={"media_type": "image", "c2pa_verified": "true"},
+        headers=controller_headers,
     )
     assert uploaded.status_code == 201
     digest = sha256_bytes(payload)
@@ -459,6 +488,7 @@ def test_sqlite_and_cas_backup_restore_preserves_verified_evidence_chain(
     verify_response = source_client.post(
         "/v1/verify/query",
         json={"asset_sha256": digest, "question": "Check the archived evidence fixture."},
+        headers=controller_headers,
     )
     assert verify_response.status_code == 200
     verify_events = [
@@ -484,12 +514,41 @@ def test_sqlite_and_cas_backup_restore_preserves_verified_evidence_chain(
             "rationale": "Restoration fixture has a passing grounded claim.",
         },
         headers={
-            "Authorization": f"Bearer {reviewer_token}",
+            **controller_headers,
+            "X-Meaning-Review-Credential": f"Bearer {reviewer_token}",
             "Idempotency-Key": "backup-restore-review-001",
         },
     )
     assert review_response.status_code == 200
     receipt = review_response.json()["review_receipt"]
+
+    consent_response = source_client.post(
+        "/v1/learning/consents",
+        json={
+            "consent_id": "backup-restore-consent-001",
+            "bundle_sha256": bundle["bundle_sha256"],
+            "claim_id": grounded_claim["claim_id"],
+            "use_scope": "calibration",
+            "purpose": "Calibrate recovery fixture",
+            "policy_revision": "recovery-policy-v1",
+        },
+        headers={**controller_headers, "Idempotency-Key": "backup-restore-consent-key-001"},
+    )
+    assert consent_response.status_code == 200, consent_response.text
+    consent_grant = consent_response.json()["event"]
+    admission_response = source_client.post(
+        "/v1/learning/datasets/recovery-dataset/revisions",
+        json={"consent_id": "backup-restore-consent-001"},
+        headers={**controller_headers, "Idempotency-Key": "backup-restore-dataset-key-001"},
+    )
+    assert admission_response.status_code == 200, admission_response.text
+    admitted_revision = admission_response.json()["revision"]
+    assert admitted_revision["source"]["consent_event_sha256"] == consent_grant["event_sha256"]
+    revoke_response = source_client.post(
+        "/v1/learning/consents/backup-restore-consent-001/revoke",
+        headers={**controller_headers, "Idempotency-Key": "backup-restore-revoke-key-001"},
+    )
+    assert revoke_response.status_code == 200, revoke_response.text
 
     # SQLite online backup captures committed rows even when the live DB uses WAL.
     clean_db = tmp_path / "clean-restore" / "sightline.db"
@@ -510,23 +569,49 @@ def test_sqlite_and_cas_backup_restore_preserves_verified_evidence_chain(
         cas_dir=bad_cas,
     )
     with pytest.raises(ValueError, match="integrity"):
-        damaged_app.state.cas_store.get_bytes(digest)
+        damaged_app.state.cas_store.get_bytes(digest, tenant_principal_id="restore-tenant")
 
     restored_app = create_app(
         "mock",
         f"sqlite:///{clean_db}",
         cas_dir=clean_cas,
     )
-    record = restored_app.state.asset_store.get(digest)
+    record = restored_app.state.asset_store.get(digest, tenant_principal_id="restore-tenant")
     assert record is not None
     assert record.payload_sha256 == digest
-    assert restored_app.state.cas_store.get_bytes(digest) == payload
-    restored_detail = TestClient(restored_app).get(f"/v1/runs/{bundle['run_id']}")
+    assert restored_app.state.cas_store.get_bytes(digest, tenant_principal_id="restore-tenant") == payload
+    restored_client = TestClient(restored_app)
+    restored_detail = restored_client.get(
+        f"/v1/runs/{bundle['run_id']}", headers=controller_headers
+    )
     assert restored_detail.status_code == 200
     detail = restored_detail.json()
     assert detail["evidence_bundle"]["bundle_sha256"] == bundle["bundle_sha256"]
     assert detail["grounded_claims"]
     assert detail["meaning_reviews"] == [receipt]
+    restored_consent = restored_client.get(
+        "/v1/learning/consents/backup-restore-consent-001", headers=controller_headers
+    )
+    assert restored_consent.status_code == 200, restored_consent.text
+    assert restored_consent.json()["active"] is False
+    assert [event["event_type"] for event in restored_consent.json()["events"]] == [
+        "grant",
+        "revoke",
+    ]
+    restored_dataset = restored_client.get(
+        "/v1/learning/datasets/recovery-dataset/revisions", headers=controller_headers
+    )
+    assert restored_dataset.status_code == 200, restored_dataset.text
+    assert restored_dataset.json()["revisions"] == [admitted_revision]
+    blocked_admission = restored_client.post(
+        "/v1/learning/datasets/recovery-dataset/revisions",
+        json={"consent_id": "backup-restore-consent-001"},
+        headers={
+            **controller_headers,
+            "Idempotency-Key": "backup-restore-dataset-key-002",
+        },
+    )
+    assert blocked_admission.status_code == 409
 
 
 def test_spatial_pixel_grid_adapter_binds_real_processed_bytes_to_transform(

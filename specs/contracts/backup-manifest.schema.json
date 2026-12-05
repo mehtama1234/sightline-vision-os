@@ -89,7 +89,11 @@
           "additionalProperties": false,
           "required": ["bundle_sha256"],
           "properties": {
-            "bundle_sha256": { "$ref": "#/$defs/sha256" }
+            "bundle_sha256": { "$ref": "#/$defs/sha256" },
+            "consent_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "consent_tip_sha256": { "$ref": "#/$defs/sha256" },
+            "dataset_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "dataset_revision_tip_sha256": { "$ref": "#/$defs/sha256" }
           }
         }
       }

@@ -154,6 +154,8 @@ def main() -> None:
             s3.create_bucket(Bucket=bucket)
 
         reviewer_token = "recovery-review-token-" + "r" * 40
+        controller_token = "recovery-controller-token-" + "c" * 40
+        tenant_principal_id = "recovery-tenant"
         os.environ.update(
             {
                 "SIGHTLINE_CAS_BACKEND": "s3",
@@ -163,10 +165,31 @@ def main() -> None:
                 "SIGHTLINE_S3_REGION": "us-east-1",
                 "AWS_ACCESS_KEY_ID": "local-test-only",
                 "AWS_SECRET_ACCESS_KEY": "local-test-only",
-                "SIGHTLINE_MEANING_REVIEW_TOKEN": reviewer_token,
-                "SIGHTLINE_MEANING_REVIEWER_ID": "recovery-reviewer",
+                "SIGHTLINE_ENFORCE_ROUTE_AUTH": "true",
+                "SIGHTLINE_API_SERVICE_PRINCIPALS": json.dumps(
+                    [
+                        {
+                            "principal_id": "recovery-data-controller",
+                            "tenant_principal_id": tenant_principal_id,
+                            "capabilities": [
+                                "assets:write",
+                                "product:verify:execute",
+                                "meaning_review:decide",
+                                "runs:read",
+                                "learning:consent",
+                                "learning:dataset:admit",
+                                "learning:dataset:read",
+                            ],
+                            "tokens": [controller_token],
+                        }
+                    ]
+                ),
+                "SIGHTLINE_MEANING_REVIEW_CREDENTIALS": json.dumps(
+                    {"recovery-reviewer": [reviewer_token]}
+                ),
             }
         )
+        api_headers = {"Authorization": f"Bearer {controller_token}"}
         source_url = (
             f"postgresql://fleet_test:fleet_test_password@127.0.0.1:{postgres_port}/fleet_source"
         )
@@ -178,6 +201,7 @@ def main() -> None:
                 "/v1/assets/upload",
                 files={"file": ("recovery.bin", payload, "application/octet-stream")},
                 data={"media_type": "image", "c2pa_verified": "true"},
+                headers=api_headers,
             )
             assert uploaded.status_code == 201, uploaded.text
             assert uploaded.json()["payload_sha256"] == digest
@@ -185,6 +209,7 @@ def main() -> None:
             verify = source.post(
                 "/v1/verify/query",
                 json={"asset_sha256": digest, "question": "Check the recovery fixture."},
+                headers=api_headers,
             )
             assert verify.status_code == 200, verify.text
             events = [
@@ -208,12 +233,41 @@ def main() -> None:
                     "rationale": "Validated for the local recovery drill.",
                 },
                 headers={
-                    "Authorization": f"Bearer {reviewer_token}",
+                    **api_headers,
+                    "X-Meaning-Review-Credential": f"Bearer {reviewer_token}",
                     "Idempotency-Key": "postgres-s3-restore-review-001",
                 },
             )
             assert reviewed.status_code == 200, reviewed.text
             receipt = reviewed.json()["review_receipt"]
+            consent_response = source.post(
+                "/v1/learning/consents",
+                json={
+                    "consent_id": "postgres-s3-recovery-consent",
+                    "bundle_sha256": bundle["bundle_sha256"],
+                    "claim_id": claim["claim_id"],
+                    "use_scope": "calibration",
+                    "purpose": "Calibrate recovery fixture",
+                    "policy_revision": "recovery-policy-v1",
+                },
+                headers={**api_headers, "Idempotency-Key": "postgres-s3-recovery-consent-001"},
+            )
+            assert consent_response.status_code == 200, consent_response.text
+            consent_grant = consent_response.json()["event"]
+            admission = source.post(
+                "/v1/learning/datasets/recovery-dataset/revisions",
+                json={"consent_id": "postgres-s3-recovery-consent"},
+                headers={**api_headers, "Idempotency-Key": "postgres-s3-dataset-admit-001"},
+            )
+            assert admission.status_code == 200, admission.text
+            dataset_revision = admission.json()["revision"]
+            revocation = source.post(
+                "/v1/learning/consents/postgres-s3-recovery-consent/revoke",
+                headers={**api_headers, "Idempotency-Key": "postgres-s3-consent-revoke-001"},
+            )
+            assert revocation.status_code == 200, revocation.text
+            consent_revoke = revocation.json()["event"]
+            assert consent_revoke["previous_event_sha256"] == consent_grant["event_sha256"]
 
         # Writers are stopped, so the database dump and object copy represent
         # the same stable test point.
@@ -309,7 +363,13 @@ def main() -> None:
                 "object_count": len(snapshot_objects),
                 "objects": snapshot_objects,
             },
-            "evidence_anchor": {"bundle_sha256": bundle["bundle_sha256"]},
+            "evidence_anchor": {
+                "bundle_sha256": bundle["bundle_sha256"],
+                "consent_id": "postgres-s3-recovery-consent",
+                "consent_tip_sha256": consent_revoke["event_sha256"],
+                "dataset_id": "recovery-dataset",
+                "dataset_revision_tip_sha256": dataset_revision["manifest_sha256"],
+            },
         }
         signing_key = Ed25519PrivateKey.generate()
         public_key_bytes = signing_key.public_key().public_bytes(
@@ -399,14 +459,49 @@ def main() -> None:
             f"postgresql://fleet_test:fleet_test_password@127.0.0.1:{postgres_port}/fleet_restore"
         )
         with TestClient(create_app("mock", restore_url)) as restored:
-            assert restored.app.state.asset_store.get(digest) is not None
-            assert restored.app.state.cas_store.get_bytes(digest) == payload
-            detail = restored.get(f"/v1/runs/{bundle['run_id']}")
+            assert (
+                restored.app.state.asset_store.get(
+                    digest, tenant_principal_id=tenant_principal_id
+                )
+                is not None
+            )
+            assert (
+                restored.app.state.cas_store.get_bytes(
+                    digest, tenant_principal_id=tenant_principal_id
+                )
+                == payload
+            )
+            detail = restored.get(f"/v1/runs/{bundle['run_id']}", headers=api_headers)
             assert detail.status_code == 200, detail.text
             restored_run = detail.json()
             assert restored_run["evidence_bundle"]["bundle_sha256"] == bundle["bundle_sha256"]
             assert restored_run["grounded_claims"]
             assert restored_run["meaning_reviews"] == [receipt]
+            restored_consent = restored.get(
+                "/v1/learning/consents/postgres-s3-recovery-consent", headers=api_headers
+            )
+            assert restored_consent.status_code == 200, restored_consent.text
+            assert restored_consent.json()["active"] is False
+            assert restored_consent.json()["events"][-1] == consent_revoke
+            restored_dataset = restored.get(
+                "/v1/learning/datasets/recovery-dataset/revisions", headers=api_headers
+            )
+            assert restored_dataset.status_code == 200, restored_dataset.text
+            assert restored_dataset.json()["revisions"] == [dataset_revision]
+            assert (
+                restored_envelope["payload"]["evidence_anchor"]["consent_tip_sha256"]
+                == restored_consent.json()["events"][-1]["event_sha256"]
+            )
+            assert (
+                restored_envelope["payload"]["evidence_anchor"]["dataset_revision_tip_sha256"]
+                == restored_dataset.json()["revisions"][-1]["manifest_sha256"]
+            )
+            denied_admission = restored.post(
+                "/v1/learning/datasets/recovery-dataset/revisions",
+                json={"consent_id": "postgres-s3-recovery-consent"},
+                headers={**api_headers, "Idempotency-Key": "postgres-s3-dataset-admit-002"},
+            )
+            assert denied_admission.status_code == 409
 
         item = objects[0]
         s3.put_object(
@@ -422,7 +517,7 @@ def main() -> None:
             region_name="us-east-1",
         )
         try:
-            corrupt_store.get_bytes(digest)
+            corrupt_store.get_bytes(digest, tenant_principal_id=tenant_principal_id)
         except ValueError as exc:
             if "integrity" not in str(exc).lower():
                 raise
@@ -438,6 +533,8 @@ def main() -> None:
                     "restored_objects": len(objects),
                     "restored_bundle_sha256": bundle["bundle_sha256"],
                     "restored_review_id": receipt["review_id"],
+                    "restored_consent_tip_sha256": consent_revoke["event_sha256"],
+                    "restored_dataset_revision_sha256": dataset_revision["manifest_sha256"],
                     "corrupt_object": "failed closed",
                     "signed_manifest": "verified; modified payload rejected",
                     "manifest_sha256": _sha256_file(manifest_path),

@@ -1,0 +1,37 @@
+{
+  "gate": 5,
+  "slice": "Coordinated consent and dataset history backup and restore",
+  "recorded_at": "2026-12-05T13:18:00Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "dc84a97588951f9de22d75496c5358dc7a52fecb",
+  "source_tree_dirty": true,
+  "recovery_paths": {
+    "sqlite_and_filesystem_cas": "The existing online SQLite backup plus local CAS copy integration now creates a route-authenticated Verify run, approved Meaning Review, consent grant, dataset revision, and revocation before snapshot. A fresh app restores run details, both append-only histories, verifies the consent is inactive, and rejects a new admission after restore. Corrupt CAS bytes still fail closed.",
+    "postgres_and_s3_compatible": "scripts/fleet-postgres-s3-recovery-drill.py creates the same lineage in an isolated pgvector/PostgreSQL 16 database and Moto S3 service, stops writers, snapshots pg_dump and the single content-addressed object, then restores to a second database and bucket. The restored app returns the bundle, review receipt, consent grant/revoke chain, and dataset revision. Revocation still blocks a new admission.",
+    "signed_manifest": "fleet-backup-manifest-v1 now accepts optional consent_id/consent_tip_sha256 and dataset_id/dataset_revision_tip_sha256 anchors. The recovery drill signs both tips with the bundle digest and verifies that they match the restored tenant-scoped histories.",
+    "result_digests": {
+      "bundle_sha256": "28358bafc30eade8b05267b0b50605aa75f87d1bd1bbc22ccea11b58cf894ba6",
+      "consent_tip_sha256": "de5a95330adf9de216cfa28164b5f84fb9658d39563dbaa01f39172c7a8b5b2d",
+      "dataset_revision_sha256": "2bfe8c417ad817cdb8958658d982eb5dc89b1137da80d9e176ddda4367780b81",
+      "backup_manifest_sha256": "af52bb72159c79b1b662a3148fa95cd760af2984b010f98cec1015c407de6cfa",
+      "database_dump_sha256": "e0343a3c7be1f92eb1f4ddfa0e8bb2e2917edd3a9aa3a36160f47ca00c27e9c8"
+    },
+    "backup_manifest_schema_sha256": "a77eff4317e5a10bccc70df6dcfcd9c5e565eca8431f63b8a3cfae94d6a704f9"
+  },
+  "verification": {
+    "sqlite_recovery": "tests/integration/test_api_endpoints.py::test_sqlite_and_cas_backup_restore_preserves_verified_evidence_chain passed with the new consent/dataset lifecycle.",
+    "manifest_contract": "specs/contracts/backup-manifest.schema.json (SHA-256 a77eff4317e5a10bccc70df6dcfcd9c5e565eca8431f63b8a3cfae94d6a704f9) permits optional consent and dataset tip anchors; malformed consent tip is rejected.",
+    "postgres_s3_recovery": "scripts/fleet-postgres-s3-recovery-drill.py passed; it removed its tmpfs-backed Postgres container and dump directory.",
+    "full_suite": "206 passed, 5 opt-in skips.",
+    "ruff": "ruff check apps packages scripts tests passed.",
+    "mypy": "Passed across 55 app/package source files.",
+    "shared_services": "All six existing shared fleet containers remained running; API/Postgres services remained healthy after the isolated drill.",
+    "focused_suite": "12 focused API recovery, manifest contract, dataset storage, and consent API checks passed."
+  },
+  "limits": [
+    "The PostgreSQL restore ran against a disposable local PostgreSQL 16 container and Moto S3-compatible API, not AWS, R2, or another managed object provider.",
+    "Writers were stopped before database dump and object copy; this does not establish provider-native atomic snapshots or coordinated production point-in-time recovery.",
+    "The Ed25519 signing key is ephemeral and colocated with the rehearsal. Independent key custody, audit anchoring, retention/legal hold, production IAM, encryption-key recovery, and measured RTO/RPO remain open.",
+    "Dataset manifests are lineage metadata; no redacted example payload, training, calibration, evaluation, or rollback path was added."
+  ]
+}
