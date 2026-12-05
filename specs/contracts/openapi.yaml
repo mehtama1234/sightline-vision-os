@@ -654,7 +654,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LearningEvaluationResponse' }
         '401': { description: Missing or invalid service principal credential }
-        '403': { description: Principal lacks evaluation capability or runner attestation is invalid or untrusted }
+        '403': { description: Principal lacks evaluation capability, runner key is untrusted, or image/suite is outside the enrolled runner policy }
         '409': { description: Dataset, consent, review lineage, or evaluation ID conflict }
         '503': { description: No active evaluation runner trust keys are configured }
   /v1/learning/evaluations/{evaluation_id}:

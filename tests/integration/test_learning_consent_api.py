@@ -36,7 +36,7 @@ def _events(response_text: str) -> tuple[dict[str, Any], dict[str, Any]]:
 
 def _attest_evaluation_request(
     request: dict[str, Any], tenant_principal_id: str, private_key: Ed25519PrivateKey
-) -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     unsigned: dict[str, Any] = {
         **request,
         "tenant_binding_sha256": learning_evaluation_tenant_binding_sha256(tenant_principal_id),
@@ -51,6 +51,8 @@ def _attest_evaluation_request(
         "evaluation-runner-test-key-1": {
             "runner_id": "isolated-evaluation-runner-test",
             "public_key_base64": attested["runner_attestation"]["public_key_base64"],
+            "runner_image_sha256": request["runner_image_sha256"],
+            "allowed_suite_revisions": [request["suite_revision"]],
         }
     }
     return attested, trusted
@@ -413,6 +415,26 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     assert signed_evaluation["schema_version"] == "learning-evaluation-result.v2"
     assert signed_evaluation["tenant_principal_id"] == "tenant-a"
     assert signed_recorded.json()["idempotent_replay"] is False
+    for evaluation_id, field, value in (
+        ("evaluation-unapproved-image", "runner_image_sha256", "e" * 64),
+        ("evaluation-unapproved-suite", "suite_revision", "suite-unapproved"),
+    ):
+        unsigned_claim = {
+            **evaluation_request,
+            "evaluation_id": evaluation_id,
+            "tenant_binding_sha256": learning_evaluation_tenant_binding_sha256("tenant-a"),
+            field: value,
+        }
+        signed_claim = sign_learning_evaluation_runner_submission(
+            unsigned_claim,
+            runner_id="isolated-evaluation-runner-test",
+            key_id="evaluation-runner-test-key-1",
+            private_key=runner_private_key,
+        )
+        rejected_claim = client.post(
+            "/v2/learning/evaluations", json=signed_claim, headers=perimeter_headers
+        )
+        assert rejected_claim.status_code == 403
     signed_replay = client.post(
         "/v2/learning/evaluations", json=signed_request, headers=perimeter_headers
     )

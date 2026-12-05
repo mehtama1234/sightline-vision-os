@@ -146,9 +146,12 @@ def verify_learning_evaluation_runner_signature(payload: dict[str, Any]) -> bool
 
 
 def verify_trusted_learning_evaluation_runner(
-    payload: dict[str, Any], trusted_keys: dict[str, dict[str, str]], *, tenant_principal_id: str
+    payload: dict[str, Any],
+    trusted_keys: dict[str, dict[str, Any]],
+    *,
+    tenant_principal_id: str,
 ) -> bool:
-    """Verify tenant binding and match the signature to the active runner trust registry."""
+    """Verify tenant, signer, suite, and runner image against active trust policy."""
     try:
         attestation = payload["runner_attestation"]
         key_id = attestation["key_id"]
@@ -158,6 +161,15 @@ def verify_trusted_learning_evaluation_runner(
         if trusted.get("runner_id") != attestation.get("runner_id"):
             return False
         if trusted.get("public_key_base64") != attestation.get("public_key_base64"):
+            return False
+        if trusted.get("runner_image_sha256") != payload.get("runner_image_sha256"):
+            return False
+        allowed_suites = trusted.get("allowed_suite_revisions")
+        if (
+            not isinstance(allowed_suites, list)
+            or not all(isinstance(revision, str) and revision for revision in allowed_suites)
+            or payload.get("suite_revision") not in allowed_suites
+        ):
             return False
         if payload.get("tenant_binding_sha256") != learning_evaluation_tenant_binding_sha256(
             tenant_principal_id

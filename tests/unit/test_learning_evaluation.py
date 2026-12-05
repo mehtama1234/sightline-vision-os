@@ -108,7 +108,7 @@ def test_evaluation_store_rejects_cross_tenant_or_mutated_receipt(tmp_path: Path
     repository.close()
 
 
-def _attested_result() -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
+def _attested_result() -> tuple[dict[str, Any], dict[str, dict[str, Any]], Ed25519PrivateKey]:
     private_key = Ed25519PrivateKey.generate()
     request = _result()
     request.pop("tenant_principal_id")
@@ -136,9 +136,11 @@ def _attested_result() -> tuple[dict[str, Any], dict[str, dict[str, str]]]:
         "runner-key-test-1": {
             "runner_id": "runner-isolated-test",
             "public_key_base64": public_key_base64,
+            "runner_image_sha256": "d" * 64,
+            "allowed_suite_revisions": ["suite-1"],
         }
     }
-    return result, trusted_keys
+    return result, trusted_keys, private_key
 
 
 def test_runner_signing_helper_is_reproducible_and_does_not_mutate_submission() -> None:
@@ -180,6 +182,8 @@ def test_runner_signing_helper_is_reproducible_and_does_not_mutate_submission() 
             "runner-key-test-1": {
                 "runner_id": "runner-isolated-test",
                 "public_key_base64": signed["runner_attestation"]["public_key_base64"],
+                "runner_image_sha256": "d" * 64,
+                "allowed_suite_revisions": ["suite-1"],
             }
         },
         tenant_principal_id="tenant-a",
@@ -194,7 +198,7 @@ def test_runner_signing_helper_is_reproducible_and_does_not_mutate_submission() 
 
 
 def test_attested_v2_result_verifies_signature_and_authenticated_tenant_binding() -> None:
-    result, trusted_keys = _attested_result()
+    result, trusted_keys, _private_key = _attested_result()
     request = {key: value for key, value in result.items() if key not in {
         "tenant_principal_id", "recorded_by_principal_id", "result_sha256"
     }}
@@ -208,7 +212,7 @@ def test_attested_v2_result_verifies_signature_and_authenticated_tenant_binding(
 
 
 def test_attested_v2_rejects_metric_mutation_and_untrusted_key() -> None:
-    result, trusted_keys = _attested_result()
+    result, trusted_keys, private_key = _attested_result()
     request = {key: value for key, value in result.items() if key not in {
         "tenant_principal_id", "recorded_by_principal_id", "result_sha256"
     }}
@@ -222,3 +226,23 @@ def test_attested_v2_rejects_metric_mutation_and_untrusted_key() -> None:
     assert not verify_trusted_learning_evaluation_runner(
         untrusted, trusted_keys, tenant_principal_id="tenant-a"
     )
+
+    for field, value in (
+        ("runner_image_sha256", "e" * 64),
+        ("suite_revision", "unapproved-suite"),
+    ):
+        changed_claim = {
+            key: item
+            for key, item in request.items()
+            if key not in {"runner_attestation", "schema_version"}
+        }
+        changed_claim[field] = value
+        correctly_signed = sign_learning_evaluation_runner_submission(
+            changed_claim,
+            runner_id="runner-isolated-test",
+            key_id="runner-key-test-1",
+            private_key=private_key,
+        )
+        assert not verify_trusted_learning_evaluation_runner(
+            correctly_signed, trusted_keys, tenant_principal_id="tenant-a"
+        )

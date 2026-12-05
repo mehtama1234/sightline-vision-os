@@ -1755,7 +1755,7 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"revision": stored, "idempotent_replay": replayed}
 
-    def active_learning_evaluation_runner_keys() -> dict[str, dict[str, str]]:
+    def active_learning_evaluation_runner_keys() -> dict[str, dict[str, Any]]:
         raw_keys = os.getenv("SIGHTLINE_LEARNING_EVALUATION_RUNNER_KEYS_JSON", "")
         if not raw_keys:
             return {}
@@ -1765,19 +1765,35 @@ def create_app(
             return {}
         if not isinstance(decoded, dict):
             return {}
-        keys: dict[str, dict[str, str]] = {}
+        keys: dict[str, dict[str, Any]] = {}
         for key_id, entry in decoded.items():
+            allowed_suites = entry.get("allowed_suite_revisions") if isinstance(entry, dict) else None
             if (
                 isinstance(key_id, str)
                 and key_id
                 and isinstance(entry, dict)
                 and isinstance(entry.get("runner_id"), str)
+                and entry.get("runner_id")
                 and isinstance(entry.get("public_key_base64"), str)
-                and set(entry) == {"runner_id", "public_key_base64"}
+                and isinstance(entry.get("runner_image_sha256"), str)
+                and re.fullmatch(r"[a-f0-9]{64}", entry["runner_image_sha256"])
+                and isinstance(allowed_suites, list)
+                and 1 <= len(allowed_suites) <= 64
+                and all(isinstance(suite, str) and suite for suite in allowed_suites)
+                and len(set(allowed_suites)) == len(allowed_suites)
+                and set(entry)
+                == {
+                    "runner_id",
+                    "public_key_base64",
+                    "runner_image_sha256",
+                    "allowed_suite_revisions",
+                }
             ):
                 keys[key_id] = {
                     "runner_id": entry["runner_id"],
                     "public_key_base64": entry["public_key_base64"],
+                    "runner_image_sha256": entry["runner_image_sha256"],
+                    "allowed_suite_revisions": allowed_suites,
                 }
         return keys
 
