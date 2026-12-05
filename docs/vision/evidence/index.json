@@ -210,6 +210,11 @@
       "path": "docs/vision/evidence/gate7-release-evidence-catalog-current-source-2026-12-05.json",
       "gate": 7,
       "sha256": "17bf59eac8120484186bb7f118cdfc43aa03c71ac6213cf81672e4f77eb16316"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-sightline-accessibility-matrix-current-source-2026-12-05.json",
+      "gate": 7,
+      "sha256": "f07e203851811185a0326d6c3900088d5d3de4593bfa5482d12d166d9444df61"
     }
   ]
 }
