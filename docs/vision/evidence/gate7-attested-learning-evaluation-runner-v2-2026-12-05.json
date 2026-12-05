@@ -1,0 +1,53 @@
+{
+  "evidence_id": "gate7-attested-learning-evaluation-runner-v2-2026-12-05",
+  "evidence_type": "trusted_runner_attested_learning_evaluation_v2",
+  "gate": 7,
+  "date_utc": "2026-12-05",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "branch": "feat/unified-fleet-bridge-ui",
+    "commit": "22d93f73b729af364e2487c6702386c0a567877f",
+    "working_tree_clean_before_verification": true
+  },
+  "local_verification": {
+    "commands": [
+      "uv run --locked --extra dev --extra observability pytest tests/unit tests/integration -q",
+      "uv run --locked --extra dev pytest specs/acceptance/test_invariants.py -q",
+      "uv run --locked --extra dev ruff check",
+      "uv run --locked --extra dev mypy apps packages",
+      ".venv/bin/python scripts/validate-release-evidence.py",
+      "python -c 'import yaml; yaml.safe_load(open(\"specs/contracts/openapi.yaml\")); print(\"OpenAPI YAML parsed\")'",
+      "git diff --check"
+    ],
+    "results": {
+      "unit_and_integration": "217 passed, 6 skipped in 8.35s; skips are opt-in PostgreSQL tests in the local environment",
+      "acceptance_invariants": "8 passed in 0.01s",
+      "ruff": "All checks passed",
+      "mypy": "Success: no issues found in 57 source files",
+      "release_evidence_catalog": "Validated 58 release evidence artifacts across gates [1, 2, 3, 4, 5, 6, 7].",
+      "openapi": "YAML parsed successfully",
+      "diff": "No whitespace errors"
+    },
+    "notes": [
+      "The first broad collection attempt without the observability extra failed because opentelemetry.sdk was not installed; rerunning with the declared observability extra passed.",
+      "pytest-asyncio emitted its existing asyncio_default_fixture_loop_scope deprecation warning."
+    ]
+  },
+  "hosted_ci": [
+    {
+      "repository": "mehtama1234/sightline-vision-os",
+      "run_id": "47580540108",
+      "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47580540108",
+      "source_commit": "22d93f73b729af364e2487c6702386c0a567877f",
+      "backend_and_acceptance": "passed, including hosted acceptance, backend unit/integration, PostgreSQL/S3 recovery, 58-artifact catalog, Ruff, and Mypy",
+      "frontend": "stopped before install/build/Playwright because SIGNAL_DESK_READ_TOKEN is unavailable",
+      "source_compose": "shared Evidence Bundle contract parity passed; stopped before Compose and fleet E2E because SIGNAL_DESK_READ_TOKEN is unavailable"
+    }
+  ],
+  "remaining_gates": [
+    "Enroll production runner public keys in SIGHTLINE_LEARNING_EVALUATION_RUNNER_KEYS_JSON; no production runner identity/key is configured or attested yet.",
+    "Prove the isolated runner image, metric provenance and reproducible execution independently; this v2 receipt proves signer identity and signed contents, not that submitted metrics are truthful.",
+    "Provide SIGNAL_DESK_READ_TOKEN so hosted frontend, browser, and joined Compose/fleet E2E checks can execute."
+  ],
+  "release_status": "local and hosted backend evidence passed for v2 runner attestation; hosted frontend and joined fleet checks remain gated by private Signal Desk access; production runner enrollment and independently reproducible runner metrics remain open"
+}

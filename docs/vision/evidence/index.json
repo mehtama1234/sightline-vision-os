@@ -187,6 +187,11 @@
       "sha256": "07f9457d23229e85ae9626e2354822ba10ff0699a1d66a18fd28e3ab2b3ea97c"
     },
     {
+      "path": "docs/vision/evidence/gate7-attested-learning-evaluation-runner-v2-2026-12-05.json",
+      "gate": 7,
+      "sha256": "1a8ef89ef322bb158d6cbfbeacafda8cccf498adbb47f74476937d01ef563123"
+    },
+    {
       "path": "docs/vision/evidence/gate7-current-published-pr-clean-clone-2026-12-05.json",
       "gate": 7,
       "sha256": "99a953bd98751e840b8f3e207182badea8026fe9e419008f48fbd6d6b6631206"
@@ -237,6 +242,11 @@
       "sha256": "10d41679a401ca554889851da00f85a4b95f71ed29e27eb8d5e8da3e59801e85"
     },
     {
+      "path": "docs/vision/evidence/gate7-latest-fleet-ci-consent-2026-12-05.json",
+      "gate": 7,
+      "sha256": "d094c34fac49779ff39078816e6a4ce61a99508faf0940acb9a295bdfaf8ae2f"
+    },
+    {
       "path": "docs/vision/evidence/gate7-latest-tenant-identity-clean-checkout-2026-12-05.json",
       "gate": 7,
       "sha256": "46dc5de783b86c4520f54b208b4c7789bc0bca4f3e0b985fe9aa577fd44123b3"
@@ -285,11 +295,6 @@
       "path": "docs/vision/evidence/gate7-tenant-identity-clean-checkout-2026-12-05.json",
       "gate": 7,
       "sha256": "566566bda6d1e46fd8bce7410283fc176b70d34402a9f8f2df59771b54ce2a24"
-    },
-    {
-      "path": "docs/vision/evidence/gate7-latest-fleet-ci-consent-2026-12-05.json",
-      "gate": 7,
-      "sha256": "d094c34fac49779ff39078816e6a4ce61a99508faf0940acb9a295bdfaf8ae2f"
     }
   ]
 }
