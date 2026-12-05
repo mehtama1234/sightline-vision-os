@@ -51,6 +51,7 @@ from packages.core.agentic_search import (
 from packages.core.crypto import (
     compute_bundle_sha256,
     compute_params_hash,
+    scope_evidence_bundle_to_tenant,
     sha256_bytes,
     verify_canonical_evidence_bundle,
     verify_evidence_bundle,
@@ -888,9 +889,13 @@ def create_app(
         *,
         tenant_principal_id: str,
         grounded_claims: list[dict[str, Any]] | None = None,
+        scope_run_identity: bool = True,
     ) -> None:
         bundle = result["evidence_bundle"]
+        if scope_run_identity:
+            scope_evidence_bundle_to_tenant(bundle, tenant_principal_id)
         run_id = str(bundle["run_id"])
+        result["run_id"] = run_id
         storage.save_run(
             run_id=run_id,
             product=product,
@@ -2114,7 +2119,12 @@ def create_app(
             raise HTTPException(status_code=502, detail="Lumen returned an incomplete or mismatched lineage.")
         for step in lumen_steps:
             bundle = step["evidence_bundle"]
-            _persist_pipeline_result(str(step["product"]), {"evidence_bundle": bundle, **step}, tenant_principal_id=tenant_principal_id)
+            _persist_pipeline_result(
+                str(step["product"]),
+                {"evidence_bundle": bundle, **step},
+                tenant_principal_id=tenant_principal_id,
+                scope_run_identity=False,
+            )
 
         last_lumen_bundle = lumen_steps[-1]["evidence_bundle"]
         controller = ReflexController(reflex_orchestrator, asset_sha256=request.asset_sha256)

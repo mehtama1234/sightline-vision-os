@@ -1,0 +1,45 @@
+{
+  "gate": 7,
+  "slice": "Latest tenant identity commit clean-checkout backend verification",
+  "recorded_at": "2026-12-05T18:44:08Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "63c32f6",
+  "source_tree_dirty": false,
+  "verification": {
+    "checkout": "Fresh detached Git worktree at the tested commit. The worktree remained clean after all checks.",
+    "environment": "CPython 3.12.14; disposable uv environment, pytest temp directory, and data directory under /dev/shm; uv.lock honored.",
+    "install": {
+      "command": "uv sync --locked --all-extras",
+      "result": "Passed"
+    },
+    "acceptance_invariants": {
+      "command": "uv run pytest specs/acceptance/test_invariants.py -q",
+      "result": "8 passed"
+    },
+    "acceptance_v2_extensions": {
+      "command": "uv run pytest specs/acceptance/test_v2_extensions.py -q",
+      "result": "8 passed"
+    },
+    "backend_tests": {
+      "command": "uv run pytest tests/ -q",
+      "result": "215 passed, 6 skipped in 7.82s",
+      "skips": "Opt-in external-service tests."
+    },
+    "lint": {
+      "command": "uv run ruff check packages apps tests specs/acceptance/test_v2_extensions.py",
+      "result": "Passed"
+    },
+    "typing": {
+      "command": "uv run mypy packages apps",
+      "result": "Success: no issues found in 57 source files"
+    },
+    "evidence_catalog": {
+      "command": "python scripts/validate-release-evidence.py",
+      "result": "Validated 49 release evidence artifacts across gates [1, 2, 3, 4, 5, 6, 7]."
+    }
+  },
+  "limits": [
+    "Local clean-checkout evidence only; hosted CI remains pending publication.",
+    "Six opt-in external-service tests were skipped."
+  ]
+}

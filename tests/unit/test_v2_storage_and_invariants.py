@@ -11,7 +11,12 @@ import pytest
 
 from apps.api.store import ContentAddressedAssetStore
 from packages.core.c2pa import sign_c2pa_manifest
-from packages.core.crypto import compute_params_hash, sha256_bytes
+from packages.core.crypto import (
+    build_evidence_bundle,
+    compute_params_hash,
+    scope_evidence_bundle_to_tenant,
+    sha256_bytes,
+)
 from packages.core.invariants import (
     evaluate_invariant_6,
     evaluate_invariant_7,
@@ -495,6 +500,52 @@ def test_run_identifier_and_bundle_digest_collisions_fail_closed(tmp_path: Path)
         )
     assert repository.get_run("tenant-b-run", tenant_principal_id="tenant-b") is None
     assert repository.get_run("shared-run-id", tenant_principal_id="tenant-a")["bundle_sha256"] == "a" * 64
+    repository.close()
+
+
+def test_identical_runs_can_be_persisted_for_separate_tenants(tmp_path: Path) -> None:
+    repository = SqliteRepository(f"sqlite:///{tmp_path / 'tenant-scoped-run-identities.sqlite'}")
+
+    def tenant_bundle(tenant: str) -> dict[str, object]:
+        bundle = build_evidence_bundle(
+            {
+                "run_id": "run-shared-parameters",
+                "product": "spatial",
+                "input_sha256": sha256_bytes(b"same tenant-owned content"),
+                "fundamental_limit": "information",
+                "model_id": "vggt-1.0+gsplat-1.4",
+                "params_hash": compute_params_hash({"view_count": 12}),
+                "c2pa_verified": True,
+                "gate_status": "PASS",
+                "review_status": "draft_awaiting_meaning_review",
+                "claims_allowed": False,
+                "cvpr_trace": {
+                    "pillar": "02-threed-geometry-splatting",
+                    "subtheme": "feed-forward-3dgs",
+                    "lab_receipt": "labs/lab02_threed_geometry_splatting.py",
+                },
+            }
+        ).model_dump(mode="json", exclude_none=True)
+        scope_evidence_bundle_to_tenant(bundle, tenant)
+        return bundle
+
+    tenant_a = tenant_bundle("tenant-a")
+    tenant_b = tenant_bundle("tenant-b")
+    for tenant, bundle in (("tenant-a", tenant_a), ("tenant-b", tenant_b)):
+        repository.save_run(
+            run_id=str(bundle["run_id"]),
+            product="spatial",
+            worker_mode="mock",
+            bundle=bundle,
+            response_payload={"evidence_bundle": bundle},
+            tenant_principal_id=tenant,
+        )
+
+    assert tenant_a["run_id"] != tenant_b["run_id"]
+    assert tenant_a["bundle_sha256"] != tenant_b["bundle_sha256"]
+    assert repository.get_run(str(tenant_a["run_id"]), tenant_principal_id="tenant-a") is not None
+    assert repository.get_run(str(tenant_b["run_id"]), tenant_principal_id="tenant-b") is not None
+    assert repository.get_run(str(tenant_b["run_id"]), tenant_principal_id="tenant-a") is None
     repository.close()
 
 

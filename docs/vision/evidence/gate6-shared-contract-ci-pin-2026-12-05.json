@@ -1,0 +1,36 @@
+{
+  "gate": 6,
+  "slice": "Pinned cross-service Evidence Bundle contract parity in joined CI",
+  "recorded_at": "2026-12-05T18:46:39Z",
+  "repository": "sightline-vision-os",
+  "sightline_repository_head": "3110064",
+  "source_tree_dirty": true,
+  "lumen_repository": "mehtama1234/lumen-graphics-os",
+  "lumen_pinned_commit": "62417074ebf5c29c298f06c4b47496862c8ed83a",
+  "implementation": {
+    "workflow": "The fleet-compose-release job checks out the published Lumen commit containing the canonical envelope schema and graphics-chain endpoint, then compares schema bytes with Sightline before accessing the private Signal Desk dependency.",
+    "contract_sha256": "0b2410afb3c4acf0bb7ca78d7a93837c1f089d9d13bec1dc5e2128511ee0ff62"
+  },
+  "verification": {
+    "pinned_contract": {
+      "command": "git -C /workspace/lumen-graphics-os show 62417074ebf5c29c298f06c4b47496862c8ed83a:specs/contracts/canonical-evidence-bundle.schema.json > \"$tmp\"; cmp specs/contracts/canonical-evidence-bundle.schema.json \"$tmp\"",
+      "result": "Passed byte-for-byte comparison; both SHA-256 values equal 0b2410afb3c4acf0bb7ca78d7a93837c1f089d9d13bec1dc5e2128511ee0ff62."
+    },
+    "lumen_route": {
+      "command": "git -C /workspace/lumen-graphics-os show 62417074ebf5c29c298f06c4b47496862c8ed83a:apps/api/main.py | rg -n \"/v1/interop/sightline-graphics-chain\"",
+      "result": "Published pinned commit contains the Sightline graphics-chain route."
+    },
+    "workflow_yaml": {
+      "command": "python3 -c \"import yaml; yaml.safe_load(open('.github/workflows/ci.yml'))\"",
+      "result": "Parsed successfully."
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "Passed"
+    }
+  },
+  "limits": [
+    "The hosted workflow has not executed; the later Signal Desk dependency step still requires SIGNAL_DESK_READ_TOKEN.",
+    "This verifies the checked-in Lumen contract and endpoint at the pinned commit, not deployed network compatibility or mTLS."
+  ]
+}

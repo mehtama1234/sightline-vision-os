@@ -1,0 +1,39 @@
+{
+  "gate": 2,
+  "slice": "Tenant-scoped deterministic Evidence Bundle run identity",
+  "recorded_at": "2026-12-05T18:40:56Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "57757bbd6538e51917f0a68b67f3d622790abe5d",
+  "source_tree_dirty": true,
+  "implementation": {
+    "run_identity": "Before persistence, run IDs are suffixed with the full SHA-256 fingerprint of the verified tenant principal; the raw principal ID is not included. This stable fingerprint is pseudonymous, not a confidentiality control, because guessable principal IDs can be hashed offline.",
+    "canonical_evidence": "The Evidence Bundle digest is recomputed after tenant binding. Flywheel stages are scoped before downstream parent digests are generated. Lumen child bundles remain unchanged because they derive from the already tenant-scoped upstream bundle.",
+    "replay": "The transformation is idempotent for an already-scoped run ID, preserving same-tenant deterministic replay."
+  },
+  "verification": {
+    "integration": {
+      "command": "pytest -q tests/integration/test_api_endpoints.py -k asset_registration_and_pixel_derivation_are_tenant_scoped",
+      "result": "1 passed after adding asset-independent Edge heartbeat coverage.",
+      "coverage": "Two tenants issuing identical asset-backed Studio and four-stage flywheel requests, plus identical asset-independent Edge heartbeat requests, receive distinct run IDs and canonical bundle digests; all bundle hashes verify and cross-tenant run reads return not found."
+    },
+    "identity_unit": {
+      "command": "pytest -q tests/unit/test_core_crypto_and_c2pa.py -k tenant_scoped_bundle_identity",
+      "result": "1 passed",
+      "coverage": "Different tenants yield different identities/digests, same-tenant replay is deterministic, raw tenant ID is absent, canonical hashes verify, and scoping twice is idempotent."
+    },
+    "storage_unit": {
+      "command": "pytest -q tests/unit/test_v2_storage_and_invariants.py -k \"identical_runs_can_be_persisted or run_identifier_and_bundle_digest_collisions\"",
+      "result": "2 passed",
+      "coverage": "Independent tenant rows persist and read correctly; cross-tenant reads are isolated; storage continues to reject true run ID and digest collisions."
+    },
+    "quality": {
+      "command": "ruff check apps/api/main.py packages/core/crypto.py packages/products/flywheel.py tests/unit/test_core_crypto_and_c2pa.py tests/unit/test_v2_storage_and_invariants.py tests/integration/test_api_endpoints.py; git diff --check",
+      "result": "Passed"
+    }
+  },
+  "limits": [
+    "Evidence is from the current dirty source tree and is not published clean-clone or hosted-run evidence.",
+    "Global review idempotency identity, per-tenant object-store IAM, production federation, TLS/mTLS, and managed credential rotation remain separate release requirements.",
+    "The tenant fingerprint is not secret; do not rely on it to conceal low-entropy or guessable principal IDs."
+  ]
+}

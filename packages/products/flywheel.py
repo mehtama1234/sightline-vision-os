@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from packages.core.crypto import verify_evidence_bundle
+from packages.core.crypto import scope_evidence_bundle_to_tenant, verify_evidence_bundle
 from packages.core.models import (
     FlywheelChainRequest,
     ShieldInspectRequest,
@@ -69,7 +69,9 @@ class FlywheelOrchestrator:
             )
         )
         spatial_bundle = spatial_res["evidence_bundle"]
+        scope_evidence_bundle_to_tenant(spatial_bundle, tenant_principal_id)
         spatial_run_id = str(spatial_bundle["run_id"])
+        spatial_res["run_id"] = spatial_run_id
         b1_sha = str(spatial_bundle["bundle_sha256"])
         self._storage.save_run(
             run_id=spatial_run_id,
@@ -104,6 +106,7 @@ class FlywheelOrchestrator:
         for _ in range(3):
             controller.next_frame()
         reflex_bundle = controller.build_session_evidence_bundle(parent_bundle_sha256=b1_sha)
+        scope_evidence_bundle_to_tenant(reflex_bundle, tenant_principal_id)
         reflex_run_id = str(reflex_bundle["run_id"])
         b2_sha = str(reflex_bundle["bundle_sha256"])
         self._storage.save_run(
@@ -154,7 +157,9 @@ class FlywheelOrchestrator:
             parent_bundle_sha256=b2_sha,
         )
         shield_bundle = shield_res["evidence_bundle"]
+        scope_evidence_bundle_to_tenant(shield_bundle, tenant_principal_id)
         shield_run_id = str(shield_bundle["run_id"])
+        shield_res["run_id"] = shield_run_id
         b3_sha = str(shield_bundle["bundle_sha256"])
         shield_blocked = str(shield_bundle["gate_status"]) != "PASS"
         self._storage.save_run(
@@ -204,7 +209,9 @@ class FlywheelOrchestrator:
             upstream_spatial_blocked=str(spatial_bundle["gate_status"]) != "PASS",
         )
         verify_bundle = verify_res["evidence_bundle"]
+        scope_evidence_bundle_to_tenant(verify_bundle, tenant_principal_id)
         verify_run_id = str(verify_bundle["run_id"])
+        verify_res["run_id"] = verify_run_id
         b4_sha = str(verify_bundle["bundle_sha256"])
         self._storage.save_run(
             run_id=verify_run_id,

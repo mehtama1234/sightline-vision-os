@@ -114,8 +114,10 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: mehtama1234/lumen-graphics-os
-          ref: 3d48a2d81c992d34fe869361601931e43ef1ec88
+          ref: 62417074ebf5c29c298f06c4b47496862c8ed83a
           path: lumen-graphics-os
+      - name: Verify shared Evidence Bundle contract parity
+        run: cmp specs/contracts/canonical-evidence-bundle.schema.json ../lumen-graphics-os/specs/contracts/canonical-evidence-bundle.schema.json
       - name: Configure private Signal Desk dependency access
         env:
           SIGNAL_DESK_READ_TOKEN: ${{ secrets.SIGNAL_DESK_READ_TOKEN }}

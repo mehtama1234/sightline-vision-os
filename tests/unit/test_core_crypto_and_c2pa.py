@@ -14,6 +14,7 @@ from packages.core.crypto import (
     compute_bundle_sha256,
     compute_params_hash,
     is_valid_sha256,
+    scope_evidence_bundle_to_tenant,
     sha256_bytes,
     verify_evidence_bundle,
 )
@@ -68,6 +69,48 @@ def test_build_and_tamper_detect_evidence_bundle() -> None:
     ok_tampered, tamper_errors = verify_evidence_bundle(tampered)
     assert ok_tampered is False
     assert "bundle_sha256_tamper_mismatch" in tamper_errors
+
+
+def test_tenant_scoped_bundle_identity_preserves_canonical_hashes() -> None:
+    template = build_evidence_bundle(
+        {
+            "run_id": "run-same-parameters",
+            "product": "spatial",
+            "input_sha256": sha256_bytes(b"shared-input"),
+            "fundamental_limit": "information",
+            "model_id": "vggt-1.0+gsplat-1.4",
+            "params_hash": compute_params_hash({"view_count": 12}),
+            "c2pa_verified": True,
+            "gate_status": "PASS",
+            "review_status": "draft_awaiting_meaning_review",
+            "claims_allowed": False,
+            "cvpr_trace": {
+                "pillar": "02-threed-geometry-splatting",
+                "subtheme": "feed-forward-3dgs",
+                "lab_receipt": "labs/lab02_threed_geometry_splatting.py",
+            },
+        }
+    ).model_dump(mode="json", exclude_none=True)
+    tenant_a = dict(template)
+    tenant_b = dict(template)
+
+    scope_evidence_bundle_to_tenant(tenant_a, "tenant-a")
+    scope_evidence_bundle_to_tenant(tenant_b, "tenant-b")
+    same_tenant_replay = dict(template)
+    scope_evidence_bundle_to_tenant(same_tenant_replay, "tenant-a")
+
+    assert tenant_a["run_id"] != tenant_b["run_id"]
+    assert tenant_a["bundle_sha256"] != tenant_b["bundle_sha256"]
+    assert tenant_a["run_id"] == same_tenant_replay["run_id"]
+    assert tenant_a["bundle_sha256"] == same_tenant_replay["bundle_sha256"]
+    assert "tenant-a" not in tenant_a["run_id"]
+    assert verify_evidence_bundle(tenant_a) == (True, [])
+    assert verify_evidence_bundle(tenant_b) == (True, [])
+
+    re_scoped = dict(tenant_a)
+    scope_evidence_bundle_to_tenant(re_scoped, "tenant-b")
+    assert re_scoped["run_id"] == tenant_b["run_id"]
+    assert re_scoped["bundle_sha256"] == tenant_b["bundle_sha256"]
 
 
 def test_reflex_telemetry_frame_forbids_extra_fields() -> None:

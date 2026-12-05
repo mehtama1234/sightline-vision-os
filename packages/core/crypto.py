@@ -58,6 +58,29 @@ def compute_bundle_sha256(doc: dict[str, Any]) -> str:
     return sha256_bytes(canonical_json(payload).encode("utf-8"))
 
 
+def scope_evidence_bundle_to_tenant(
+    doc: dict[str, Any], tenant_principal_id: str
+) -> dict[str, Any]:
+    """Bind a deterministic run identity to its verified tenant before persistence.
+
+    The raw tenant ID is not included in the public identifier. Its SHA-256 fingerprint
+    is a stable pseudonym, not a confidentiality control: callers who can guess tenant
+    IDs can hash candidates offline. The fingerprint makes otherwise identical tenant
+    executions produce distinct canonical bundle digests while preserving same-tenant
+    replay IDs.
+    """
+    if not tenant_principal_id.strip():
+        raise ValueError("tenant_principal_id must not be empty")
+    run_id = doc.get("run_id")
+    if not isinstance(run_id, str) or not run_id:
+        raise ValueError("Evidence Bundle run_id must be a non-empty string")
+    tenant_fingerprint = sha256_bytes(tenant_principal_id.encode("utf-8"))
+    run_id_base = re.sub(r"-tenant-[a-f0-9]{64}$", "", run_id)
+    doc["run_id"] = f"{run_id_base}-tenant-{tenant_fingerprint}"
+    doc["bundle_sha256"] = compute_bundle_sha256(doc)
+    return doc
+
+
 def build_evidence_bundle(doc: dict[str, Any]) -> EvidenceBundle:
     """Attach canonical bundle_sha256 and validate as an EvidenceBundle."""
     payload = {k: v for k, v in doc.items() if k != "bundle_sha256" and v is not None}

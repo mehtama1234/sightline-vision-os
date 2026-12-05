@@ -357,11 +357,14 @@ def test_asset_registration_and_pixel_derivation_are_tenant_scoped(
         {
             "principal_id": f"{tenant}-asset-service",
             "tenant_principal_id": tenant,
-            "capabilities": (
-                ["assets:write", "spatial:derive", "product:studio:execute"]
-                if tenant == "tenant-a"
-                else ["spatial:derive", "product:studio:execute"]
-            ),
+            "capabilities": [
+                "assets:write",
+                "spatial:derive",
+                "runs:read",
+                "product:studio:execute",
+                "product:flywheel:execute",
+                "product:edge:execute",
+            ],
             "tokens": [token],
         }
         for tenant, token in (("tenant-a", tenant_a_token), ("tenant-b", tenant_b_token))
@@ -435,6 +438,82 @@ def test_asset_registration_and_pixel_derivation_are_tenant_scoped(
     )
     assert cross_tenant_input.status_code == 404
     assert cross_tenant_input.json()["detail"] == "Input asset is not available to this tenant."
+
+    tenant_b_upload = client.post(
+        "/v1/assets/upload",
+        files={"file": ("tenant-b.png", image_bytes.getvalue(), "image/png")},
+        headers={"Authorization": f"Bearer {tenant_b_token}"},
+    )
+    assert tenant_b_upload.status_code == 201
+    assert tenant_b_upload.json()["payload_sha256"] == source_sha256
+
+    own_input_b = client.post(
+        "/v1/studio/generate",
+        json=studio_payload,
+        headers={"Authorization": f"Bearer {tenant_b_token}"},
+    )
+    assert own_input_b.status_code == 200
+    bundle_a = own_input.json()["evidence_bundle"]
+    bundle_b = own_input_b.json()["evidence_bundle"]
+    assert bundle_a["params_hash"] == bundle_b["params_hash"]
+    assert bundle_a["run_id"] != bundle_b["run_id"]
+    assert bundle_a["bundle_sha256"] != bundle_b["bundle_sha256"]
+    cross_tenant_run = client.get(
+        f"/v1/runs/{bundle_a['run_id']}",
+        headers={"Authorization": f"Bearer {tenant_b_token}"},
+    )
+    assert cross_tenant_run.status_code == 404
+
+    flywheel_payload = {"asset_sha256": source_sha256, "view_count": 24}
+    flywheel_a = client.post(
+        "/v1/flywheel/chain",
+        json=flywheel_payload,
+        headers={"Authorization": f"Bearer {tenant_a_token}"},
+    )
+    flywheel_b = client.post(
+        "/v1/flywheel/chain",
+        json=flywheel_payload,
+        headers={"Authorization": f"Bearer {tenant_b_token}"},
+    )
+    assert flywheel_a.status_code == flywheel_b.status_code == 200
+    steps_a = flywheel_a.json()["steps"]
+    steps_b = flywheel_b.json()["steps"]
+    assert len(steps_a) == len(steps_b) == 4
+    for step_a, step_b in zip(steps_a, steps_b, strict=True):
+        assert step_a["run_id"] != step_b["run_id"]
+        assert step_a["bundle_sha256"] != step_b["bundle_sha256"]
+        assert verify_evidence_bundle(step_a["evidence_bundle"]) == (True, [])
+        assert verify_evidence_bundle(step_b["evidence_bundle"]) == (True, [])
+
+    edge_payload = {
+        "device_id": "edge-npu-07",
+        "modality": "sar_backscatter",
+        "tta_drift_score": 0.34,
+        "quantization_precision": "INT4",
+        "accuracy_delta_pct": 1.1,
+    }
+    edge_a = client.post(
+        "/v1/edge/tta-heartbeat",
+        json=edge_payload,
+        headers={"Authorization": f"Bearer {tenant_a_token}"},
+    )
+    edge_b = client.post(
+        "/v1/edge/tta-heartbeat",
+        json=edge_payload,
+        headers={"Authorization": f"Bearer {tenant_b_token}"},
+    )
+    assert edge_a.status_code == edge_b.status_code == 200
+    edge_bundle_a = edge_a.json()["evidence_bundle"]
+    edge_bundle_b = edge_b.json()["evidence_bundle"]
+    assert edge_bundle_a["params_hash"] == edge_bundle_b["params_hash"]
+    assert edge_bundle_a["run_id"] != edge_bundle_b["run_id"]
+    assert edge_bundle_a["bundle_sha256"] != edge_bundle_b["bundle_sha256"]
+    assert verify_evidence_bundle(edge_bundle_a) == (True, [])
+    assert verify_evidence_bundle(edge_bundle_b) == (True, [])
+    assert client.get(
+        f"/v1/runs/{edge_bundle_a['run_id']}",
+        headers={"Authorization": f"Bearer {tenant_b_token}"},
+    ).status_code == 404
 
     cas_path = app.state.cas_store.get_path(source_sha256, tenant_principal_id="tenant-a")
     assert cas_path is not None

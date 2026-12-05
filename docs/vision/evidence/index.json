@@ -67,6 +67,11 @@
       "sha256": "46ad28919cd94a929cc895725169708e13f7a701d988271cf89e685e5735b8c1"
     },
     {
+      "path": "docs/vision/evidence/gate2-tenant-scoped-run-identity-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "626dfffe556adccda0450aae3195be4a4a58cbc2891b0ddead3ca728bd4156f1"
+    },
+    {
       "path": "docs/vision/evidence/gate3-postgres-s3-recovery-drill-current-source-2026-12-05.json",
       "gate": 3,
       "sha256": "c5b2a9e93d9703e2d80e1b3254a8cdb761696b2196b79fcc43ff6b640f33f0d1"
@@ -167,6 +172,11 @@
       "sha256": "39119409a8706eaf1205a7f76b9cb5538db11850bbda3450a190f78c52676e8c"
     },
     {
+      "path": "docs/vision/evidence/gate6-shared-contract-ci-pin-2026-12-05.json",
+      "gate": 6,
+      "sha256": "07f9457d23229e85ae9626e2354822ba10ff0699a1d66a18fd28e3ab2b3ea97c"
+    },
+    {
       "path": "docs/vision/evidence/gate7-current-source-clean-snapshot-2026-12-05.json",
       "gate": 7,
       "sha256": "f96afdbc9177b020c5840cc55f937fd391b7956bf7bb0373ac897a424ecc38be"
@@ -207,6 +217,11 @@
       "sha256": "10d41679a401ca554889851da00f85a4b95f71ed29e27eb8d5e8da3e59801e85"
     },
     {
+      "path": "docs/vision/evidence/gate7-latest-tenant-identity-clean-checkout-2026-12-05.json",
+      "gate": 7,
+      "sha256": "46dc5de783b86c4520f54b208b4c7789bc0bca4f3e0b985fe9aa577fd44123b3"
+    },
+    {
       "path": "docs/vision/evidence/gate7-published-branch-clean-clone-2026-12-05.json",
       "gate": 7,
       "sha256": "b1bc85b04828844fb3d4ad71b4a26fa2863d1106d7f257042de91f5aa3f739f5"
@@ -235,6 +250,11 @@
       "path": "docs/vision/evidence/gate7-sightline-accessibility-remediation-2026-12-05.json",
       "gate": 7,
       "sha256": "f3ed53a64f8647d74a46052e81ce858726a7ea33a03db4f85b669d1afab2e4b7"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-tenant-identity-clean-checkout-2026-12-05.json",
+      "gate": 7,
+      "sha256": "566566bda6d1e46fd8bce7410283fc176b70d34402a9f8f2df59771b54ce2a24"
     }
   ]
 }
