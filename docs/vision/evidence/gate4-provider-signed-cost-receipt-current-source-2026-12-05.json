@@ -1,6 +1,6 @@
 {
   "schema_version": "gate4-provider-signed-cost-receipt-evidence-v1",
-  "recorded_at_utc": "2026-12-05T15:10:00Z",
+  "recorded_at_utc": "2026-12-05T15:03:42Z",
   "gate": "4-worker-control-plane",
   "scope": "Provider signed GPU usage receipt contract and cryptographic trust boundary",
   "source": {
