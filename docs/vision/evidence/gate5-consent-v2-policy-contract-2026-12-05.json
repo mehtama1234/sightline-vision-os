@@ -1,0 +1,20 @@
+{
+  "gate": 5,
+  "slice": "Additive v2 consent and immutable tenant data policy contract",
+  "recorded_at": "2026-12-05T14:30:00Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "b146f73",
+  "source_tree_dirty": true,
+  "verification": {
+    "contract": "Added learning-consent-event.v2 and learning-data-handling-policy.v1 schemas. Policy snapshots bind tenant, declaring controller, revision, opaque legal-basis reference, scopes, source categories, retention duration, expiry action, and redaction/differential-privacy profile digests.",
+    "history_compatibility": "The verifier accepts intact v1 or v2 histories, rejects mixed-version chains, validates canonical event and policy digests, and checks policy tenant/controller/revision/scope binding.",
+    "tests": "Consent and storage regression group passed: 13 passed, including v1 behavior, v2 grant/revoke, mutation and binding rejection, mixed-version rejection, and JSON Schema meta-schema checks.",
+    "ruff": "Ruff passed for the modified consent verifier and tests.",
+    "mypy": "Mypy passed for packages/core/learning_consent.py.",
+    "diff_check": "git diff --check passed."
+  },
+  "limits": [
+    "This slice provides versioned contracts and local history verification only; it does not add a v2 API route, policy registry, persistence migration, or v2 dataset admission gate.",
+    "Profile digests are references and do not prove redaction or differential privacy ran. Payload materialization, model evaluation authorization, promotion, expiry enforcement, and deletion remain disabled or unproven."
+  ]
+}

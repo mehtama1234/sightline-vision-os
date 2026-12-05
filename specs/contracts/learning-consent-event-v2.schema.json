@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sightline.local/specs/contracts/learning-consent-event-v2.schema.json",
+  "title": "Learning Consent Event v2",
+  "description": "Tenant-scoped grant or revocation with an immutable tenant-declared data handling policy snapshot.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "consent_id", "event_id", "event_index", "event_type",
+    "tenant_principal_id", "bundle_sha256", "claim_id", "review_receipt_sha256",
+    "use_scope", "purpose", "policy_revision", "data_handling_policy",
+    "actor_principal_id", "occurred_at", "previous_event_sha256", "event_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": "learning-consent-event.v2" },
+    "consent_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "event_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "event_index": { "type": "integer", "minimum": 1 },
+    "event_type": { "enum": ["grant", "revoke"] },
+    "tenant_principal_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "bundle_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "claim_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "review_receipt_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "use_scope": { "enum": ["training", "calibration"] },
+    "purpose": { "type": "string", "minLength": 8, "maxLength": 512 },
+    "policy_revision": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "data_handling_policy": { "type": "object" },
+    "actor_principal_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "previous_event_sha256": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      ]
+    },
+    "event_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  }
+}

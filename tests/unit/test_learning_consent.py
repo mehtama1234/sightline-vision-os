@@ -10,6 +10,7 @@ import jsonschema
 
 from packages.core.learning_consent import (
     learning_consent_event_sha256,
+    learning_data_handling_policy_sha256,
     verify_learning_consent_history,
 )
 
@@ -80,3 +81,70 @@ def test_event_chain_rejects_schema_invalid_record_even_with_recomputed_digest()
     grant["event_sha256"] = learning_consent_event_sha256(grant)
 
     assert not verify_learning_consent_history([grant])
+
+
+def _v2_event(index: int, event_type: str, previous_digest: str | None = None) -> dict[str, Any]:
+    policy: dict[str, Any] = {
+        "schema_version": "learning-data-handling-policy.v1",
+        "tenant_principal_id": "tenant-a",
+        "controller_principal_id": "tenant-data-owner",
+        "policy_revision": "tenant-policy-2026-01",
+        "legal_basis_reference": "controller-record:privacy-review-42",
+        "allowed_use_scopes": ["calibration"],
+        "source_categories": ["source_image", "grounded_claim"],
+        "retention_days": 90,
+        "expiry_action": "block_future_learning_use",
+        "redaction_profile_sha256": "c" * 64,
+        "differential_privacy_profile_sha256": "d" * 64,
+        "policy_sha256": "0" * 64,
+    }
+    policy["policy_sha256"] = learning_data_handling_policy_sha256(policy)
+    event: dict[str, Any] = {
+        **_event(index, event_type, previous_digest),
+        "schema_version": "learning-consent-event.v2",
+        "data_handling_policy": policy,
+        "policy_revision": policy["policy_revision"],
+    }
+    event["event_sha256"] = learning_consent_event_sha256(event)
+    return event
+
+
+def test_v2_consent_binds_canonical_tenant_policy_and_revokes_cleanly() -> None:
+    grant = _v2_event(1, "grant")
+    revoke = _v2_event(2, "revoke", grant["event_sha256"])
+    contracts = Path(__file__).parents[2] / "specs/contracts"
+    policy_schema = json.loads(
+        (contracts / "learning-data-handling-policy.schema.json").read_text(encoding="utf-8")
+    )
+    event_schema = json.loads(
+        (contracts / "learning-consent-event-v2.schema.json").read_text(encoding="utf-8")
+    )
+    jsonschema.Draft202012Validator.check_schema(policy_schema)
+    jsonschema.Draft202012Validator.check_schema(event_schema)
+
+    assert verify_learning_consent_history([grant])
+    assert not verify_learning_consent_history([grant, revoke])
+
+
+def test_v2_consent_rejects_policy_scope_tenant_controller_and_digest_mismatch() -> None:
+    grant = _v2_event(1, "grant")
+    for path, value in (
+        (("data_handling_policy", "tenant_principal_id"), "tenant-b"),
+        (("data_handling_policy", "controller_principal_id"), "different-controller"),
+        (("data_handling_policy", "allowed_use_scopes"), ["training"]),
+        (("data_handling_policy", "policy_sha256"), "e" * 64),
+    ):
+        changed = json.loads(json.dumps(grant))
+        target = changed
+        for key in path[:-1]:
+            target = target[key]
+        target[path[-1]] = value
+        changed["event_sha256"] = learning_consent_event_sha256(changed)
+        assert not verify_learning_consent_history([changed])
+
+
+def test_v1_and_v2_events_cannot_be_mixed_in_one_immutable_chain() -> None:
+    legacy = _event(1, "grant")
+    v2_revoke = _v2_event(2, "revoke", legacy["event_sha256"])
+
+    assert not verify_learning_consent_history([legacy, v2_revoke])

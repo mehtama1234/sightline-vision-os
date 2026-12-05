@@ -11,6 +11,7 @@ from typing import Any, cast
 import jsonschema
 
 _CONSENT_SCOPE_FIELDS = (
+    "schema_version",
     "consent_id",
     "tenant_principal_id",
     "bundle_sha256",
@@ -20,20 +21,76 @@ _CONSENT_SCOPE_FIELDS = (
     "purpose",
     "policy_revision",
 )
-_CONSENT_SCHEMA_PATH = (
-    Path(__file__).resolve().parents[2] / "specs/contracts/learning-consent-event.schema.json"
-)
+_CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "specs/contracts"
+
+
+@lru_cache(maxsize=2)
+def _learning_consent_schema(schema_version: str) -> dict[str, Any]:
+    filenames = {
+        "learning-consent-event.v1": "learning-consent-event.schema.json",
+        "learning-consent-event.v2": "learning-consent-event-v2.schema.json",
+    }
+    try:
+        path = _CONTRACTS_DIR / filenames[schema_version]
+    except KeyError as exc:
+        raise jsonschema.ValidationError("Unsupported learning consent event version.") from exc
+    return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
 
 
 @lru_cache(maxsize=1)
-def _learning_consent_schema() -> dict[str, Any]:
-    return cast(dict[str, Any], json.loads(_CONSENT_SCHEMA_PATH.read_text(encoding="utf-8")))
+def _learning_data_handling_policy_schema() -> dict[str, Any]:
+    path = _CONTRACTS_DIR / "learning-data-handling-policy.schema.json"
+    return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
+
+
+def learning_data_handling_policy_sha256(policy: dict[str, Any]) -> str:
+    """Hash a policy snapshot, excluding its self-referential digest."""
+    payload = {key: value for key, value in policy.items() if key != "policy_sha256"}
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def verify_learning_data_handling_policy(
+    policy: dict[str, Any],
+    *,
+    tenant_principal_id: str,
+    controller_principal_id: str,
+    policy_revision: str,
+    use_scope: str,
+) -> bool:
+    """Check policy structure, canonical digest, and its consent binding."""
+    try:
+        jsonschema.validate(
+            policy,
+            _learning_data_handling_policy_schema(),
+            format_checker=jsonschema.FormatChecker(),
+        )
+    except jsonschema.ValidationError:
+        return False
+    return (
+        policy.get("policy_sha256") == learning_data_handling_policy_sha256(policy)
+        and policy.get("tenant_principal_id") == tenant_principal_id
+        and policy.get("controller_principal_id") == controller_principal_id
+        and policy.get("policy_revision") == policy_revision
+        and use_scope in policy.get("allowed_use_scopes", [])
+    )
 
 
 def validate_learning_consent_event(event: dict[str, Any]) -> None:
     """Validate an event against the versioned JSON Schema contract."""
-    schema = _learning_consent_schema()
+    schema_version = event.get("schema_version")
+    if not isinstance(schema_version, str):
+        raise jsonschema.ValidationError("Consent event schema_version is required.")
+    schema = _learning_consent_schema(schema_version)
     jsonschema.validate(event, schema, format_checker=jsonschema.FormatChecker())
+    if schema_version == "learning-consent-event.v2" and not verify_learning_data_handling_policy(
+        event["data_handling_policy"],
+        tenant_principal_id=str(event["tenant_principal_id"]),
+        controller_principal_id=str(event["actor_principal_id"]),
+        policy_revision=str(event["policy_revision"]),
+        use_scope=str(event["use_scope"]),
+    ):
+        raise jsonschema.ValidationError("Consent policy snapshot is invalid or mismatched.")
 
 
 def learning_consent_event_sha256(event: dict[str, Any]) -> str:
