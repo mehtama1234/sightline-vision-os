@@ -13,12 +13,12 @@
     "mypy": "Passed across 55 app/package source files.",
     "release_catalog": "Validated 28 evidence artifacts covering gates 1 through 7.",
     "postgres_dataset_storage": "Separately passed the consent and dataset PostgreSQL integration tests (2/2) on a disposable PostgreSQL 16 container backed by tmpfs; the full clean-clone suite skips opt-in Postgres tests unless SIGHTLINE_TEST_POSTGRES_URL is set.",
-    "hosted_ci": "GitHub Actions run 47523480111 passed Backend & Acceptance Invariants after adding the observability extra; the new consent/dataset PostgreSQL coverage was included. The exact Lumen baseline commit is reachable from private branch ci/fleet-interop-baseline and the fleet job progressed through Lumen checkout. Both Frontend & Playwright E2E and Source Compose Build & Fleet E2E then failed at Node dependency installation because pnpm could not authenticate to private signal-desk-ui. Workflow now has a fail-fast credential configuration step requiring the read-only SIGNAL_DESK_READ_TOKEN repository secret. The current commit with that step awaits hosted verification."
+    "hosted_ci": "Run 47523480111 passed Backend & Acceptance Invariants after adding the observability extra. It verified the Lumen baseline was fetchable after restoring commit 3d48a2d81c992d34fe869361601931e43ef1ec88 on the public branch ci/fleet-interop-baseline. Frontend and fleet jobs failed installing the private signal-desk-ui Git dependency. Follow-up run 47523722471 passed Backend & Acceptance Invariants; frontend and fleet jobs failed fast at the explicit credential guard because SIGNAL_DESK_READ_TOKEN is not configured. The fine-grained read-only token is required to continue hosted build and Playwright verification."
   },
   "limits": [
-    "This is a clean clone of the published feature branch and current-source locked verification; all hosted jobs do not yet pass.",
-    "The remaining hosted CI blocker is an absent read-only SIGNAL_DESK_READ_TOKEN repository secret with Contents:read access to private mehtama1234/signal-desk-ui.",
-    "The frontend and source fleet builds cannot progress until the repository secret exists; after it is added, the full hosted run must be observed again.",
+    "This is a clean clone of the published feature branch and current-source locked verification; frontend and source fleet hosted jobs are blocked.",
+    "Hosted frontend and fleet CI require a read-only SIGNAL_DESK_READ_TOKEN repository secret with Contents:read access to private mehtama1234/signal-desk-ui.",
+    "After the secret is set, hosted frontend, Playwright, and source fleet jobs must be rerun and pass.",
     "Release readiness remains incomplete until backend, frontend, and source fleet jobs all pass."
   ]
 }
