@@ -77,6 +77,11 @@
       "sha256": "e7d36a66d73a1fac971bf41138222066deacedad06d51cb834a5d3c16e06f13f"
     },
     {
+      "path": "docs/vision/evidence/gate5-learning-consent-contract-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "6cabb92d4221d1bb54ae6c6be44646c232eb35685d23ce2ba14f6880bc49447c"
+    },
+    {
       "path": "docs/vision/evidence/gate5-learning-loop-gap-current-source-2026-12-05.json",
       "gate": 5,
       "sha256": "3bfc9ba74972b3e73cbecb839a1911c88d6c4f10007faf13fd0efccec82e871e"
@@ -95,6 +100,11 @@
       "path": "docs/vision/evidence/gate7-current-source-locked-python-verification-2026-12-05.json",
       "gate": 7,
       "sha256": "68a0587b54a5857c9955a8984489ff9f1847db768137aab3399c952d58ab07a8"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-current-source-release-check-2026-12-05.json",
+      "gate": 7,
+      "sha256": "817ebf472cee55508c9c18ebe72870fcd7190046efd4afd014c6499064e841f9"
     },
     {
       "path": "docs/vision/evidence/gate7-release-evidence-catalog-current-source-2026-12-05.json",
