@@ -32,6 +32,11 @@
       "sha256": "4f17591a247af2ff5c11a622de1b5face32d48eb40ecbe812c67152884b37b77"
     },
     {
+      "path": "docs/vision/evidence/gate2-production-auth-default-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "72fc3ff7d1add1e2a696437bdc6eee2ce011d4241425c067e7d3c01daf37365c"
+    },
+    {
       "path": "docs/vision/evidence/gate2-review-idempotency-concurrent-replay-current-source-2026-12-05.json",
       "gate": 2,
       "sha256": "8530454d7e499060ad0fc71ec44ac4a324c6268a6ac6a4c4c04a52b48564b4c4"

@@ -367,6 +367,48 @@ def create_app(
 ) -> FastAPI:
     """Construct a configured Sightline Vision OS v2 FastAPI application."""
     resolved_mode = get_worker_mode(worker_mode)
+    runtime_environment = os.environ.get(
+        "SIGHTLINE_RUNTIME_ENVIRONMENT", "development"
+    ).strip().lower()
+    if runtime_environment not in {"development", "test", "production"}:
+        raise RuntimeError(
+            "SIGHTLINE_RUNTIME_ENVIRONMENT must be development, test, or production."
+        )
+    enforce_route_auth = os.environ.get("SIGHTLINE_ENFORCE_ROUTE_AUTH", "").strip().lower()
+    if enforce_route_auth and enforce_route_auth not in {"1", "true", "yes", "0", "false", "no"}:
+        raise RuntimeError("SIGHTLINE_ENFORCE_ROUTE_AUTH must be a boolean value when set.")
+    route_auth_token = os.environ.get("SIGHTLINE_API_ACCESS_TOKEN", "").strip()
+    route_principals_json = os.environ.get("SIGHTLINE_API_SERVICE_PRINCIPALS", "").strip()
+    if runtime_environment == "production" and enforce_route_auth in {"0", "false", "no"}:
+        raise RuntimeError("Production runtime cannot disable route authentication.")
+    if runtime_environment == "production" and not route_principals_json:
+        raise RuntimeError(
+            "Production runtime requires SIGHTLINE_API_SERVICE_PRINCIPALS with tenant-bound identities."
+        )
+    route_auth_enabled = enforce_route_auth in {"1", "true", "yes"} or (
+        runtime_environment == "production" and not enforce_route_auth
+    )
+    route_principal_registry: ServicePrincipalRegistry | None = None
+    if route_principals_json:
+        if route_auth_token:
+            raise RuntimeError(
+                "Configure SIGHTLINE_API_SERVICE_PRINCIPALS or SIGHTLINE_API_ACCESS_TOKEN, not both."
+            )
+        try:
+            route_principal_registry = ServicePrincipalRegistry.from_json(route_principals_json)
+        except ValueError as exc:
+            raise RuntimeError("SIGHTLINE_API_SERVICE_PRINCIPALS configuration is invalid.") from exc
+        if any(binding.tenant_principal_id is None for binding in route_principal_registry.bindings):
+            raise RuntimeError("Every Sightline API service principal must be bound to a tenant.")
+    if route_auth_enabled and route_principal_registry is None and (
+        len(route_auth_token) < 32 or route_auth_token != os.environ.get("SIGHTLINE_API_ACCESS_TOKEN", "")
+    ):
+        raise RuntimeError(
+            "Route-auth mode requires SIGHTLINE_API_SERVICE_PRINCIPALS or an explicit "
+            "SIGHTLINE_API_ACCESS_TOKEN of at least 32 characters."
+        )
+    if route_principal_registry is not None and not route_auth_enabled:
+        raise RuntimeError("SIGHTLINE_API_SERVICE_PRINCIPALS requires route authentication to be enabled.")
     configured_image_adapter_token = (
         image_adapter_token
         if image_adapter_token is not None
@@ -526,33 +568,6 @@ def create_app(
         verify_pipeline=verify_pipeline,
     )
 
-    enforce_route_auth = os.environ.get("SIGHTLINE_ENFORCE_ROUTE_AUTH", "").strip().lower()
-    if enforce_route_auth and enforce_route_auth not in {"1", "true", "yes", "0", "false", "no"}:
-        raise RuntimeError("SIGHTLINE_ENFORCE_ROUTE_AUTH must be a boolean value when set.")
-    route_auth_token = os.environ.get("SIGHTLINE_API_ACCESS_TOKEN", "").strip()
-    route_principals_json = os.environ.get("SIGHTLINE_API_SERVICE_PRINCIPALS", "").strip()
-    route_auth_enabled = enforce_route_auth in {"1", "true", "yes"}
-    route_principal_registry: ServicePrincipalRegistry | None = None
-    if route_principals_json:
-        if route_auth_token:
-            raise RuntimeError(
-                "Configure SIGHTLINE_API_SERVICE_PRINCIPALS or SIGHTLINE_API_ACCESS_TOKEN, not both."
-            )
-        try:
-            route_principal_registry = ServicePrincipalRegistry.from_json(route_principals_json)
-        except ValueError as exc:
-            raise RuntimeError("SIGHTLINE_API_SERVICE_PRINCIPALS configuration is invalid.") from exc
-        if any(binding.tenant_principal_id is None for binding in route_principal_registry.bindings):
-            raise RuntimeError("Every Sightline API service principal must be bound to a tenant.")
-    if route_auth_enabled and route_principal_registry is None and (
-        len(route_auth_token) < 32 or route_auth_token != os.environ.get("SIGHTLINE_API_ACCESS_TOKEN", "")
-    ):
-        raise RuntimeError(
-            "Route-auth mode requires SIGHTLINE_API_SERVICE_PRINCIPALS or an explicit "
-            "SIGHTLINE_API_ACCESS_TOKEN of at least 32 characters."
-        )
-    if route_principal_registry is not None and not route_auth_enabled:
-        raise RuntimeError("SIGHTLINE_API_SERVICE_PRINCIPALS requires SIGHTLINE_ENFORCE_ROUTE_AUTH=true.")
     if route_auth_enabled:
         protected_credentials = {
             configured_interop_token,

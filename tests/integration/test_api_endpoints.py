@@ -148,6 +148,44 @@ def test_strict_route_auth_perimeter_covers_api_except_explicit_public_metadata(
         assert websocket.receive_json()["safety_state"] == "NOMINAL"
 
 
+def test_production_profile_defaults_to_tenant_principal_route_auth(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("SIGHTLINE_RUNTIME_ENVIRONMENT", "production")
+    monkeypatch.delenv("SIGHTLINE_ENFORCE_ROUTE_AUTH", raising=False)
+    monkeypatch.delenv("SIGHTLINE_API_ACCESS_TOKEN", raising=False)
+    monkeypatch.delenv("SIGHTLINE_API_SERVICE_PRINCIPALS", raising=False)
+    database_path = tmp_path / "must-not-initialize.sqlite"
+    with pytest.raises(RuntimeError, match="requires SIGHTLINE_API_SERVICE_PRINCIPALS"):
+        create_app("mock", database_url=f"sqlite:///{database_path}")
+    assert not database_path.exists()
+
+    token = "production-runs-reader-principal-" + "p" * 40
+    monkeypatch.setenv(
+        "SIGHTLINE_API_SERVICE_PRINCIPALS",
+        json.dumps(
+            [
+                {
+                    "principal_id": "production-runs-reader",
+                    "tenant_principal_id": "tenant-production-a",
+                    "capabilities": ["runs:read"],
+                    "tokens": [token],
+                }
+            ]
+        ),
+    )
+    client = TestClient(create_app("mock", database_url="sqlite:///:memory:"))
+    assert client.get("/v1/health").status_code == 200
+    assert client.get("/v1/runs").status_code == 401
+    assert client.get(
+        "/v1/runs", headers={"Authorization": f"Bearer {token}"}
+    ).status_code == 200
+
+    monkeypatch.setenv("SIGHTLINE_ENFORCE_ROUTE_AUTH", "false")
+    with pytest.raises(RuntimeError, match="Production runtime cannot disable"):
+        create_app("mock", database_url="sqlite:///:memory:")
+
+
 def test_strict_route_auth_perimeter_denies_every_registered_private_http_route(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

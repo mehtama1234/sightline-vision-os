@@ -1,0 +1,34 @@
+{
+  "schema_version": "gate2-production-auth-profile-evidence-v1",
+  "recorded_at_utc": "2026-12-05T14:54:58Z",
+  "gate": "2-production-trust",
+  "scope": "Production runtime startup and route authentication defaults",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "head": "285e635cb9d4066b7feb801ccc11f4f6edba327c",
+    "working_tree_dirty": true
+  },
+  "implementation": {
+    "runtime_profile": "SIGHTLINE_RUNTIME_ENVIRONMENT accepts development, test, or production. The unset default is development and preserves existing local/demo compatibility.",
+    "production_default": "Production enables the all-private-route bearer perimeter when SIGHTLINE_ENFORCE_ROUTE_AUTH is unset. Explicit false is rejected.",
+    "principal_requirements": "Production requires SIGHTLINE_API_SERVICE_PRINCIPALS with every principal bound to a tenant; the coarse SIGHTLINE_API_ACCESS_TOKEN-only mode is not accepted.",
+    "startup_order": "Runtime profile, auth toggle, and tenant-bound principal map validate before storage initialization; route auth is active for all non-public /v1 and /v2 HTTP/WS handlers using the route capability registry.",
+    "public_routes": "GET /v1/health and GET /v1/research/trace/{product} remain public; existing route-level credentials and authorization continue to apply."
+  },
+  "verification": {
+    "integration": "Full suite includes regression tests proving production startup fails before SQLite database creation when the principal map is missing, authenticated runs:read succeeds with a tenant-bound principal, anonymous access is denied, health remains public, and explicit auth disable is rejected.",
+    "full_tests": "tests/ and specs/acceptance/: 219 passed, 6 skipped.",
+    "ruff": "Ruff across apps/packages/scripts/tests/specs/acceptance passed.",
+    "mypy": "Mypy across 56 app/package source files passed.",
+    "evidence_catalog": "40 prior artifacts validated; this artifact adds Gate 2 coverage to the 41-record catalog."
+  },
+  "limits": [
+    "The production runtime profile is implemented but has not been enabled in a deployed environment or verified with production secret provisioning.",
+    "Bearer principal configuration is static application configuration; external identity federation, secret rotation/audit, TLS/mTLS, ingress controls, and browser-session authentication remain open.",
+    "Tenant-bound API principals do not by themselves prove every storage, CAS, or object-store operation is tenant isolated."
+  ],
+  "preserved_state": {
+    "shared_fleet_services_running": 6,
+    "shared_fleet_volumes_touched": false
+  }
+}
