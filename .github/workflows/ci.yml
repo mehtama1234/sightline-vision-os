@@ -40,6 +40,8 @@ jobs:
         run: pytest specs/acceptance/test_v2_extensions.py -v
       - name: Run Backend Unit & Integration Tests
         run: pytest tests/ -v
+      - name: Validate release evidence catalog
+        run: python scripts/validate-release-evidence.py
       - name: Lint Python with Ruff
         run: ruff check packages apps tests specs/acceptance/test_v2_extensions.py
       - name: Typecheck Python with Mypy

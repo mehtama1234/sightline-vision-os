@@ -1,0 +1,20 @@
+{
+  "gate": 5,
+  "slice": "Learning-loop consent and evaluation gap assessment",
+  "recorded_at": "2026-12-05T12:01:57Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "d112d508df4ad19a51e7e5746e18001feb11f651",
+  "source_tree_dirty": true,
+  "verified_state": {
+    "automated_claims": "Remain draft-only until authenticated Meaning Review.",
+    "review_receipts": "Bind reviewer identity, decision, rationale, idempotency, receipt digest, tenant, and source lineage.",
+    "consent_ledger": "No consent grant/revocation model is persisted for a learning example.",
+    "dataset_admission": "No training or calibration dataset admission pipeline exists.",
+    "evaluation_rollback": "No versioned evaluation gate or rollback lineage blocks invalid examples from model updates."
+  },
+  "release_decision": "Gate 5 remains partial; reviewed evidence is not authorized for training or calibration use.",
+  "limits": [
+    "This artifact records a source-state gap, not consent or learning-loop capability.",
+    "Do not export Meaning Review receipts as training consent or enable data reuse without explicit tenant-scoped consent, policy revision binding, revocation semantics, versioned evaluation, and rollback evidence."
+  ]
+}

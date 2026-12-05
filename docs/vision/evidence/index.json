@@ -1,0 +1,105 @@
+{
+  "schema_version": "release-evidence-index.v1",
+  "artifacts": [
+    {
+      "path": "docs/vision/evidence/gate1-clean-snapshot-current-source-2026-12-05.json",
+      "gate": 1,
+      "sha256": "e3f37d512f5b91d18ae3f25e6966f73a3d9cfab01e2b2fb8e5f984041070e98e"
+    },
+    {
+      "path": "docs/vision/evidence/gate1-compose-current-source-2026-12-05.json",
+      "gate": 1,
+      "sha256": "8aca882d1f11bd50df3b379f54796b35de29c3138430acf1626046411dc91628"
+    },
+    {
+      "path": "docs/vision/evidence/gate1-cross-service-otel-2026-12-05.json",
+      "gate": 1,
+      "sha256": "ca496398f579f4643f2715e4d3e00a26dc229630c952b6f1ddae8e32aa5b5b29"
+    },
+    {
+      "path": "docs/vision/evidence/gate1-isolated-compose-current-source-2026-12-05.json",
+      "gate": 1,
+      "sha256": "95f15ad0387b78106632f5b205d4cd46321a09dd861f10adea2f4a565f6fdf3a"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-atomic-global-key-collisions-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "195e56e1fcefa6faf7dd73df126a4403ec8399deb4c46177a85f5fb2da097470"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-product-input-ownership-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "4f17591a247af2ff5c11a622de1b5face32d48eb40ecbe812c67152884b37b77"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-review-idempotency-concurrent-replay-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "8530454d7e499060ad0fc71ec44ac4a324c6268a6ac6a4c4c04a52b48564b4c4"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-route-auth-perimeter-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "3d998156a5de960bf4fb8bcf48d7ac48eca212c7e1a8e953cb0bde72b30bfe1d"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-scoped-service-principals-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "020b6eade5f2031680a59cae604cb00c7b75c009a7c84e69080698acd8520002"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-tenant-assets-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "21c64670b000723c92327e5b8770c2ded749955707516dc28cc8100b3b53c94d"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-tenant-runs-reviews-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "f4a07aa52bb57bf68e6551944d786ea7e7b56d30887130b1fbad8f1f29eb0237"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-tenant-scoped-review-idempotency-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "46ad28919cd94a929cc895725169708e13f7a701d988271cf89e685e5735b8c1"
+    },
+    {
+      "path": "docs/vision/evidence/gate3-postgres-s3-recovery-drill-current-source-2026-12-05.json",
+      "gate": 3,
+      "sha256": "c5b2a9e93d9703e2d80e1b3254a8cdb761696b2196b79fcc43ff6b640f33f0d1"
+    },
+    {
+      "path": "docs/vision/evidence/gate3-sightline-full-evidence-restore-current-source-2026-12-05.json",
+      "gate": 3,
+      "sha256": "a93e16863fc2d439bcb72cc6afee18da1a5cb093316f7501da2df31961c93a74"
+    },
+    {
+      "path": "docs/vision/evidence/gate4-gpu-event-chain-current-source-2026-12-05.json",
+      "gate": 4,
+      "sha256": "e7d36a66d73a1fac971bf41138222066deacedad06d51cb834a5d3c16e06f13f"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-learning-loop-gap-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "3bfc9ba74972b3e73cbecb839a1911c88d6c4f10007faf13fd0efccec82e871e"
+    },
+    {
+      "path": "docs/vision/evidence/gate6-lumen-outage-current-source-2026-12-05.json",
+      "gate": 6,
+      "sha256": "39119409a8706eaf1205a7f76b9cb5538db11850bbda3450a190f78c52676e8c"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-current-source-clean-snapshot-2026-12-05.json",
+      "gate": 7,
+      "sha256": "f96afdbc9177b020c5840cc55f937fd391b7956bf7bb0373ac897a424ecc38be"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-current-source-locked-python-verification-2026-12-05.json",
+      "gate": 7,
+      "sha256": "68a0587b54a5857c9955a8984489ff9f1847db768137aab3399c952d58ab07a8"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-release-evidence-catalog-current-source-2026-12-05.json",
+      "gate": 7,
+      "sha256": "17bf59eac8120484186bb7f118cdfc43aa03c71ac6213cf81672e4f77eb16316"
+    }
+  ]
+}

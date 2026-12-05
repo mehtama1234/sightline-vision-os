@@ -1,4 +1,5 @@
 {
+  "gate": 1,
   "evidence_version": 1,
   "collector_protocol": "OTLP/HTTP protobuf",
   "collector_endpoint_path": "/v1/traces",
