@@ -230,6 +230,19 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
         headers={"Authorization": f"Bearer {reader_token}"},
     )
     assert other_tenant_evaluation.status_code == 404
+    with monkeypatch.context() as source_unavailable:
+        source_unavailable.setattr(
+            application.state.cas_store,
+            "verify",
+            lambda _digest, tenant_principal_id=None: False,
+        )
+        missing_source_evaluation = client.post(
+            "/v1/learning/evaluations",
+            json={**evaluation_request, "evaluation_id": "evaluation-missing-source"},
+            headers=perimeter_headers,
+        )
+        assert missing_source_evaluation.status_code == 404
+        assert "not available" in missing_source_evaluation.json()["detail"]
 
     replay = client.post("/v1/learning/consents", json=grant_request, headers=grant_headers)
     assert replay.status_code == 200

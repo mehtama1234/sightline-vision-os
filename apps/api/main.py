@@ -745,6 +745,12 @@ def create_app(
             or not bundle.get("c2pa_verified")
         ):
             raise HTTPException(status_code=409, detail="Consent requires a passing, tenant-owned Verify run.")
+        source_asset_sha256 = bundle.get("input_sha256")
+        if not isinstance(source_asset_sha256, str):
+            raise HTTPException(status_code=409, detail="Stored bundle has no source asset digest.")
+        require_tenant_owned_asset(
+            source_asset_sha256, tenant_principal_id=tenant_principal_id
+        )
         claims = bundle.get("grounded_claims")
         claim = next(
             (item for item in claims if isinstance(item, dict) and item.get("claim_id") == claim_id),

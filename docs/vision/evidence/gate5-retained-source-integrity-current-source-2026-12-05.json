@@ -1,0 +1,25 @@
+{
+  "gate": 5,
+  "slice": "Recheck source CAS availability and integrity before learning actions",
+  "recorded_at": "2026-12-05T13:54:32Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "d87a1163f118d14e36f7ba9b078ff6a8a96e0d3a",
+  "source_tree_dirty": true,
+  "implementation": {
+    "enforcement": "approved_consent_lineage now resolves the Verify bundle input asset under the authenticated tenant and calls the content-address store integrity verifier. Consent grant, dataset admission, and each evaluation's current review resolution use this shared check.",
+    "deny_behavior": "Missing tenant-owned source metadata/bytes are denied; content integrity failure is denied. The evaluation integration test forces a failed CAS verification and proves the record is not accepted.",
+    "scope": "This confirms source availability and digest integrity at the time of a learning action; it does not implement retention duration, expiration, deletion, or legal-basis policy."
+  },
+  "verification": {
+    "focused_integration": "Authenticated consent/admission/evaluation flow passed; a retained-source verification failure denied a new evaluation. SQLite/CAS restore integration also passed.",
+    "full_suite": "214 passed, 6 opt-in skips.",
+    "ruff": "Passed across apps, packages, scripts, and tests.",
+    "mypy": "Passed across 56 app/package source files.",
+    "release_catalog": "Validated 34 existing evidence artifacts across gates 1-7 before this record was added."
+  },
+  "limits": [
+    "No source retention period, deletion workflow, or policy registry is implemented.",
+    "An integrity check cannot prove lawful collection or correct source labeling.",
+    "No training, model promotion, rollback, or forgetting path consumes the dataset."
+  ]
+}

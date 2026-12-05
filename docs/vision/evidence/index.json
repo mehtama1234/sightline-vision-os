@@ -127,6 +127,11 @@
       "sha256": "3bfc9ba74972b3e73cbecb839a1911c88d6c4f10007faf13fd0efccec82e871e"
     },
     {
+      "path": "docs/vision/evidence/gate5-retained-source-integrity-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "a2bff9ff3675b776dd450319cb13dd9e58b1f962c4e7d712a913c065a962c20d"
+    },
+    {
       "path": "docs/vision/evidence/gate6-lumen-outage-current-source-2026-12-05.json",
       "gate": 6,
       "sha256": "39119409a8706eaf1205a7f76b9cb5538db11850bbda3450a190f78c52676e8c"
