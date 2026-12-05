@@ -1,0 +1,24 @@
+{
+  "gate": 7,
+  "slice": "Clean clone and locked verification of published Gate 5 source",
+  "recorded_at": "2026-12-05T13:07:00Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "a89fbbb8b65e199e459358a19ec67828f477bcaa",
+  "source_tree_dirty": false,
+  "verification": {
+    "checkout": "Cloned branch feat/unified-fleet-bridge-ui from the published origin and verified its HEAD exactly matched a89fbbb8b65e199e459358a19ec67828f477bcaa. The Git worktree was clean before and after verification.",
+    "python_environment": "uv sync --locked --all-extras installed the locked CPython 3.12 environment from a fresh checkout.",
+    "tests": "Full suite passed: 205 passed, 5 opt-in skips.",
+    "ruff": "ruff check apps packages scripts tests passed.",
+    "mypy": "Passed across 55 app/package source files.",
+    "release_catalog": "Validated 28 evidence artifacts covering gates 1 through 7.",
+    "postgres_dataset_storage": "Separately passed the consent and dataset PostgreSQL integration tests (2/2) on a disposable PostgreSQL 16 container backed by tmpfs; the full clean-clone suite skips opt-in Postgres tests unless SIGHTLINE_TEST_POSTGRES_URL is set.",
+    "hosted_ci": "GitHub Actions run 47523153252 ultimately failed in three jobs. Backend tests stopped at collection because CI installed [dev,postgres] but tests import opentelemetry.sdk from the optional observability extra. Fleet checkout failed because pinned Lumen commit 3d48a2d81c992d34fe869361601931e43ef1ec88 was no longer reachable from the remote repository. Frontend dependency installation failed because the workflow cannot authenticate to private signal-desk-ui. The exact Lumen baseline was restored to a private branch ci/fleet-interop-baseline; ci.yml now installs the observability extra in backend and frontend jobs. These fixes await the next hosted run."
+  },
+  "limits": [
+    "This is a clean clone of the published feature branch and current-source locked verification, not proof that all hosted CI jobs pass.",
+    "Hosted frontend CI still requires an authorized credential or supported dependency publication path for private signal-desk-ui.",
+    "The latest hosted run failed on missing observability dependencies and an unreachable Lumen ref; both have been corrected locally, pushed changes are awaiting verification.",
+    "Release readiness remains incomplete until the hosted backend, frontend, and source fleet jobs all pass."
+  ]
+}
