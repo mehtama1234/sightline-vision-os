@@ -139,7 +139,7 @@
     {
       "path": "docs/vision/evidence/gate7-published-branch-clean-clone-2026-12-05.json",
       "gate": 7,
-      "sha256": "1bfe2485ed3cb1aac0ff911cba4370a3342f250452c64366ced15fc805ea40b3"
+      "sha256": "bdffece34bd7d5468d58cae8986cb0012877c7291125a8bcc26bb304d08d46db"
     },
     {
       "path": "docs/vision/evidence/gate7-release-evidence-catalog-current-source-2026-12-05.json",
