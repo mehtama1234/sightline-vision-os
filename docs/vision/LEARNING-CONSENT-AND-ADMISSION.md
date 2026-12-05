@@ -38,6 +38,10 @@ The SQLite and PostgreSQL repositories persist these events in a tenant-partitio
 - Evaluation thresholds are non-compensatory. A strong aggregate score cannot override any failed safety, provenance, consent, privacy, or subgroup threshold.
 - Dataset revisions and model evaluations are immutable and record parent revisions so a rollback points to a previously evaluated model and dataset state.
 
+## Versioned policy evolution
+
+`specs/ADRs/ADR-006-versioned-learning-data-handling-policy.md` defines the compatibility path for the remaining privacy gate. Existing v1 consent histories remain immutable and readable, while new learning use must move through a v2 consent that embeds a canonical tenant-controller policy snapshot. V1 authorization will not be silently reinterpreted as permission to create policy-bound learning payloads. Expiry will block future learning use; source deletion remains a separate tenant-authorized retention workflow. A policy digest does not prove that redaction or differential privacy ran, so payload materialization and model activation stay disabled until transformation and runner evidence exists.
+
 ## Current implementation and remaining work
 
 The event schema, history verifier, append-only SQLite/PostgreSQL persistence, and authenticated tenant consent/revocation API bind grants to stored run, bundle, claim, and approved review lineage. Dataset revision admission now has a versioned manifest schema, canonical digest and parent-chain checks, and tenant-scoped append-only SQLite/PostgreSQL tables. The API requires active consent and rechecks the current review receipt before adding a revision; deterministic idempotency, tenant isolation, reads, and revoked-consent denial have end-to-end coverage. The source record is lineage-only: no example payload is exported or transformed, and no training/calibration, evaluation, or model update path consumes it. Model changes therefore remain disabled.
