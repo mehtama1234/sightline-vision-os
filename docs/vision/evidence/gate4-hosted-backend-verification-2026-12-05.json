@@ -1,0 +1,39 @@
+{
+  "schema_version": "gate4-hosted-backend-verification-v1",
+  "recorded_at_utc": "2026-12-05T20:36:49Z",
+  "gate": "4-worker-control-plane",
+  "scope": "Hosted verification of telemetry, signed settlements, and GPU admission accounting",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "branch": "feat/unified-fleet-bridge-ui",
+    "head_commit": "b4a43abe72dc7de5d095d150e5b806fa215649d4",
+    "working_tree_dirty": false,
+    "workflow_run_id": 47564369967,
+    "workflow_run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47564369967",
+    "event": "pull_request"
+  },
+  "verification": {
+    "workflow": "Sightline Vision OS CI / Backend & Acceptance Invariants",
+    "commands": [
+      "pytest specs/acceptance/test_invariants.py -v",
+      "pytest specs/acceptance/test_v2_extensions.py -v",
+      "pytest tests/ -v",
+      "python scripts/fleet-postgres-s3-recovery-drill.py",
+      "python scripts/validate-release-evidence.py",
+      "ruff check packages apps tests specs/acceptance/test_v2_extensions.py",
+      "mypy packages apps"
+    ],
+    "acceptance_invariants": "8 passed",
+    "v2_extension_acceptance": "8 passed",
+    "backend_tests": "221 passed in 12.93 seconds, including configured PostgreSQL integration",
+    "postgres_s3_recovery_drill": "passed",
+    "release_evidence_catalog": "51 artifacts validated across gates 1-7 at this source commit",
+    "ruff": "passed",
+    "mypy": "passed"
+  },
+  "limits": [
+    "This hosted run verifies backend telemetry, receipt persistence, and admission-accounting code included in the published source commit; it does not demonstrate actual GPU provider execution or invoice reconciliation.",
+    "The frontend and joined Compose jobs stopped before tests at the private Signal Desk dependency preflight because SIGNAL_DESK_READ_TOKEN was not configured."
+  ],
+  "release_status": "hosted_backend_gate_passed_provider_execution_and_full_fleet_release_open"
+}

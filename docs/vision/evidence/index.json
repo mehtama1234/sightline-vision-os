@@ -87,6 +87,11 @@
       "sha256": "e7d36a66d73a1fac971bf41138222066deacedad06d51cb834a5d3c16e06f13f"
     },
     {
+      "path": "docs/vision/evidence/gate4-hosted-backend-verification-2026-12-05.json",
+      "gate": 4,
+      "sha256": "bea4cd7d179d440a622920f9383d862d184c62002b82acd4506df5a20f463e3d"
+    },
+    {
       "path": "docs/vision/evidence/gate4-job-telemetry-api-2026-12-05.json",
       "gate": 4,
       "sha256": "804a0b1b0dd95c62fa633a60f4dca4b652259087a58e7187aaac987407046240"
