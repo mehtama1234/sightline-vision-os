@@ -6,11 +6,11 @@
   "repository_head": "469a9fd22a343359bb029f4642ec7a19647ef2f5",
   "source_tree_dirty": true,
   "verification": {
-    "registry": "SQLite and PostgreSQL now store canonical policy snapshots under (tenant_principal_id, policy_revision); exact replays are idempotent, cross-tenant revision strings are independent, and altered content under an existing tenant revision returns a conflict.",
+    "registry": "SQLite and PostgreSQL now store canonical policy snapshots under (tenant_principal_id, policy_revision). Exact replay, cross-tenant namespace, conflicting content, and immutable-row behavior are verified by SQLite tests. The v2 consent path exercised registration against PostgreSQL in the recovery drill; an opt-in Postgres integration test now asserts replay, conflict, and the append-only trigger but could not run locally because SIGHTLINE_TEST_POSTGRES_URL was unset.",
     "immutability": "Both schemas reject policy row UPDATE and DELETE. Existing consent/dataset/evidence rows are not rewritten.",
     "v2_grants": "Validated v2 grant policy snapshots are registered before grant persistence; idempotent grant replay also ensures the prior policy snapshot is registered. Registry conflicts return HTTP 409.",
     "focused_tests": "Consent storage and v2 API integration tests: 6 passed, including idempotency, tenant scope, immutable row trigger, and changed-policy revision conflict.",
-    "full_tests": "tests/ and specs/acceptance/: 218 passed, 6 skipped.",
+    "full_tests": "tests/ and specs/acceptance/: 218 passed, 6 skipped; opt-in PostgreSQL consent integration was among the environment-gated cases.",
     "ruff": "Ruff check on all changed Python files passed.",
     "mypy": "Mypy on packages/storage/repository.py and apps/api/main.py passed.",
     "recovery": "PostgreSQL 16 + Moto S3 recovery drill passed after registry wiring; restored one object, bundle, review, consent tip, dataset revision, and evaluation. Corrupt object failed closed and modified signed-manifest payload was rejected.",
