@@ -53,6 +53,8 @@ def _valid_manifest() -> dict[str, Any]:
                 "consent_tip_sha256": "e" * 64,
                 "dataset_id": "dataset-restore-001",
                 "dataset_revision_tip_sha256": "f" * 64,
+                "evaluation_id": "evaluation-restore-001",
+                "evaluation_result_sha256": "9" * 64,
             },
         },
     }
@@ -74,6 +76,7 @@ def test_backup_manifest_contract_accepts_canonical_envelope() -> None:
         lambda value: value["payload"].update(manifest_version="unknown-v9"),
         lambda value: value["payload"]["source"].update(revision="not-a-git-revision"),
         lambda value: value["payload"]["evidence_anchor"].update(consent_tip_sha256="bad"),
+        lambda value: value["payload"]["evidence_anchor"].pop("evaluation_result_sha256"),
         lambda value: value["payload"].update(created_at="not-a-time"),
     ],
 )

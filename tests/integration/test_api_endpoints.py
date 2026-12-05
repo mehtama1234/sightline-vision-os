@@ -455,6 +455,8 @@ def test_sqlite_and_cas_backup_restore_preserves_verified_evidence_chain(
                         "learning:consent",
                         "learning:dataset:admit",
                         "learning:dataset:read",
+                        "learning:evaluation:record",
+                        "learning:evaluation:read",
                     ],
                     "tokens": [controller_token],
                 }
@@ -544,6 +546,32 @@ def test_sqlite_and_cas_backup_restore_preserves_verified_evidence_chain(
     assert admission_response.status_code == 200, admission_response.text
     admitted_revision = admission_response.json()["revision"]
     assert admitted_revision["source"]["consent_event_sha256"] == consent_grant["event_sha256"]
+    evaluation_response = source_client.post(
+        "/v1/learning/evaluations",
+        json={
+            "evaluation_id": "backup-restore-evaluation-001",
+            "dataset_id": "recovery-dataset",
+            "dataset_revision_sha256": admitted_revision["manifest_sha256"],
+            "candidate_model_sha256": "d" * 64,
+            "baseline_model_sha256": "e" * 64,
+            "suite_revision": "restore-suite-v1",
+            "runner_image_sha256": "f" * 64,
+            "gate_results": [
+                {
+                    "invariant_id": invariant_id,
+                    "passed": True,
+                    "gate_status": "PASS",
+                    "metric_digest": "a" * 64,
+                }
+                for invariant_id in range(1, 9)
+            ],
+            "decision": "PASS",
+            "created_at": "2026-12-05T13:00:00Z",
+        },
+        headers=controller_headers,
+    )
+    assert evaluation_response.status_code == 200, evaluation_response.text
+    evaluation_result = evaluation_response.json()["evaluation"]
     revoke_response = source_client.post(
         "/v1/learning/consents/backup-restore-consent-001/revoke",
         headers={**controller_headers, "Idempotency-Key": "backup-restore-revoke-key-001"},
@@ -603,6 +631,11 @@ def test_sqlite_and_cas_backup_restore_preserves_verified_evidence_chain(
     )
     assert restored_dataset.status_code == 200, restored_dataset.text
     assert restored_dataset.json()["revisions"] == [admitted_revision]
+    restored_evaluation = restored_client.get(
+        "/v1/learning/evaluations/backup-restore-evaluation-001", headers=controller_headers
+    )
+    assert restored_evaluation.status_code == 200, restored_evaluation.text
+    assert restored_evaluation.json()["evaluation"] == evaluation_result
     blocked_admission = restored_client.post(
         "/v1/learning/datasets/recovery-dataset/revisions",
         json={"consent_id": "backup-restore-consent-001"},

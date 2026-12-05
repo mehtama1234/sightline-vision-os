@@ -179,6 +179,8 @@ def main() -> None:
                                 "learning:consent",
                                 "learning:dataset:admit",
                                 "learning:dataset:read",
+                                "learning:evaluation:record",
+                                "learning:evaluation:read",
                             ],
                             "tokens": [controller_token],
                         }
@@ -261,6 +263,31 @@ def main() -> None:
             )
             assert admission.status_code == 200, admission.text
             dataset_revision = admission.json()["revision"]
+            evaluation_request = {
+                "evaluation_id": "postgres-s3-recovery-evaluation",
+                "dataset_id": "recovery-dataset",
+                "dataset_revision_sha256": dataset_revision["manifest_sha256"],
+                "candidate_model_sha256": "d" * 64,
+                "baseline_model_sha256": "e" * 64,
+                "suite_revision": "recovery-suite-v1",
+                "runner_image_sha256": "f" * 64,
+                "gate_results": [
+                    {
+                        "invariant_id": invariant_id,
+                        "passed": True,
+                        "gate_status": "PASS",
+                        "metric_digest": "a" * 64,
+                    }
+                    for invariant_id in range(1, 9)
+                ],
+                "decision": "PASS",
+                "created_at": datetime.now(UTC).isoformat(),
+            }
+            evaluation_response = source.post(
+                "/v1/learning/evaluations", json=evaluation_request, headers=api_headers
+            )
+            assert evaluation_response.status_code == 200, evaluation_response.text
+            evaluation_result = evaluation_response.json()["evaluation"]
             revocation = source.post(
                 "/v1/learning/consents/postgres-s3-recovery-consent/revoke",
                 headers={**api_headers, "Idempotency-Key": "postgres-s3-consent-revoke-001"},
@@ -369,6 +396,8 @@ def main() -> None:
                 "consent_tip_sha256": consent_revoke["event_sha256"],
                 "dataset_id": "recovery-dataset",
                 "dataset_revision_tip_sha256": dataset_revision["manifest_sha256"],
+                "evaluation_id": evaluation_result["evaluation_id"],
+                "evaluation_result_sha256": evaluation_result["result_sha256"],
             },
         }
         signing_key = Ed25519PrivateKey.generate()
@@ -488,6 +517,15 @@ def main() -> None:
             )
             assert restored_dataset.status_code == 200, restored_dataset.text
             assert restored_dataset.json()["revisions"] == [dataset_revision]
+            restored_evaluation = restored.get(
+                "/v1/learning/evaluations/postgres-s3-recovery-evaluation", headers=api_headers
+            )
+            assert restored_evaluation.status_code == 200, restored_evaluation.text
+            assert restored_evaluation.json()["evaluation"] == evaluation_result
+            assert (
+                restored_envelope["payload"]["evidence_anchor"]["evaluation_result_sha256"]
+                == restored_evaluation.json()["evaluation"]["result_sha256"]
+            )
             assert (
                 restored_envelope["payload"]["evidence_anchor"]["consent_tip_sha256"]
                 == restored_consent.json()["events"][-1]["event_sha256"]
@@ -535,6 +573,7 @@ def main() -> None:
                     "restored_review_id": receipt["review_id"],
                     "restored_consent_tip_sha256": consent_revoke["event_sha256"],
                     "restored_dataset_revision_sha256": dataset_revision["manifest_sha256"],
+                    "restored_evaluation_sha256": evaluation_result["result_sha256"],
                     "corrupt_object": "failed closed",
                     "signed_manifest": "verified; modified payload rejected",
                     "manifest_sha256": _sha256_file(manifest_path),

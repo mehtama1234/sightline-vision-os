@@ -112,6 +112,11 @@
       "sha256": "fdb234ab512fd2a6bcf85bd2c5a7f885d1788665ce0bbd2b6c0c00b7ca530bbe"
     },
     {
+      "path": "docs/vision/evidence/gate5-evaluation-recovery-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "431fe6612b3a45599a97407fa943b0bf2abcd36c160448582029134db8c56208"
+    },
+    {
       "path": "docs/vision/evidence/gate5-learning-consent-contract-current-source-2026-12-05.json",
       "gate": 5,
       "sha256": "a6392b2c1cfea16d480238603f473d401e9ec2e3ed0fb779d9a8f8b800018318"

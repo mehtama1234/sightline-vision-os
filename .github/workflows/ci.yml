@@ -31,7 +31,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install Python dependencies
-        run: python -m pip install --upgrade pip && pip install -e ".[dev,postgres,observability]"
+        run: python -m pip install --upgrade pip && pip install -e ".[dev,postgres,observability,recovery]"
       - name: Require Postgres integration endpoint
         run: test -n "$SIGHTLINE_TEST_POSTGRES_URL"
       - name: Run Non-Negotiable Acceptance Invariants
@@ -40,6 +40,8 @@ jobs:
         run: pytest specs/acceptance/test_v2_extensions.py -v
       - name: Run Backend Unit & Integration Tests
         run: pytest tests/ -v
+      - name: Run isolated PostgreSQL and S3-compatible recovery drill
+        run: python scripts/fleet-postgres-s3-recovery-drill.py
       - name: Validate release evidence catalog
         run: python scripts/validate-release-evidence.py
       - name: Lint Python with Ruff

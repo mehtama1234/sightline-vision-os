@@ -93,7 +93,13 @@
             "consent_id": { "type": "string", "minLength": 1, "maxLength": 128 },
             "consent_tip_sha256": { "$ref": "#/$defs/sha256" },
             "dataset_id": { "type": "string", "minLength": 1, "maxLength": 128 },
-            "dataset_revision_tip_sha256": { "$ref": "#/$defs/sha256" }
+            "dataset_revision_tip_sha256": { "$ref": "#/$defs/sha256" },
+            "evaluation_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "evaluation_result_sha256": { "$ref": "#/$defs/sha256" }
+          },
+          "dependentRequired": {
+            "evaluation_id": ["evaluation_result_sha256"],
+            "evaluation_result_sha256": ["evaluation_id"]
           }
         }
       }
