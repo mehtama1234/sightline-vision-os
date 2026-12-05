@@ -10,6 +10,8 @@ from typing import Any, cast
 
 import jsonschema
 
+from packages.core.learning_consent import verify_learning_consent_history
+
 _SCHEMA_PATH = (
     Path(__file__).resolve().parents[2] / "specs/contracts/learning-dataset-revision.schema.json"
 )
@@ -54,6 +56,45 @@ def verify_learning_dataset_history(manifests: list[dict[str, Any]]) -> bool:
         ):
             return False
         previous = str(manifest["manifest_sha256"])
+    return True
+
+
+def verify_learning_dataset_evaluation_eligibility(
+    manifests: list[dict[str, Any]],
+    consent_histories: dict[str, list[dict[str, Any]]],
+    current_review_receipts: dict[str, str],
+    *,
+    tenant_principal_id: str,
+) -> bool:
+    """Fail closed unless every admitted source remains consented and currently reviewed.
+
+    `current_review_receipts` must contain only the latest approved, tenant-owned
+    receipt digest for each consent ID. This helper validates supplied state; it does
+    not load or authenticate that state itself.
+    """
+    if not manifests or not verify_learning_dataset_history(manifests):
+        return False
+    if any(item.get("tenant_principal_id") != tenant_principal_id for item in manifests):
+        return False
+    for manifest in manifests:
+        source = manifest["source"]
+        consent_id = source["consent_id"]
+        history = consent_histories.get(consent_id)
+        if not history or not verify_learning_consent_history(history):
+            return False
+        grant = history[0]
+        if (
+            grant.get("consent_id") != consent_id
+            or grant.get("tenant_principal_id") != tenant_principal_id
+            or grant.get("event_sha256") != source["consent_event_sha256"]
+            or grant.get("bundle_sha256") != source["bundle_sha256"]
+            or grant.get("claim_id") != source["claim_id"]
+            or grant.get("review_receipt_sha256") != source["review_receipt_sha256"]
+            or current_review_receipts.get(consent_id) != source["review_receipt_sha256"]
+            or grant.get("use_scope") != manifest["use_scope"]
+            or grant.get("policy_revision") != manifest["policy_revision"]
+        ):
+            return False
     return True
 
 

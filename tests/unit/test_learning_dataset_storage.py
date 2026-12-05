@@ -8,8 +8,10 @@ from typing import Any
 
 import pytest
 
+from packages.core.learning_consent import learning_consent_event_sha256
 from packages.core.learning_dataset import (
     learning_dataset_revision_sha256,
+    verify_learning_dataset_evaluation_eligibility,
     verify_learning_dataset_history,
 )
 from packages.storage.repository import SqliteRepository
@@ -39,6 +41,49 @@ def _manifest(revision: int, parent: str | None = None) -> dict[str, Any]:
     }
     manifest["manifest_sha256"] = learning_dataset_revision_sha256(manifest)
     return manifest
+
+
+def _eligible_fixture(*, revoke: bool = False) -> tuple[
+    list[dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, str]
+]:
+    manifest = _manifest(1)
+    grant: dict[str, Any] = {
+        "schema_version": "learning-consent-event.v1",
+        "consent_id": "consent-storage-01",
+        "event_id": "consent-event-1",
+        "event_index": 1,
+        "event_type": "grant",
+        "tenant_principal_id": "tenant-storage-a",
+        "bundle_sha256": "b" * 64,
+        "claim_id": "claim-storage-01",
+        "review_receipt_sha256": "c" * 64,
+        "use_scope": "training",
+        "purpose": "Train reviewed claim examples",
+        "policy_revision": "policy-v1",
+        "actor_principal_id": "tenant-data-owner",
+        "occurred_at": "2026-12-05T12:00:01Z",
+        "previous_event_sha256": None,
+        "event_sha256": "0" * 64,
+    }
+    grant["event_sha256"] = learning_consent_event_sha256(grant)
+    manifest["source"]["consent_event_sha256"] = grant["event_sha256"]
+    manifest["manifest_sha256"] = learning_dataset_revision_sha256(manifest)
+    history = [grant]
+    if revoke:
+        revoke_event = {**grant}
+        revoke_event.update(
+            {
+                "event_id": "consent-event-2",
+                "event_index": 2,
+                "event_type": "revoke",
+                "occurred_at": "2026-12-05T12:00:02Z",
+                "previous_event_sha256": grant["event_sha256"],
+                "event_sha256": "0" * 64,
+            }
+        )
+        revoke_event["event_sha256"] = learning_consent_event_sha256(revoke_event)
+        history.append(revoke_event)
+    return [manifest], {"consent-storage-01": history}, {"consent-storage-01": "c" * 64}
 
 
 def test_sqlite_dataset_revision_chain_is_tenant_scoped_and_idempotent(tmp_path: Path) -> None:
@@ -71,3 +116,26 @@ def test_dataset_history_rejects_digest_and_sequence_mutations() -> None:
     second = _manifest(2, first["manifest_sha256"])
     assert not verify_learning_dataset_history([{**first, "manifest_sha256": "d" * 64}])
     assert not verify_learning_dataset_history([first, {**second, "revision": 3}])
+
+
+def test_dataset_evaluation_eligibility_requires_active_matching_consent() -> None:
+    manifests, histories, reviews = _eligible_fixture()
+    assert verify_learning_dataset_evaluation_eligibility(
+        manifests, histories, reviews, tenant_principal_id="tenant-storage-a"
+    )
+    revoked_manifests, revoked_histories, revoked_reviews = _eligible_fixture(revoke=True)
+    assert not verify_learning_dataset_evaluation_eligibility(
+        revoked_manifests, revoked_histories, revoked_reviews,
+        tenant_principal_id="tenant-storage-a",
+    )
+
+
+def test_dataset_evaluation_eligibility_rejects_changed_review_and_tenant() -> None:
+    manifests, histories, reviews = _eligible_fixture()
+    changed_review = {"consent-storage-01": "d" * 64}
+    assert not verify_learning_dataset_evaluation_eligibility(
+        manifests, histories, changed_review, tenant_principal_id="tenant-storage-a"
+    )
+    assert not verify_learning_dataset_evaluation_eligibility(
+        manifests, histories, reviews, tenant_principal_id="tenant-storage-b"
+    )
