@@ -1,0 +1,20 @@
+{
+  "gate": 7,
+  "slice": "Hosted backend release verification after retained-source integrity",
+  "recorded_at": "2026-12-05T14:03:34Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "12ce860c68f05ca555f5b77a5c52b3d87ee1957a",
+  "workflow_run": 47527611722,
+  "verification": {
+    "backend_acceptance": "Passed on GitHub Actions, including acceptance invariants, extension acceptance tests, backend unit/integration suite, PostgreSQL integration, and isolated PostgreSQL/S3-compatible recovery drill.",
+    "release_evidence_catalog": "Passed.",
+    "ruff": "Passed.",
+    "mypy": "Passed.",
+    "frontend_playwright": "Stopped at Configure private Signal Desk dependency access; all later install/build/browser steps were skipped.",
+    "source_compose_fleet": "Stopped at Configure private Signal Desk dependency access; all later install/build/fleet/browser steps were skipped."
+  },
+  "limits": [
+    "Hosted frontend, Playwright, and current-source Compose fleet verification remain unproven until the SIGNAL_DESK_READ_TOKEN repository secret grants read-only Contents access to private mehtama1234/signal-desk-ui and the failed jobs are rerun.",
+    "This CI result does not close all seven platform gates or establish production operations."
+  ]
+}
