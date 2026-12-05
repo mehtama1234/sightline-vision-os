@@ -1,0 +1,32 @@
+{
+  "schema_version": "gate4-provider-signed-cost-receipt-evidence-v1",
+  "recorded_at_utc": "2026-12-05T15:10:00Z",
+  "gate": "4-worker-control-plane",
+  "scope": "Provider signed GPU usage receipt contract and cryptographic trust boundary",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "head": "fe4a1635f0f8363f122dc06ff5d6de89fae93a8f",
+    "working_tree_dirty": true
+  },
+  "implementation": {
+    "contract": "gpu-cost-settlement.v1 fixes provider/key identity, receipt/job/tenant/attempt binding, provider execution reference, USD amount, metered GPU seconds, issue time, and Ed25519 signature envelope.",
+    "signature": "Canonical sorted compact JSON with a domain-separation prefix is verified against an out-of-band (provider_id, key_id) public-key map. The complete signed envelope receives a SHA-256 digest for downstream idempotent persistence.",
+    "fail_closed": "Unknown keys, malformed signatures, cross-tenant/job/attempt binding, and payload tampering are rejected.",
+    "dependency": "cryptography is declared as a runtime dependency because provider signature verification is production code, not only a recovery test."
+  },
+  "verification": {
+    "tests": "6 focused tests passed: valid stable digest; three tenant/job/attempt replay mismatches; unknown key; changed amount; and wrong provider key.",
+    "ruff": "Ruff on the new verifier and tests passed.",
+    "mypy": "Mypy on the new verifier passed.",
+    "contract": "JSON Schema parsed successfully; git diff --check passed."
+  },
+  "limits": [
+    "The receipt is not yet connected to worker finish or a ledger table; receipt-ID/job-attempt uniqueness and replay-safe durable settlement are not implemented.",
+    "No real provider adapter, provider key, signed provider receipt, provider-side termination proof, or actual invoice reconciliation is configured or claimed.",
+    "Budget reconciliation, Postgres parity, API/OpenAPI wiring, and hosted CI/clean-clone execution remain open."
+  ],
+  "preserved_state": {
+    "shared_fleet_services_running": 6,
+    "shared_fleet_volumes_touched": false
+  }
+}

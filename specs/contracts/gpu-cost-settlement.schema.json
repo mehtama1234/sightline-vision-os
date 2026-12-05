@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sightline.invalid/contracts/gpu-cost-settlement.v1.schema.json",
+  "title": "Provider signed GPU cost settlement receipt",
+  "description": "A provider signed statement of actual metered usage for one tenant job attempt. A valid signature is necessary but not sufficient for durable settlement; the receipt must also be stored idempotently by the control plane.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "provider_id", "key_id", "receipt_id", "job_id",
+    "tenant_principal_id", "attempt_count", "execution_id", "currency",
+    "actual_cost_usd", "actual_gpu_seconds", "issued_at", "signature_base64"
+  ],
+  "properties": {
+    "schema_version": { "const": "gpu-cost-settlement.v1" },
+    "provider_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "key_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "receipt_id": { "type": "string", "format": "uuid" },
+    "job_id": { "type": "string", "format": "uuid" },
+    "tenant_principal_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "attempt_count": { "type": "integer", "minimum": 1, "maximum": 3 },
+    "execution_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "currency": { "const": "USD" },
+    "actual_cost_usd": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,8})?$" },
+    "actual_gpu_seconds": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,6})?$" },
+    "issued_at": { "type": "string", "format": "date-time" },
+    "signature_base64": { "type": "string", "minLength": 1, "maxLength": 256 }
+  }
+}

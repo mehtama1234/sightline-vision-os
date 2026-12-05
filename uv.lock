@@ -2315,6 +2315,7 @@ name = "sightline-vision-os"
 version = "1.0.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "jsonschema" },
@@ -2357,6 +2358,7 @@ s3 = [
 requires-dist = [
     { name = "boto3", marker = "extra == 'recovery'", specifier = ">=1.43.127" },
     { name = "boto3", marker = "extra == 's3'", specifier = ">=1.43.127" },
+    { name = "cryptography", specifier = ">=44.0.1" },
     { name = "cryptography", marker = "extra == 'recovery'", specifier = ">=44.0.1" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "httpx", specifier = ">=0.27.0" },

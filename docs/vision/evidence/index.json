@@ -87,6 +87,11 @@
       "sha256": "804a0b1b0dd95c62fa633a60f4dca4b652259087a58e7187aaac987407046240"
     },
     {
+      "path": "docs/vision/evidence/gate4-provider-signed-cost-receipt-current-source-2026-12-05.json",
+      "gate": 4,
+      "sha256": "cdb4653a268f8fe73773f59a59103eef3cd81e01ef19308a690c880a121c78d5"
+    },
+    {
       "path": "docs/vision/evidence/gate5-consent-api-current-source-2026-12-05.json",
       "gate": 5,
       "sha256": "5acc0c6d7013dfb4eebb34396302cddceff6669a6d5b1586c6c58f6e2a6c58ea"
