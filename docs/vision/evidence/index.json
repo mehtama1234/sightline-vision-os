@@ -167,6 +167,11 @@
       "sha256": "a2bff9ff3675b776dd450319cb13dd9e58b1f962c4e7d712a913c065a962c20d"
     },
     {
+      "path": "docs/vision/evidence/gate6-hosted-contract-parity-2026-12-05.json",
+      "gate": 6,
+      "sha256": "0b912a3c89d0d64b9e21b0a4536f56354c00f55617654f6495c7582c9e6c6155"
+    },
+    {
       "path": "docs/vision/evidence/gate6-lumen-outage-current-source-2026-12-05.json",
       "gate": 6,
       "sha256": "39119409a8706eaf1205a7f76b9cb5538db11850bbda3450a190f78c52676e8c"
@@ -210,6 +215,11 @@
       "path": "docs/vision/evidence/gate7-hosted-backend-postgres-ci-2026-12-05.json",
       "gate": 7,
       "sha256": "d36a1f37584ba6c20cdd297b0609c930d1b968e93ba29b95423d864adae64298"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-hosted-backend-tenant-identity-2026-12-05.json",
+      "gate": 7,
+      "sha256": "a410b2aa897ca1f407a5a5c2121e3a61272574ba9c43be4bb157daeacf1950d6"
     },
     {
       "path": "docs/vision/evidence/gate7-hosted-ci-after-source-integrity-2026-12-05.json",

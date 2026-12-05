@@ -1,0 +1,42 @@
+{
+  "gate": 7,
+  "slice": "Hosted release checks on published tenant-identity commit",
+  "recorded_at": "2026-12-05T20:17:53Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "b4a43abe72dc7de5d095d150e5b806fa215649d4",
+  "source_tree_dirty": false,
+  "workflow_run_id": 47564369967,
+  "workflow": "Sightline Vision OS CI",
+  "result": "partial",
+  "jobs": {
+    "backend_and_acceptance": {
+      "result": "success",
+      "acceptance_invariants": "8 passed",
+      "acceptance_v2_extensions": "8 passed",
+      "backend_tests": "221 passed in 12.93s, including configured PostgreSQL integration tests",
+      "postgres_s3_recovery": "passed",
+      "release_evidence_catalog": "Validated 51 artifacts across gates 1-7",
+      "ruff": "passed",
+      "mypy": "passed"
+    },
+    "frontend_and_playwright": {
+      "result": "failed_at_external_dependency_preflight",
+      "pnpm_action_setup": "passed with repository-pinned pnpm 12.21.0",
+      "python_backend_setup": "passed",
+      "blocked_step": "Configure private Signal Desk dependency access",
+      "exact_error": "Add the read-only SIGNAL_DESK_READ_TOKEN repository secret to fetch private signal-desk-ui."
+    },
+    "source_compose_fleet": {
+      "result": "failed_at_external_dependency_preflight",
+      "sightline_checkout": "passed",
+      "lumen_checkout": "passed",
+      "shared_contract_parity": "passed",
+      "blocked_step": "Configure private Signal Desk dependency access",
+      "exact_error": "Add the read-only SIGNAL_DESK_READ_TOKEN repository secret to fetch private signal-desk-ui."
+    }
+  },
+  "limits": [
+    "Hosted backend proof is complete for this commit. Frontend typecheck/build/browser suite and Compose source build/E2E remain unrun because the private dependency secret is absent.",
+    "This is a pull-request run, not a merge or production deployment."
+  ]
+}
