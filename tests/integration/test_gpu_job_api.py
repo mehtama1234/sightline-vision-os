@@ -2,19 +2,27 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import sqlite3
+from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from threading import Event
 from typing import cast
+from uuid import UUID, uuid4
 
 import httpx
+import pytest
 import yaml
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from apps.api.main import create_app
+from packages.workers.cost_settlement import GpuCostSettlementReceipt
 from packages.workers.gpu_job_runner import GpuJobRunner, HttpGpuQueueClient
 from packages.workers.job_contract import GpuJobSpec
 
@@ -23,7 +31,12 @@ SUBMIT_B = "tenant-b-gpu-submitter-credential-" + "b" * 24
 WORKER = "gpu-worker-credential-" + "c" * 36
 
 
-def _configured_client(tmp_path: Path, monkeypatch) -> TestClient:
+def _configured_client(
+    tmp_path: Path,
+    monkeypatch,
+    *,
+    provider_key: Ed25519PrivateKey | None = None,
+) -> TestClient:
     service_credentials = [
         {
             "principal_id": "tenant-a-submitter",
@@ -70,12 +83,57 @@ def _configured_client(tmp_path: Path, monkeypatch) -> TestClient:
     monkeypatch.setenv("SIGHTLINE_GPU_SERVICE_CREDENTIALS", json.dumps(service_credentials))
     monkeypatch.setenv("SIGHTLINE_GPU_TENANT_BUDGETS", json.dumps(budgets))
     monkeypatch.setenv("SIGHTLINE_GPU_RATE_CARD", json.dumps(rate_card))
+    if provider_key is None:
+        monkeypatch.delenv("SIGHTLINE_GPU_PROVIDER_PUBLIC_KEYS", raising=False)
+    else:
+        public_bytes = provider_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        monkeypatch.setenv(
+            "SIGHTLINE_GPU_PROVIDER_PUBLIC_KEYS",
+            json.dumps([{
+                "provider_id": "provider-test",
+                "key_id": "provider-key-1",
+                "public_key_base64": base64.b64encode(public_bytes).decode("ascii"),
+            }]),
+        )
     app = create_app(
         "mock",
         f"sqlite:///{tmp_path / 'sightline-api.sqlite'}",
         cas_dir=tmp_path / "cas",
     )
     return TestClient(app)
+
+
+def _signed_settlement(
+    private_key: Ed25519PrivateKey,
+    *,
+    job_id: UUID,
+    attempt_count: int = 1,
+    receipt_id: UUID | None = None,
+    actual_cost_usd: str = "0.17",
+    tenant_principal_id: str = "tenant-a",
+) -> GpuCostSettlementReceipt:
+    unsigned = GpuCostSettlementReceipt(
+        schema_version="gpu-cost-settlement.v1",
+        provider_id="provider-test",
+        key_id="provider-key-1",
+        receipt_id=receipt_id or uuid4(),
+        job_id=job_id,
+        tenant_principal_id=tenant_principal_id,
+        attempt_count=attempt_count,
+        execution_id="provider-run-e2e-1",
+        currency="USD",
+        actual_cost_usd=Decimal(actual_cost_usd),
+        actual_gpu_seconds=Decimal("8.125"),
+        issued_at=datetime.now(UTC),
+        signature_base64="AA==",
+    )
+    signature = private_key.sign(unsigned.signed_payload())
+    return unsigned.model_copy(
+        update={"signature_base64": base64.b64encode(signature).decode("ascii")}
+    )
 
 
 def _request(input_digest: str = "a" * 64) -> dict[str, object]:
@@ -172,6 +230,8 @@ def test_gpu_job_routes_enforce_identity_scope_idempotency_and_server_pricing(
     assert telemetry_body["attempts_started"] == 1
     assert telemetry_body["retries"] == 0
     assert telemetry_body["estimated_reserved_cost_usd"] == "0.24"
+    assert telemetry_body["provider_settled_attempts"] == 0
+    assert telemetry_body["provider_reported_actual_cost_usd"] == "0"
     assert telemetry_body["first_queue_wait_p50_seconds"] is not None
     assert telemetry_body["first_attempt_p95_seconds"] is not None
     other_tenant_telemetry = client.get(
@@ -410,6 +470,11 @@ def test_gpu_job_openapi_documents_auth_and_server_owned_fields() -> None:
     assert telemetry["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].endswith(
         "GpuJobTelemetry"
     )
+    settlements = openapi["paths"]["/v1/internal/gpu/settlements"]["post"]
+    assert {"GpuServiceBearerAuth": []} in settlements["security"]
+    assert settlements["requestBody"]["content"]["application/json"]["schema"]["$ref"].endswith(
+        "GpuCostSettlementReceipt"
+    )
     runtime_telemetry = openapi["components"]["schemas"]["GpuJobTelemetry"]
 
     contract_path = Path(__file__).parents[2] / "specs/contracts/openapi.yaml"
@@ -423,6 +488,7 @@ def test_gpu_job_openapi_documents_auth_and_server_owned_fields() -> None:
         "/v1/internal/gpu/jobs/{job_id}/events",
         "/v1/internal/gpu/jobs/{job_id}/lease/check",
         "/v1/internal/gpu/jobs/{job_id}/finish",
+        "/v1/internal/gpu/settlements",
     ):
         assert path in contract["paths"]
     assert "get" in contract["paths"]["/v1/internal/gpu/jobs"]
@@ -437,6 +503,113 @@ def test_gpu_job_openapi_documents_auth_and_server_owned_fields() -> None:
     documented_telemetry = contract["components"]["schemas"]["GpuJobTelemetry"]
     assert documented_telemetry["required"] == runtime_telemetry["required"]
     assert set(documented_telemetry["properties"]) == set(runtime_telemetry["properties"])
+    for schema_name in ("GpuCostSettlementReceipt", "GpuCostSettlementRecord"):
+        runtime_schema = openapi["components"]["schemas"][schema_name]
+        contract_schema = contract["components"]["schemas"][schema_name]
+        assert set(contract_schema["required"]) == set(runtime_schema["required"])
+        assert set(contract_schema["properties"]) == set(runtime_schema["properties"])
+
+
+def test_provider_cost_settlement_is_signed_tenant_bound_append_only_and_idempotent(
+    tmp_path: Path, monkeypatch
+) -> None:
+    private_key = Ed25519PrivateKey.generate()
+    client = _configured_client(tmp_path, monkeypatch, provider_key=private_key)
+    submit_headers = {
+        "Authorization": f"Bearer {SUBMIT_A}",
+        "Idempotency-Key": "settle-scene-001",
+    }
+    submitted = client.post("/v1/internal/gpu/jobs", json=_request(), headers=submit_headers)
+    assert submitted.status_code == 200
+    job_id = UUID(submitted.json()["job"]["job_id"])
+
+    worker_headers = {"Authorization": f"Bearer {WORKER}"}
+    claimed = client.post("/v1/internal/gpu/jobs/claim", json={"lease_seconds": 60}, headers=worker_headers)
+    assert claimed.status_code == 200 and claimed.json()["attempt_count"] == 1
+    receipt = _signed_settlement(private_key, job_id=job_id)
+    premature = client.post(
+        "/v1/internal/gpu/settlements",
+        json=receipt.model_dump(mode="json"),
+        headers=worker_headers,
+    )
+    assert premature.status_code == 422
+    cross_tenant_receipt = _signed_settlement(
+        private_key,
+        job_id=job_id,
+        tenant_principal_id="tenant-b",
+    )
+    cross_tenant = client.post(
+        "/v1/internal/gpu/settlements",
+        json=cross_tenant_receipt.model_dump(mode="json"),
+        headers=worker_headers,
+    )
+    assert cross_tenant.status_code == 404
+    finished = client.post(
+        f"/v1/internal/gpu/jobs/{job_id}/finish",
+        json={"lease_token": claimed.json()["lease_token"], "succeeded": True},
+        headers=worker_headers,
+    )
+    assert finished.status_code == 200 and finished.json()["status"] == "succeeded"
+
+    first = client.post(
+        "/v1/internal/gpu/settlements", json=receipt.model_dump(mode="json"), headers=worker_headers
+    )
+    assert first.status_code == 201
+    assert first.json()["tenant_principal_id"] == "tenant-a"
+    assert first.json()["receipt_sha256"] == receipt.receipt_sha256()
+    replay = client.post(
+        "/v1/internal/gpu/settlements", json=receipt.model_dump(mode="json"), headers=worker_headers
+    )
+    assert replay.status_code == 201 and replay.json() == first.json()
+    telemetry = client.get(
+        "/v1/internal/gpu/telemetry?sample_limit=10",
+        headers={"Authorization": f"Bearer {SUBMIT_A}"},
+    )
+    assert telemetry.status_code == 200
+    assert telemetry.json()["provider_settled_attempts"] == 1
+    assert telemetry.json()["provider_reported_actual_cost_usd"] == "0.17"
+
+    conflict = _signed_settlement(
+        private_key,
+        job_id=job_id,
+        actual_cost_usd="0.18",
+    )
+    conflicted = client.post(
+        "/v1/internal/gpu/settlements",
+        json=conflict.model_dump(mode="json"),
+        headers=worker_headers,
+    )
+    assert conflicted.status_code == 409
+
+    tampered = receipt.model_dump(mode="json")
+    tampered["actual_cost_usd"] = "0.99"
+    assert client.post(
+        "/v1/internal/gpu/settlements", json=tampered, headers=worker_headers
+    ).status_code == 422
+    assert client.post(
+        "/v1/internal/gpu/settlements",
+        json=receipt.model_dump(mode="json"),
+        headers={"Authorization": f"Bearer {SUBMIT_A}"},
+    ).status_code == 401
+
+    with sqlite3.connect(tmp_path / "sightline-api.sqlite") as connection:
+        count = connection.execute("SELECT COUNT(*) FROM gpu_cost_settlements").fetchone()[0]
+        assert count == 1
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute("DELETE FROM gpu_cost_settlements")
+
+
+def test_provider_cost_settlement_fails_closed_without_trusted_provider_key(
+    tmp_path: Path, monkeypatch
+) -> None:
+    client = _configured_client(tmp_path, monkeypatch)
+    receipt = _signed_settlement(Ed25519PrivateKey.generate(), job_id=uuid4())
+    response = client.post(
+        "/v1/internal/gpu/settlements",
+        json=receipt.model_dump(mode="json"),
+        headers={"Authorization": f"Bearer {WORKER}"},
+    )
+    assert response.status_code == 503
 
 
 def test_provider_neutral_runner_claims_executes_and_finishes_through_authenticated_routes(

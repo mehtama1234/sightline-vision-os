@@ -123,6 +123,11 @@ from packages.storage.repository import (
     create_storage_repository,
     resolve_database_url,
 )
+from packages.workers.cost_settlement import (
+    GpuCostSettlementConflict,
+    GpuCostSettlementReceipt,
+    GpuCostSettlementRecord,
+)
 from packages.workers.factory import create_worker, get_worker_mode
 from packages.workers.gpu_control_plane import (
     GpuAttemptFinishRequest,
@@ -135,6 +140,7 @@ from packages.workers.gpu_control_plane import (
     GpuLeaseCheckRequest,
     GpuLeaseCheckResponse,
     GpuLeaseClaimRequest,
+    GpuProviderKeyNotConfigured,
     load_gpu_control_plane_configuration,
 )
 from packages.workers.sqlite_job_ledger import GpuJobConflict
@@ -935,6 +941,10 @@ def create_app(
             ) from exc
         except GpuJobConflict as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except GpuCostSettlementConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except GpuProviderKeyNotConfigured as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         except LookupError as exc:
             raise HTTPException(status_code=404, detail="GPU job was not found.") from exc
         except ValueError as exc:
@@ -1074,6 +1084,26 @@ def create_app(
                 job_id=job_id,
                 lease_token=request.lease_token,
                 succeeded=request.succeeded,
+            )
+        )
+
+    @application.post(
+        "/v1/internal/gpu/settlements",
+        response_model=GpuCostSettlementRecord,
+        status_code=status.HTTP_201_CREATED,
+        responses={409: {"description": "A conflicting settlement already exists for this attempt."}},
+    )
+    def record_gpu_cost_settlement(
+        receipt: GpuCostSettlementReceipt,
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(GPU_BEARER_SCHEME)
+        ],
+    ) -> GpuCostSettlementRecord:
+        control_plane = require_gpu_control_plane()
+        return run_gpu_action(
+            lambda: control_plane.record_cost_settlement(
+                authorization=gpu_authorization_header(credentials),
+                receipt=receipt,
             )
         )
 

@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import base64
 import os
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from packages.core.service_identity import ServiceCredentialBinding, ServicePrincipalRegistry
+from packages.workers.cost_settlement import (
+    GpuCostSettlementConflict,
+    GpuCostSettlementReceipt,
+)
 from packages.workers.job_contract import GpuCostQuote, GpuJobSpec
 from packages.workers.postgres_job_ledger import PostgresGpuJobLedger
 from packages.workers.sqlite_job_ledger import GpuJobConflict, TenantBudgetPolicy
@@ -245,6 +251,69 @@ def test_postgres_ledger_atomic_admission_replay_lease_and_cancel() -> None:
         )
         assert completed.status == "succeeded"
         assert ledger_a.get(principal=submitter, job_id=job.job_id) == completed
+        provider_key = Ed25519PrivateKey.generate()
+        unsigned_receipt = GpuCostSettlementReceipt(
+            schema_version="gpu-cost-settlement.v1",
+            provider_id="test-provider",
+            key_id="integration-key",
+            receipt_id=uuid4(),
+            job_id=job.job_id,
+            tenant_principal_id=tenant,
+            attempt_count=1,
+            execution_id=f"execution-{job.job_id}",
+            currency="USD",
+            actual_cost_usd=Decimal("0.19"),
+            actual_gpu_seconds=Decimal("9.25"),
+            issued_at=datetime.now(UTC),
+            signature_base64="AA==",
+        )
+        receipt = unsigned_receipt.model_copy(update={
+            "signature_base64": base64.b64encode(
+                provider_key.sign(unsigned_receipt.signed_payload())
+            ).decode("ascii")
+        })
+        first_settlement = ledger_a.record_cost_settlement(
+            worker_principal=worker,
+            receipt=receipt,
+            receipt_sha256=receipt.receipt_sha256(),
+        )
+        replayed_settlement = ledger_b.record_cost_settlement(
+            worker_principal=worker,
+            receipt=receipt,
+            receipt_sha256=receipt.receipt_sha256(),
+        )
+        assert first_settlement == replayed_settlement
+        assert ledger_a.cost_settlement_totals(
+            principal=submitter,
+            job_ids=(job.job_id,),
+        ) == (1, Decimal("0.19"))
+        assert ledger_a.cost_settlement_totals(
+            principal=_principal(
+                "postgres-integration-other-tenant",
+                ["gpu:jobs:submit", "gpu:jobs:read", "gpu:jobs:cancel"],
+                "tenant-postgres-other",
+            ),
+            job_ids=(job.job_id,),
+        ) == (0, Decimal("0"))
+        conflicting_receipt = receipt.model_copy(update={
+            "receipt_id": uuid4(),
+            "actual_cost_usd": Decimal("0.20"),
+            "signature_base64": "AA==",
+        })
+        conflicting_receipt = conflicting_receipt.model_copy(update={
+            "signature_base64": base64.b64encode(
+                provider_key.sign(conflicting_receipt.signed_payload())
+            ).decode("ascii")
+        })
+        with pytest.raises(GpuCostSettlementConflict, match="conflicting"):
+            ledger_b.record_cost_settlement(
+                worker_principal=worker,
+                receipt=conflicting_receipt,
+                receipt_sha256=conflicting_receipt.receipt_sha256(),
+            )
+        with psycopg.connect(POSTGRES_URL) as connection:
+            with pytest.raises(psycopg.errors.RaiseException, match="append-only"):
+                connection.execute(f'DELETE FROM "{schema}".gpu_cost_settlements')
         first_page = ledger_a.list_for_tenant(principal=submitter, limit=1)
         assert len(first_page) == 1
         remaining_page = ledger_b.list_for_tenant(

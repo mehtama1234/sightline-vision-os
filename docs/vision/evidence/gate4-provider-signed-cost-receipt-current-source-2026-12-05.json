@@ -1,29 +1,34 @@
 {
   "schema_version": "gate4-provider-signed-cost-receipt-evidence-v1",
-  "recorded_at_utc": "2026-12-05T15:03:42Z",
+  "recorded_at_utc": "2026-12-05T15:17:17Z",
   "gate": "4-worker-control-plane",
-  "scope": "Provider signed GPU usage receipt contract and cryptographic trust boundary",
+  "scope": "Signed provider cost receipt verification, durable settlement, and tenant telemetry",
   "source": {
     "repository": "mehtama1234/sightline-vision-os",
-    "head": "fe4a1635f0f8363f122dc06ff5d6de89fae93a8f",
+    "head": "a5385a117bfdd3e6da91ca044f4212242b253786",
     "working_tree_dirty": true
   },
   "implementation": {
     "contract": "gpu-cost-settlement.v1 fixes provider/key identity, receipt/job/tenant/attempt binding, provider execution reference, USD amount, metered GPU seconds, issue time, and Ed25519 signature envelope.",
-    "signature": "Canonical sorted compact JSON with a domain-separation prefix is verified against an out-of-band (provider_id, key_id) public-key map. The complete signed envelope receives a SHA-256 digest for downstream idempotent persistence.",
-    "fail_closed": "Unknown keys, malformed signatures, cross-tenant/job/attempt binding, and payload tampering are rejected.",
-    "dependency": "cryptography is declared as a runtime dependency because provider signature verification is production code, not only a recovery test."
+    "trust": "Canonical sorted compact JSON with domain separation is checked against configured (provider_id, key_id) raw Ed25519 public keys from SIGHTLINE_GPU_PROVIDER_PUBLIC_KEYS. Unknown keys and tampering fail closed; no configured provider keys disables receipt submission.",
+    "api": "POST /v1/internal/gpu/settlements requires a pool-scoped gpu:jobs:work principal. The ledger verifies tenant ownership, worker pool, and that the attempt has finished before persistence.",
+    "durability": "SQLite and PostgreSQL append-only receipt ledgers enforce unique (tenant, provider, receipt_id) and (tenant, job, attempt_count) constraints. Exact replays return the original record; conflicting receipts return HTTP 409. Database triggers reject update/delete.",
+    "telemetry": "Tenant-scoped newest-N telemetry now reports provider_settled_attempts and provider_reported_actual_cost_usd separately from estimated_reserved_cost_usd. It restricts the aggregate to sampled tenant jobs and recomputes every canonical receipt envelope digest before returning it.",
+    "contracts": "Runtime OpenAPI, specs/contracts/openapi.yaml, and specs/contracts/gpu-cost-settlement.schema.json describe the versioned receipt and immutable record. cryptography is a locked runtime dependency."
   },
   "verification": {
-    "tests": "6 focused tests passed: valid stable digest; three tenant/job/attempt replay mismatches; unknown key; changed amount; and wrong provider key.",
-    "ruff": "Ruff on the new verifier and tests passed.",
-    "mypy": "Mypy on the new verifier passed.",
-    "contract": "JSON Schema parsed successfully; git diff --check passed."
+    "focused_sqlite_api_contract": "27 passed, 2 opt-in PostgreSQL tests skipped without an endpoint; includes signature/key/tamper validation, early settlement rejection, cross-tenant binding, exact replay, conflicting replay, append-only guard, tenant telemetry and runtime/OpenAPI parity.",
+    "isolated_postgres": "2 passed against a digest-pinned pgvector/PostgreSQL 16 container using tmpfs and loopback port 55432; covers receipt write, replay, conflicting receipt, per-tenant aggregate, and mutation rejection. The disposable container was removed.",
+    "full_tests": "tests/ and specs/acceptance/: 228 passed, 6 skipped.",
+    "ruff": "Ruff across apps, packages, scripts, tests, and acceptance specs passed.",
+    "mypy": "Mypy across 57 app/package source files passed.",
+    "lock_and_catalog": "uv lock --check passed; all 42 release evidence records validate across gates 1-7; JSON Schema parses; git diff --check passed."
   },
   "limits": [
-    "The receipt is not yet connected to worker finish or a ledger table; receipt-ID/job-attempt uniqueness and replay-safe durable settlement are not implemented.",
-    "No real provider adapter, provider key, signed provider receipt, provider-side termination proof, or actual invoice reconciliation is configured or claimed.",
-    "Budget reconciliation, Postgres parity, API/OpenAPI wiring, and hosted CI/clean-clone execution remain open."
+    "No actual GPU provider adapter, provider credentials/public keys, provider execution, signed production receipt, or invoice reconciliation is configured or claimed.",
+    "Recorded actual cost is provider-reported signed usage; no quota/budget adjustment or independent billing reconciliation occurs.",
+    "Provider key rotation and external key custody, independently anchored receipt-chain tips or WORM storage, provider-side termination proof, and staging/load proof remain open.",
+    "This source working tree includes uncommitted changes and has not yet passed hosted CI or a published clean-clone run."
   ],
   "preserved_state": {
     "shared_fleet_services_running": 6,

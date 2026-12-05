@@ -10,7 +10,7 @@ import base64
 import binascii
 import hashlib
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -55,6 +55,31 @@ class GpuCostSettlementReceipt(BaseModel):
         envelope = self.model_dump(mode="json")
         canonical = json.dumps(envelope, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+class GpuCostSettlementRecord(BaseModel):
+    """Minimal ledger result, with tenant and attempt scope visible to operators."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    provider_id: str
+    receipt_id: UUID
+    job_id: UUID
+    tenant_principal_id: str
+    attempt_count: int = Field(ge=1, le=3)
+    receipt_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    recorded_at: datetime
+
+    @field_validator("recorded_at")
+    @classmethod
+    def require_recorded_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            raise ValueError("Settlement recording time must include a timezone.")
+        return value.astimezone(UTC)
+
+
+class GpuCostSettlementConflict(ValueError):
+    """A provider receipt conflicts with a previously settled job attempt."""
 
 
 def verify_provider_settlement(

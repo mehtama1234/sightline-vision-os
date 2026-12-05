@@ -10,6 +10,11 @@ from uuid import UUID, uuid4
 
 from packages.core.service_identity import VerifiedServicePrincipal
 from packages.storage.schema import POSTGRES_GPU_JOB_SCHEMA_SQL
+from packages.workers.cost_settlement import (
+    GpuCostSettlementConflict,
+    GpuCostSettlementReceipt,
+    GpuCostSettlementRecord,
+)
 from packages.workers.job_contract import (
     GpuCostQuote,
     GpuJobSpec,
@@ -141,6 +146,24 @@ class PostgresGpuJobLedger:
                         FOR EACH ROW EXECUTE FUNCTION
                         \"{self._schema}\".reject_gpu_job_event_mutation()"""
                 )
+            conn.execute(
+                f"""CREATE OR REPLACE FUNCTION \"{self._schema}\".reject_gpu_settlement_mutation()
+                    RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN RAISE EXCEPTION 'gpu_cost_settlements is append-only'; END;
+                    $$"""
+            )
+            settlement_trigger = conn.execute(
+                """SELECT 1 FROM pg_trigger
+                   WHERE tgrelid=%s::regclass AND tgname=%s AND NOT tgisinternal""",
+                (self._settlements, "gpu_cost_settlements_reject_mutation"),
+            ).fetchone()
+            if settlement_trigger is None:
+                conn.execute(
+                    f"""CREATE TRIGGER gpu_cost_settlements_reject_mutation
+                        BEFORE UPDATE OR DELETE ON {self._settlements}
+                        FOR EACH ROW EXECUTE FUNCTION
+                        \"{self._schema}\".reject_gpu_settlement_mutation()"""
+                )
 
     def _connect(self) -> Any:
         try:
@@ -163,6 +186,10 @@ class PostgresGpuJobLedger:
     @property
     def _events(self) -> str:
         return f'"{self._schema}".gpu_job_events'
+
+    @property
+    def _settlements(self) -> str:
+        return f'"{self._schema}".gpu_cost_settlements'
 
     def _append_event(
         self,
@@ -577,6 +604,135 @@ class PostgresGpuJobLedger:
             and row["lease_until"] is not None
             and row["lease_until"] > current
         )
+
+    def record_cost_settlement(
+        self,
+        *,
+        worker_principal: VerifiedServicePrincipal,
+        receipt: GpuCostSettlementReceipt,
+        receipt_sha256: str,
+        now: datetime | None = None,
+    ) -> GpuCostSettlementRecord:
+        """Append a verified provider receipt once for its tenant job attempt."""
+        self._require_capability(worker_principal, "gpu:jobs:work")
+        if not worker_principal.worker_pools:
+            raise PermissionError("GPU worker identity has no authorized pools.")
+        if receipt_sha256 != receipt.receipt_sha256():
+            raise ValueError("Verified settlement digest does not match the receipt envelope.")
+        recorded_at = now or datetime.now(UTC)
+        if recorded_at.tzinfo is None:
+            raise ValueError("Settlement recording time must be timezone-aware.")
+        with self._connect() as conn:
+            job = conn.execute(
+                f"""SELECT tenant_principal_id, worker_pool, attempt_count, status
+                    FROM {self._jobs} WHERE job_id=%s FOR UPDATE""",
+                (receipt.job_id,),
+            ).fetchone()
+            if job is None or job["tenant_principal_id"] != receipt.tenant_principal_id:
+                raise LookupError("GPU job reservation not found for settlement tenant.")
+            if job["worker_pool"] not in worker_principal.worker_pools:
+                raise PermissionError("GPU worker identity is not authorized for this job pool.")
+            if int(job["attempt_count"]) < receipt.attempt_count:
+                raise ValueError("Provider settlement attempt has not completed in the GPU ledger.")
+            if job["status"] == "leased" and int(job["attempt_count"]) == receipt.attempt_count:
+                raise ValueError("Cannot settle a provider attempt before its lease has finished.")
+            by_receipt = conn.execute(
+                f"""SELECT * FROM {self._settlements}
+                    WHERE tenant_principal_id=%s AND provider_id=%s AND receipt_id=%s""",
+                (receipt.tenant_principal_id, receipt.provider_id, receipt.receipt_id),
+            ).fetchone()
+            by_attempt = conn.execute(
+                f"""SELECT * FROM {self._settlements}
+                    WHERE tenant_principal_id=%s AND job_id=%s AND attempt_count=%s""",
+                (receipt.tenant_principal_id, receipt.job_id, receipt.attempt_count),
+            ).fetchone()
+            if by_receipt is not None or by_attempt is not None:
+                existing = by_receipt or by_attempt
+                if (
+                    existing["receipt_sha256"].strip() != receipt_sha256
+                    or existing["receipt_id"] != receipt.receipt_id
+                ):
+                    raise GpuCostSettlementConflict(
+                        "GPU attempt already has a conflicting provider settlement receipt."
+                    )
+                return GpuCostSettlementRecord(
+                    provider_id=existing["provider_id"],
+                    receipt_id=existing["receipt_id"],
+                    job_id=existing["job_id"],
+                    tenant_principal_id=existing["tenant_principal_id"],
+                    attempt_count=int(existing["attempt_count"]),
+                    receipt_sha256=existing["receipt_sha256"].strip(),
+                    recorded_at=existing["recorded_at"],
+                )
+            try:
+                conn.execute(
+                    f"""INSERT INTO {self._settlements}
+                        (tenant_principal_id, job_id, provider_id, receipt_id, attempt_count,
+                         receipt_sha256, receipt_json, recorded_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s)""",
+                    (
+                        receipt.tenant_principal_id,
+                        receipt.job_id,
+                        receipt.provider_id,
+                        receipt.receipt_id,
+                        receipt.attempt_count,
+                        receipt_sha256,
+                        receipt.model_dump_json(),
+                        recorded_at.astimezone(UTC),
+                    ),
+                )
+            except Exception as exc:
+                if getattr(exc, "sqlstate", None) == "23505":
+                    raise GpuCostSettlementConflict(
+                        "GPU attempt already has a conflicting provider settlement receipt."
+                    ) from exc
+                raise
+        return GpuCostSettlementRecord(
+            provider_id=receipt.provider_id,
+            receipt_id=receipt.receipt_id,
+            job_id=receipt.job_id,
+            tenant_principal_id=receipt.tenant_principal_id,
+            attempt_count=receipt.attempt_count,
+            receipt_sha256=receipt_sha256,
+            recorded_at=recorded_at,
+        )
+
+    def cost_settlement_totals(
+        self,
+        *,
+        principal: VerifiedServicePrincipal,
+        job_ids: tuple[UUID, ...],
+    ) -> tuple[int, Decimal]:
+        """Return verified-envelope count and provider-reported amounts for one tenant sample."""
+        self._require_capability(principal, "gpu:jobs:read")
+        tenant_id = principal.tenant_principal_id
+        if not tenant_id:
+            raise PermissionError("Verified principal has no tenant binding.")
+        if not job_ids:
+            return 0, Decimal("0")
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"""SELECT tenant_principal_id, job_id, receipt_sha256, receipt_json
+                    FROM {self._settlements} WHERE tenant_principal_id=%s
+                    AND job_id = ANY(%s)""",
+                (tenant_id, list(job_ids)),
+            ).fetchall()
+        total = Decimal("0")
+        for row in rows:
+            receipt_json = row["receipt_json"]
+            receipt = (
+                GpuCostSettlementReceipt.model_validate(receipt_json)
+                if isinstance(receipt_json, dict)
+                else GpuCostSettlementReceipt.model_validate_json(receipt_json)
+            )
+            if (
+                receipt.tenant_principal_id != tenant_id
+                or receipt.job_id != row["job_id"]
+                or receipt.receipt_sha256() != row["receipt_sha256"].strip()
+            ):
+                raise GpuJobConflict("GPU settlement history failed integrity verification.")
+            total += receipt.actual_cost_usd
+        return len(rows), total
 
     def get(self, *, principal: VerifiedServicePrincipal, job_id: UUID) -> GpuJobReservation | None:
         self._require_capability(principal, "gpu:jobs:read")

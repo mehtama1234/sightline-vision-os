@@ -217,6 +217,31 @@ paths:
         '401': { description: Missing, unauthorized, or stale worker lease }
         '404': { description: Job not found }
         '503': { description: GPU control plane is disabled or unavailable }
+  /v1/internal/gpu/settlements:
+    post:
+      summary: Record a verified provider cost settlement
+      description: >-
+        Worker-scoped endpoint. The server verifies a configured provider Ed25519 key,
+        tenant/job/attempt binding, and appends one immutable receipt per attempt. This
+        records provider-reported actual usage; it does not independently reconcile an invoice.
+      security:
+        - GpuServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GpuCostSettlementReceipt' }
+      responses:
+        '201':
+          description: Settlement receipt stored or replayed idempotently
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GpuCostSettlementRecord' }
+        '401': { description: Missing or unauthorized worker credential }
+        '404': { description: GPU job was not found for the receipt tenant }
+        '409': { description: Conflicting settlement already exists for this attempt }
+        '422': { description: Signature, binding, or settlement payload is invalid }
+        '503': { description: Trusted provider key or GPU control plane is unavailable }
   /v1/health:
     get:
       summary: Platform & worker pool health
@@ -940,6 +965,36 @@ components:
         rate_card_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
         estimated_gpu_seconds: { type: string }
         estimated_cost_usd: { type: string }
+    GpuCostSettlementReceipt:
+      type: object
+      additionalProperties: false
+      required: [schema_version, provider_id, key_id, receipt_id, job_id, tenant_principal_id, attempt_count, execution_id, currency, actual_cost_usd, actual_gpu_seconds, issued_at, signature_base64]
+      properties:
+        schema_version: { type: string, const: gpu-cost-settlement.v1 }
+        provider_id: { type: string, minLength: 1, maxLength: 128 }
+        key_id: { type: string, minLength: 1, maxLength: 128 }
+        receipt_id: { type: string, format: uuid }
+        job_id: { type: string, format: uuid }
+        tenant_principal_id: { type: string, minLength: 1, maxLength: 128 }
+        attempt_count: { type: integer, minimum: 1, maximum: 3 }
+        execution_id: { type: string, minLength: 1, maxLength: 256 }
+        currency: { type: string, const: USD }
+        actual_cost_usd: { type: string, pattern: '^(0|[1-9][0-9]*)(\.[0-9]{1,8})?$' }
+        actual_gpu_seconds: { type: string, pattern: '^(0|[1-9][0-9]*)(\.[0-9]{1,6})?$' }
+        issued_at: { type: string, format: date-time }
+        signature_base64: { type: string, minLength: 1, maxLength: 256 }
+    GpuCostSettlementRecord:
+      type: object
+      additionalProperties: false
+      required: [provider_id, receipt_id, job_id, tenant_principal_id, attempt_count, receipt_sha256, recorded_at]
+      properties:
+        provider_id: { type: string }
+        receipt_id: { type: string, format: uuid }
+        job_id: { type: string, format: uuid }
+        tenant_principal_id: { type: string }
+        attempt_count: { type: integer, minimum: 1, maximum: 3 }
+        receipt_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        recorded_at: { type: string, format: date-time }
     GpuAdmissionDecision:
       type: object
       additionalProperties: false
@@ -981,7 +1036,7 @@ components:
     GpuJobTelemetry:
       type: object
       additionalProperties: false
-      required: [schema_version, tenant_principal_id, sampled_at, sample_limit, jobs_sampled, queued_jobs, rejected_jobs, leased_jobs, succeeded_jobs, failed_jobs, cancelled_jobs, attempts_started, retries, estimated_reserved_cost_usd]
+      required: [schema_version, tenant_principal_id, sampled_at, sample_limit, jobs_sampled, queued_jobs, rejected_jobs, leased_jobs, succeeded_jobs, failed_jobs, cancelled_jobs, attempts_started, retries, estimated_reserved_cost_usd, provider_settled_attempts, provider_reported_actual_cost_usd]
       properties:
         schema_version: { type: string, const: gpu-job-telemetry.v1 }
         tenant_principal_id: { type: string, minLength: 1, maxLength: 128 }
@@ -997,6 +1052,10 @@ components:
         attempts_started: { type: integer, minimum: 0 }
         retries: { type: integer, minimum: 0 }
         estimated_reserved_cost_usd: { type: string }
+        provider_settled_attempts: { type: integer, minimum: 0 }
+        provider_reported_actual_cost_usd:
+          type: string
+          description: Total from signed provider receipts for the sampled tenant jobs; not invoice-reconciled.
         first_queue_wait_p50_seconds: { type: [number, 'null'], minimum: 0 }
         first_queue_wait_p95_seconds: { type: [number, 'null'], minimum: 0 }
         first_attempt_p50_seconds: { type: [number, 'null'], minimum: 0 }

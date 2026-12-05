@@ -11,7 +11,7 @@ import binascii
 import hashlib
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from math import ceil
@@ -22,6 +22,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from packages.core.models import SHA256Str, WorkerPool
 from packages.core.service_identity import ServicePrincipalRegistry, VerifiedServicePrincipal
+from packages.workers.cost_settlement import (
+    GpuCostSettlementReceipt,
+    GpuCostSettlementRecord,
+    verify_provider_settlement,
+)
 from packages.workers.job_contract import GpuCostQuote, GpuJobSpec
 from packages.workers.postgres_job_ledger import PostgresGpuJobLedger
 from packages.workers.sqlite_job_ledger import (
@@ -115,10 +120,16 @@ class GpuJobTelemetry(BaseModel):
     attempts_started: int = Field(ge=0)
     retries: int = Field(ge=0)
     estimated_reserved_cost_usd: Decimal = Field(ge=0, max_digits=18, decimal_places=8)
+    provider_settled_attempts: int = Field(ge=0)
+    provider_reported_actual_cost_usd: Decimal = Field(ge=0, max_digits=18, decimal_places=8)
     first_queue_wait_p50_seconds: float | None = Field(default=None, ge=0)
     first_queue_wait_p95_seconds: float | None = Field(default=None, ge=0)
     first_attempt_p50_seconds: float | None = Field(default=None, ge=0)
     first_attempt_p95_seconds: float | None = Field(default=None, ge=0)
+
+
+class GpuProviderKeyNotConfigured(RuntimeError):
+    """No trusted provider signing key is provisioned for settlement verification."""
 
 
 class GpuModelRate(BaseModel):
@@ -159,6 +170,7 @@ class GpuControlPlaneConfiguration:
     registry: ServicePrincipalRegistry
     budgets: tuple[TenantBudgetPolicy, ...]
     rate_card: GpuRateCard
+    provider_public_keys: dict[tuple[str, str], bytes] = field(default_factory=dict)
 
 
 def load_gpu_control_plane_configuration() -> GpuControlPlaneConfiguration | None:
@@ -234,7 +246,35 @@ def load_gpu_control_plane_configuration() -> GpuControlPlaneConfiguration | Non
     rate_card_pools = {model.pool for model in rate_card.models.values()}
     if not rate_card_pools.issubset(configured_worker_pools):
         raise RuntimeError("Every rate-card worker pool must have at least one authorized worker.")
-    return GpuControlPlaneConfiguration(registry, budgets, rate_card)
+    provider_keys: dict[tuple[str, str], bytes] = {}
+    raw_provider_keys = os.environ.get("SIGHTLINE_GPU_PROVIDER_PUBLIC_KEYS", "").strip()
+    if raw_provider_keys:
+        try:
+            provider_key_rows = json.loads(raw_provider_keys)
+            if not isinstance(provider_key_rows, list):
+                raise ValueError("Provider public keys must be a JSON array.")
+            for row in provider_key_rows:
+                if not isinstance(row, dict) or set(row) != {
+                    "provider_id", "key_id", "public_key_base64"
+                }:
+                    raise ValueError("Provider public key entries have an invalid shape.")
+                provider_id = row["provider_id"]
+                key_id = row["key_id"]
+                encoded_key = row["public_key_base64"]
+                if (
+                    not isinstance(provider_id, str) or not provider_id.strip()
+                    or not isinstance(key_id, str) or not key_id.strip()
+                    or not isinstance(encoded_key, str)
+                ):
+                    raise ValueError("Provider public key identity or value is invalid.")
+                key = base64.b64decode(encoded_key, validate=True)
+                identity = (provider_id, key_id)
+                if len(key) != 32 or identity in provider_keys:
+                    raise ValueError("Provider public keys must be unique 32-byte Ed25519 keys.")
+                provider_keys[identity] = key
+        except (ValueError, binascii.Error, json.JSONDecodeError) as exc:
+            raise RuntimeError("GPU provider public-key configuration is invalid.") from exc
+    return GpuControlPlaneConfiguration(registry, budgets, rate_card, provider_keys)
 
 
 def create_gpu_job_ledger(
@@ -400,6 +440,10 @@ class GpuControlPlane:
                 duration = (first_outcome.created_at - first_claim.created_at).total_seconds()
                 if duration >= 0:
                     attempt_durations.append(duration)
+        settled_attempts, actual_cost = self._ledger.cost_settlement_totals(
+            principal=principal,
+            job_ids=tuple(job.job.job_id for job in jobs),
+        )
         status_counts = {
             status: sum(job.status == status for job in jobs)
             for status in ("queued", "rejected", "leased", "succeeded", "failed", "cancelled")
@@ -419,6 +463,8 @@ class GpuControlPlane:
             attempts_started=attempts,
             retries=retries,
             estimated_reserved_cost_usd=reserved_cost,
+            provider_settled_attempts=settled_attempts,
+            provider_reported_actual_cost_usd=actual_cost,
             first_queue_wait_p50_seconds=self._percentile(queue_waits, 0.50),
             first_queue_wait_p95_seconds=self._percentile(queue_waits, 0.95),
             first_attempt_p50_seconds=self._percentile(attempt_durations, 0.50),
@@ -523,6 +569,34 @@ class GpuControlPlane:
             job_id=job_id,
             lease_token=lease_token,
             succeeded=succeeded,
+        )
+
+    def record_cost_settlement(
+        self,
+        *,
+        authorization: str | None,
+        receipt: GpuCostSettlementReceipt,
+    ) -> GpuCostSettlementRecord:
+        principal = self._resolve(
+            authorization,
+            capability=GPU_WORK_CAPABILITY,
+            registry=self._config.registry,
+        )
+        if not self._config.provider_public_keys:
+            raise GpuProviderKeyNotConfigured(
+                "Provider settlement is disabled until a trusted provider signing key is configured."
+            )
+        receipt_sha256 = verify_provider_settlement(
+            receipt,
+            trusted_public_keys=self._config.provider_public_keys,
+            expected_tenant_principal_id=receipt.tenant_principal_id,
+            expected_job_id=receipt.job_id,
+            expected_attempt_count=receipt.attempt_count,
+        )
+        return self._ledger.record_cost_settlement(
+            worker_principal=principal,
+            receipt=receipt,
+            receipt_sha256=receipt_sha256,
         )
 
     def lease_is_active(

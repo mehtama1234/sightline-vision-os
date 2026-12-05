@@ -261,6 +261,22 @@ CREATE TABLE IF NOT EXISTS gpu_job_events (
 );
 CREATE INDEX IF NOT EXISTS idx_gpu_job_events_tenant_job_sequence
     ON gpu_job_events (tenant_principal_id, job_id, event_sequence);
+
+CREATE TABLE IF NOT EXISTS gpu_cost_settlements (
+    settlement_sequence BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_principal_id TEXT NOT NULL,
+    job_id UUID NOT NULL,
+    provider_id TEXT NOT NULL,
+    receipt_id UUID NOT NULL,
+    attempt_count INTEGER NOT NULL CHECK (attempt_count BETWEEN 1 AND 3),
+    receipt_sha256 CHAR(64) NOT NULL,
+    receipt_json JSONB NOT NULL,
+    recorded_at TIMESTAMPTZ NOT NULL,
+    UNIQUE (tenant_principal_id, provider_id, receipt_id),
+    UNIQUE (tenant_principal_id, job_id, attempt_count),
+    FOREIGN KEY (job_id, tenant_principal_id)
+        REFERENCES gpu_job_reservations(job_id, tenant_principal_id) ON DELETE RESTRICT
+);
 """
 
 POSTGRES_SCHEMA_SQL = """

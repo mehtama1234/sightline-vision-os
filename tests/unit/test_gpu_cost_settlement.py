@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import base64
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 from uuid import UUID
 
+import jsonschema
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -106,3 +109,15 @@ def test_a_different_providers_key_cannot_assert_usage() -> None:
     _, different_key = _signed_receipt()
     with pytest.raises(ValueError, match="signature verification failed"):
         _verify(receipt, different_key)
+
+
+def test_published_receipt_schema_accepts_the_runtime_envelope() -> None:
+    receipt, _public_key = _signed_receipt()
+    schema_path = Path(__file__).parents[2] / "specs/contracts/gpu-cost-settlement.schema.json"
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(schema)
+    jsonschema.validate(receipt.model_dump(mode="json"), schema)
+    invalid = receipt.model_dump(mode="json")
+    invalid["unsigned_field"] = "not allowed"
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(invalid, schema)
