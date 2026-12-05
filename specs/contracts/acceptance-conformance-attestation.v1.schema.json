@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://sightline.local/specs/contracts/acceptance-conformance-attestation.v1.schema.json",
   "title": "Fixture-only Acceptance Conformance Attestation v1",
-  "description": "Deterministic report of the baseline fixture acceptance suite. This is not a model-performance evaluation or a network-isolated runner attestation.",
+  "description": "Deterministic report of invariant 1-8 acceptance and v2 local CPU/mock suites. This is not a model-performance evaluation or a network-isolated runner attestation.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "suite_id", "suite_sha256", "source_commit", "python_version", "pytest_version", "execution_profile", "cases", "counts", "attestation_sha256"],
   "properties": {
     "schema_version": { "const": "acceptance-conformance-attestation.v1" },
-    "suite_id": { "const": "sightline-baseline-invariants-1-through-6" },
+    "suite_id": { "const": "sightline-acceptance-invariants-1-through-8-and-v2-extensions" },
     "suite_sha256": { "$ref": "#/$defs/digest" },
     "source_commit": { "$ref": "#/$defs/commit" },
     "python_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
@@ -16,10 +16,12 @@
     "execution_profile": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["worker_mode", "cuda_visible_devices", "transformers_offline", "credential_environment_filtered", "network_isolation_enforced"],
+      "required": ["worker_mode", "cuda_visible_devices", "rocr_visible_devices", "hip_visible_devices", "transformers_offline", "credential_environment_filtered", "network_isolation_enforced"],
       "properties": {
-        "worker_mode": { "const": "fixture-only" },
+        "worker_mode": { "const": "mock-and-local-cpu" },
         "cuda_visible_devices": { "const": "" },
+        "rocr_visible_devices": { "const": "" },
+        "hip_visible_devices": { "const": "" },
         "transformers_offline": { "const": "1" },
         "credential_environment_filtered": { "const": true },
         "network_isolation_enforced": { "const": false }

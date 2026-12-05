@@ -18,7 +18,10 @@ import jsonschema
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SUITE_PATH = Path("specs/acceptance/test_invariants.py")
+SUITE_PATHS = (
+    Path("specs/acceptance/test_invariants.py"),
+    Path("specs/acceptance/test_v2_extensions.py"),
+)
 SCHEMA_VERSION = "acceptance-conformance-attestation.v1"
 
 
@@ -28,7 +31,14 @@ def _canonical_json_sha256(payload: dict[str, Any]) -> str:
 
 
 def _suite_sha256() -> str:
-    inputs = [Path("AGENTS.md"), SUITE_PATH, *sorted(Path("specs/fixtures").glob("*.json"))]
+    inputs = [
+        Path("AGENTS.md"),
+        Path("specs/EXTENSION-GUIDE.md"),
+        *SUITE_PATHS,
+        *sorted(Path("specs/fixtures").rglob("*.json")),
+        *sorted(Path("specs/contracts").glob("*.json")),
+        Path("specs/contracts/openapi.yaml"),
+    ]
     pinned = {
         path.as_posix(): hashlib.sha256((REPO_ROOT / path).read_bytes()).hexdigest()
         for path in inputs
@@ -78,14 +88,16 @@ def build_attestation(source_commit: str, cases: list[dict[str, str]]) -> dict[s
     counts = {outcome: sum(case["status"] == outcome for case in cases) for outcome in ("passed", "failed", "skipped")}
     attestation: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
-        "suite_id": "sightline-baseline-invariants-1-through-6",
+        "suite_id": "sightline-acceptance-invariants-1-through-8-and-v2-extensions",
         "suite_sha256": _suite_sha256(),
         "source_commit": source_commit,
         "python_version": ".".join(str(part) for part in sys.version_info[:3]),
         "pytest_version": pytest.__version__,
         "execution_profile": {
-            "worker_mode": "fixture-only",
+            "worker_mode": "mock-and-local-cpu",
             "cuda_visible_devices": "",
+            "rocr_visible_devices": "",
+            "hip_visible_devices": "",
             "transformers_offline": "1",
             "credential_environment_filtered": True,
             "network_isolation_enforced": False,
@@ -146,7 +158,7 @@ def run(output_path: Path) -> int:
             "-q",
             "--junitxml",
             str(junit_path),
-            SUITE_PATH.as_posix(),
+            *(path.as_posix() for path in SUITE_PATHS),
         ]
         result = subprocess.run(command, cwd=REPO_ROOT, env=environment, check=False)
         if not junit_path.exists():
