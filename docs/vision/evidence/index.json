@@ -192,6 +192,11 @@
       "sha256": "1a8ef89ef322bb158d6cbfbeacafda8cccf498adbb47f74476937d01ef563123"
     },
     {
+      "path": "docs/vision/evidence/gate7-canonical-runner-signer-2026-12-05.json",
+      "gate": 7,
+      "sha256": "44f73b27b44f8872c020bafcb42d60c119f7246a05fd9f65721b88689d5f5188"
+    },
+    {
       "path": "docs/vision/evidence/gate7-current-published-pr-clean-clone-2026-12-05.json",
       "gate": 7,
       "sha256": "99a953bd98751e840b8f3e207182badea8026fe9e419008f48fbd6d6b6631206"
