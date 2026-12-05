@@ -242,6 +242,11 @@
       "sha256": "b1bc85b04828844fb3d4ad71b4a26fa2863d1106d7f257042de91f5aa3f739f5"
     },
     {
+      "path": "docs/vision/evidence/gate7-published-clean-clone-backend-2026-12-05.json",
+      "gate": 7,
+      "sha256": "09391ebe4dcb170811d0fcdff4bad89fc3a5e2db79b98c3ba1f6efcb014e2328"
+    },
+    {
       "path": "docs/vision/evidence/gate7-published-clean-clone-pnpm12-ui-release-2026-12-05.json",
       "gate": 7,
       "sha256": "3b0222f94023a6d9aa7438404637946db013f7f3218ec3f226a92d6c10d52f88"
