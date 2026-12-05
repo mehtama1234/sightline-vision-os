@@ -19,30 +19,6 @@ const VIEWPORTS = [
 
 const THEMES = ['research-light', 'research-dark'] as const;
 
-// These are narrowly pinned to the two open findings in Signal Desk 0.3.0:
-// its scrollable evidence JSON lacks keyboard focus, and the reset control's
-// accessible name does not include its visible "100%" label. Any new rule or
-// target fails this consumer audit.
-function isKnownUpstreamFinding(finding: {
-  id: string;
-  target: string;
-  html: string;
-}): boolean {
-  if (
-    finding.id === 'scrollable-region-focusable' &&
-    finding.target === 'pre' &&
-    finding.html.includes('data-testid="provenance-json-preview"')
-  ) {
-    return true;
-  }
-  return (
-    finding.id === 'label-content-name-mismatch' &&
-    finding.target === 'button[aria-label="Reset zoom"]' &&
-    finding.html.includes('aria-label="Reset zoom"') &&
-    finding.html.includes('100%')
-  );
-}
-
 async function assertNoUnlistedAxeFindings(page: Page, state: string) {
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
@@ -56,7 +32,7 @@ async function assertNoUnlistedAxeFindings(page: Page, state: string) {
       summary: node.failureSummary ?? '',
     })),
   );
-  const unexpected = findings.filter((finding) => !isKnownUpstreamFinding(finding));
+  const unexpected = findings;
 
   expect(
     unexpected,
