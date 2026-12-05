@@ -262,6 +262,11 @@
       "sha256": "a99c82b7986a3460c3f4eaea105e7c1affd2a58fd4bf5a3626ed99fa956140fb"
     },
     {
+      "path": "docs/vision/evidence/gate7-published-sightline-frontend-a11y-local-2026-12-05.json",
+      "gate": 7,
+      "sha256": "19352c763e0d8cce4595b70edcf727f76d06ab0a4e674d04d09d67025e8228aa"
+    },
+    {
       "path": "docs/vision/evidence/gate7-release-evidence-catalog-current-source-2026-12-05.json",
       "gate": 7,
       "sha256": "17bf59eac8120484186bb7f118cdfc43aa03c71ac6213cf81672e4f77eb16316"
