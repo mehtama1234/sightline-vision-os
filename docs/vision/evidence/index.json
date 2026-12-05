@@ -169,7 +169,7 @@
     {
       "path": "docs/vision/evidence/gate7-hosted-ci-after-source-integrity-2026-12-05.json",
       "gate": 7,
-      "sha256": "955f8b1fd8a1c545193c050ab28fb7bdf8e8f865c30404c5d439bcb1e4164193"
+      "sha256": "10d41679a401ca554889851da00f85a4b95f71ed29e27eb8d5e8da3e59801e85"
     },
     {
       "path": "docs/vision/evidence/gate7-published-branch-clean-clone-2026-12-05.json",

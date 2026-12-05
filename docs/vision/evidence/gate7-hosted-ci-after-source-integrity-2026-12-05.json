@@ -1,17 +1,19 @@
 {
   "gate": 7,
   "slice": "Hosted backend release verification after retained-source integrity",
-  "recorded_at": "2026-12-05T14:03:34Z",
+  "recorded_at": "2026-12-05T14:10:00Z",
   "repository": "sightline-vision-os",
   "repository_head": "12ce860c68f05ca555f5b77a5c52b3d87ee1957a",
   "workflow_run": 47527611722,
   "verification": {
-    "backend_acceptance": "Passed on GitHub Actions, including acceptance invariants, extension acceptance tests, backend unit/integration suite, PostgreSQL integration, and isolated PostgreSQL/S3-compatible recovery drill.",
+    "backend_acceptance": "Passed on GitHub Actions: acceptance invariants, extension acceptance tests, backend unit/integration suite, PostgreSQL integration, isolated PostgreSQL/S3-compatible recovery drill, evidence catalog validation, Ruff, and Mypy.",
     "release_evidence_catalog": "Passed.",
     "ruff": "Passed.",
     "mypy": "Passed.",
-    "frontend_playwright": "Stopped at Configure private Signal Desk dependency access; all later install/build/browser steps were skipped.",
-    "source_compose_fleet": "Stopped at Configure private Signal Desk dependency access; all later install/build/fleet/browser steps were skipped."
+    "frontend_playwright": "The hosted job stopped at Configure private Signal Desk dependency access before installation/build/browser checks. Locally, the workspace frontend typecheck, production build, and gzip size budgets passed: JS 145.61 kB/150 kB, CSS 7.15 kB/48 kB. Playwright remains unverified for this head.",
+    "source_compose_fleet": "Stopped at Configure private Signal Desk dependency access; all later install/build/fleet/browser steps were skipped.",
+    "repository_head": "54b70ee064d691a7e000ebad239499e0270c37ea",
+    "workflow_run": 47528404287
   },
   "limits": [
     "Hosted frontend, Playwright, and current-source Compose fleet verification remain unproven until the SIGNAL_DESK_READ_TOKEN repository secret grants read-only Contents access to private mehtama1234/signal-desk-ui and the failed jobs are rerun.",
