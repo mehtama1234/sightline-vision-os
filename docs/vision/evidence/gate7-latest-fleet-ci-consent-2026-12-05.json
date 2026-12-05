@@ -1,6 +1,7 @@
 {
   "evidence_id": "gate7-latest-fleet-ci-consent-2026-12-05",
   "evidence_type": "latest_published_fleet_ci_and_consent_regression",
+  "gate": 7,
   "date_utc": "2026-12-05",
   "source": {
     "repository": "mehtama1234/sightline-vision-os",
@@ -15,7 +16,8 @@
     ],
     "results": {
       "release_evidence": "Validated 57 release evidence artifacts across gates [1, 2, 3, 4, 5, 6, 7].",
-      "learning_consent": "10 passed in 1.59s"
+      "learning_consent": "10 passed in 1.59s",
+      "catalog_after_adding_this_artifact": "Added gate 7 and this artifact's SHA-256 entry to docs/vision/evidence/index.json; the validator then passed with 58 artifacts across gates [1, 2, 3, 4, 5, 6, 7]."
     },
     "warnings": [
       "pytest-asyncio reports that asyncio_default_fixture_loop_scope is not explicitly set"
@@ -38,7 +40,17 @@
       "source_commit": "898f9825d1d99733632e27dc2d15b02f412ed528",
       "backend_and_acceptance": "passed",
       "frontend": "stopped at Configure read access to the pinned Signal Desk package because SIGNAL_DESK_READ_TOKEN is unavailable; downstream install, build, and Playwright steps were skipped"
+    },
+    {
+      "repository": "mehtama1234/sightline-vision-os",
+      "run_id": "47578531717",
+      "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47578531717",
+      "source_commit": "9c6b1eef843d51cfcbb28da1659c778466d99104",
+      "backend_tests_and_postgres_recovery": "passed",
+      "release_evidence_catalog": "failed because this new artifact was not yet present in docs/vision/evidence/index.json; Ruff and Mypy were skipped after the catalog failure",
+      "frontend": "stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable",
+      "source_compose": "shared Evidence Bundle contract parity passed; stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable"
     }
   ],
-  "release_status": "local_consent_and_all_gate_catalog_checks_passed;hosted_backend_checks_passed;hosted_frontend_and_joined_fleet_gates_require_signal_desk_read_token"
+  "release_status": "local_catalog_repaired_and_validated_at_58_artifacts;hosted_run_47578531717_backend_tests_and_postgres_recovery_passed_but_catalog_failed_on_prior_commit_due_to_unindexed_new_artifact;follow_up_ci_rerun_pending;hosted_frontend_and_joined_fleet_gates_require_signal_desk_read_token"
 }

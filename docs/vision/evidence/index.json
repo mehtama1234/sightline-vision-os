@@ -285,6 +285,11 @@
       "path": "docs/vision/evidence/gate7-tenant-identity-clean-checkout-2026-12-05.json",
       "gate": 7,
       "sha256": "566566bda6d1e46fd8bce7410283fc176b70d34402a9f8f2df59771b54ce2a24"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-latest-fleet-ci-consent-2026-12-05.json",
+      "gate": 7,
+      "sha256": "e086971df92c48c4f055e2d10ffc37bad4e4829224ffe71abb5a0d059484efda"
     }
   ]
 }
