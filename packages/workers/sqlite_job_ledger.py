@@ -25,6 +25,7 @@ from packages.workers.cost_settlement import (
     GpuCostSettlementConflict,
     GpuCostSettlementReceipt,
     GpuCostSettlementRecord,
+    reconciled_gpu_job_budget_cost,
 )
 from packages.workers.job_contract import (
     GpuAdmissionDecision,
@@ -605,17 +606,55 @@ class SqliteGpuJobLedger:
                    FROM gpu_job_reservations WHERE tenant_principal_id=? AND utc_day=?""",
                 (trusted_principal_id, day.isoformat()),
             ).fetchone()
-            # Decimal accounting is exact: sum stored decimal strings in Python rather
-            # than relying on SQLite REAL arithmetic.
+            # Reconcile complete jobs against provider receipts, but keep estimates
+            # held while any execution is active or has not reported signed usage.
             rows = conn.execute(
-                """SELECT decision_json FROM gpu_job_reservations
-                   WHERE tenant_principal_id=? AND utc_day=?
-                     AND (status IN ('queued', 'leased', 'succeeded', 'failed')
-                          OR (status='cancelled' AND attempt_count>0))""",
+                """SELECT r.job_id, r.status, r.attempt_count, r.decision_json,
+                          s.receipt_sha256, s.receipt_json
+                   FROM gpu_job_reservations r
+                   LEFT JOIN gpu_cost_settlements s
+                     ON s.tenant_principal_id=r.tenant_principal_id AND s.job_id=r.job_id
+                   WHERE r.tenant_principal_id=? AND r.utc_day=?
+                     AND (r.status IN ('queued', 'leased', 'succeeded', 'failed')
+                          OR (r.status='cancelled' AND r.attempt_count>0))
+                   ORDER BY r.job_id, s.attempt_count""",
                 (trusted_principal_id, day.isoformat()),
             ).fetchall()
+            job_costs: dict[str, tuple[Decimal, str, int, list[GpuCostSettlementReceipt]]] = {}
+            for row in rows:
+                job_id = str(row["job_id"])
+                if job_id not in job_costs:
+                    decision_data = json.loads(row["decision_json"])
+                    job_costs[job_id] = (
+                        Decimal(decision_data["estimated_cost_usd"]),
+                        str(row["status"]),
+                        int(row["attempt_count"]),
+                        [],
+                    )
+                if row["receipt_json"] is not None:
+                    try:
+                        receipt = GpuCostSettlementReceipt.model_validate_json(row["receipt_json"])
+                    except ValueError as exc:
+                        raise GpuJobConflict(
+                            "GPU settlement history failed integrity verification."
+                        ) from exc
+                    if (
+                        receipt.tenant_principal_id != trusted_principal_id
+                        or str(receipt.job_id) != job_id
+                        or receipt.receipt_sha256() != row["receipt_sha256"]
+                    ):
+                        raise GpuJobConflict("GPU settlement history failed integrity verification.")
+                    job_costs[job_id][3].append(receipt)
             held_cost = sum(
-                (Decimal(json.loads(row["decision_json"])["estimated_cost_usd"]) for row in rows),
+                (
+                    reconciled_gpu_job_budget_cost(
+                        estimated_cost_usd=estimated,
+                        status=status,
+                        attempt_count=attempt_count,
+                        settlements=settlements,
+                    )
+                    for estimated, status, attempt_count, settlements in job_costs.values()
+                ),
                 Decimal("0"),
             )
             daily_remaining = max(Decimal("0"), Decimal(policy["daily_limit_usd"]) - held_cost)

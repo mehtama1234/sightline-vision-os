@@ -14,6 +14,7 @@ from packages.workers.cost_settlement import (
     GpuCostSettlementConflict,
     GpuCostSettlementReceipt,
     GpuCostSettlementRecord,
+    reconciled_gpu_job_budget_cost,
 )
 from packages.workers.job_contract import (
     GpuCostQuote,
@@ -335,16 +336,56 @@ class PostgresGpuJobLedger:
                 (tenant_id, day),
             ).fetchone()
             held_rows = conn.execute(
-                f"""SELECT decision_json FROM {self._jobs}
-                    WHERE tenant_principal_id=%s AND utc_day=%s
-                      AND (status IN ('queued', 'leased', 'succeeded', 'failed')
-                           OR (status='cancelled' AND attempt_count>0))""",
+                f"""SELECT r.job_id, r.status, r.attempt_count, r.decision_json,
+                           s.receipt_sha256, s.receipt_json
+                    FROM {self._jobs} r
+                    LEFT JOIN {self._settlements} s
+                      ON s.tenant_principal_id=r.tenant_principal_id AND s.job_id=r.job_id
+                    WHERE r.tenant_principal_id=%s AND r.utc_day=%s
+                      AND (r.status IN ('queued', 'leased', 'succeeded', 'failed')
+                           OR (r.status='cancelled' AND r.attempt_count>0))
+                    ORDER BY r.job_id, s.attempt_count""",
                 (tenant_id, day),
             ).fetchall()
+            job_costs: dict[str, tuple[Decimal, str, int, list[GpuCostSettlementReceipt]]] = {}
+            for row in held_rows:
+                job_id = str(row["job_id"])
+                if job_id not in job_costs:
+                    decision = row["decision_json"]
+                    job_costs[job_id] = (
+                        Decimal(str(decision["estimated_cost_usd"])),
+                        str(row["status"]),
+                        int(row["attempt_count"]),
+                        [],
+                    )
+                if row["receipt_json"] is not None:
+                    receipt_json = row["receipt_json"]
+                    try:
+                        receipt = (
+                            GpuCostSettlementReceipt.model_validate(receipt_json)
+                            if isinstance(receipt_json, dict)
+                            else GpuCostSettlementReceipt.model_validate_json(receipt_json)
+                        )
+                    except ValueError as exc:
+                        raise GpuJobConflict(
+                            "GPU settlement history failed integrity verification."
+                        ) from exc
+                    if (
+                        receipt.tenant_principal_id != tenant_id
+                        or str(receipt.job_id) != job_id
+                        or receipt.receipt_sha256() != str(row["receipt_sha256"]).strip()
+                    ):
+                        raise GpuJobConflict("GPU settlement history failed integrity verification.")
+                    job_costs[job_id][3].append(receipt)
             held_cost = sum(
                 (
-                    Decimal(str(row["decision_json"]["estimated_cost_usd"]))
-                    for row in held_rows
+                    reconciled_gpu_job_budget_cost(
+                        estimated_cost_usd=estimated,
+                        status=status,
+                        attempt_count=attempt_count,
+                        settlements=settlements,
+                    )
+                    for estimated, status, attempt_count, settlements in job_costs.values()
                 ),
                 Decimal("0"),
             )
@@ -623,6 +664,13 @@ class PostgresGpuJobLedger:
         if recorded_at.tzinfo is None:
             raise ValueError("Settlement recording time must be timezone-aware.")
         with self._connect() as conn:
+            policy = conn.execute(
+                f"SELECT tenant_principal_id FROM {self._policies} "
+                "WHERE tenant_principal_id=%s FOR UPDATE",
+                (receipt.tenant_principal_id,),
+            ).fetchone()
+            if policy is None:
+                raise LookupError("GPU tenant budget policy was not found for settlement.")
             job = conn.execute(
                 f"""SELECT tenant_principal_id, worker_pool, attempt_count, status
                     FROM {self._jobs} WHERE job_id=%s FOR UPDATE""",

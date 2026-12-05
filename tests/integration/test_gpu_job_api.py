@@ -63,7 +63,17 @@ def _configured_client(
             "pool": "geometry",
             "estimated_gpu_seconds": "12.5",
             "estimated_cost_usd": "0.24",
-        }
+        },
+        "geometry-v4": {
+            "pool": "geometry",
+            "estimated_gpu_seconds": "15.0",
+            "estimated_cost_usd": "0.30",
+        },
+        "geometry-v5": {
+            "pool": "geometry",
+            "estimated_gpu_seconds": "2.0",
+            "estimated_cost_usd": "0.01",
+        },
     }
     material = {"version": "test-rates-v1", "models": models}
     rate_sha = hashlib.sha256(
@@ -136,11 +146,15 @@ def _signed_settlement(
     )
 
 
-def _request(input_digest: str = "a" * 64) -> dict[str, object]:
+def _request(
+    input_digest: str = "a" * 64,
+    *,
+    model_version: str = "geometry-v3",
+) -> dict[str, object]:
     return {
         "pool": "geometry",
         "input_sha256": input_digest,
-        "model_version": "geometry-v3",
+        "model_version": model_version,
         "params_sha256": "b" * 64,
         "max_attempts": 2,
     }
@@ -569,6 +583,52 @@ def test_provider_cost_settlement_is_signed_tenant_bound_append_only_and_idempot
     assert telemetry.json()["provider_settled_attempts"] == 1
     assert telemetry.json()["provider_reported_actual_cost_usd"] == "0.17"
 
+    # Replacing the completed job's estimate with its lower signed actual cost
+    # leaves enough daily budget for this 0.30 job (0.17 + 0.30 <= 0.48).
+    second_submit = client.post(
+        "/v1/internal/gpu/jobs",
+        json=_request("d" * 64, model_version="geometry-v4"),
+        headers={"Authorization": f"Bearer {SUBMIT_A}", "Idempotency-Key": "settle-scene-002"},
+    )
+    assert second_submit.status_code == 200
+    assert second_submit.json()["status"] == "queued"
+    second_job_id = UUID(second_submit.json()["job"]["job_id"])
+    second_claim = client.post(
+        "/v1/internal/gpu/jobs/claim", json={"lease_seconds": 60}, headers=worker_headers
+    )
+    assert second_claim.status_code == 200
+    second_finish = client.post(
+        f"/v1/internal/gpu/jobs/{second_job_id}/finish",
+        json={"lease_token": second_claim.json()["lease_token"], "succeeded": True},
+        headers=worker_headers,
+    )
+    assert second_finish.status_code == 200
+    second_receipt = _signed_settlement(
+        private_key,
+        job_id=second_job_id,
+        actual_cost_usd="0.40",
+    )
+    second_settlement = client.post(
+        "/v1/internal/gpu/settlements",
+        json=second_receipt.model_dump(mode="json"),
+        headers=worker_headers,
+    )
+    assert second_settlement.status_code == 201
+    telemetry = client.get(
+        "/v1/internal/gpu/telemetry?sample_limit=10",
+        headers={"Authorization": f"Bearer {SUBMIT_A}"},
+    )
+    assert telemetry.json()["provider_settled_attempts"] == 2
+    assert telemetry.json()["provider_reported_actual_cost_usd"] == "0.57"
+    over_daily_budget = client.post(
+        "/v1/internal/gpu/jobs",
+        json=_request("e" * 64, model_version="geometry-v5"),
+        headers={"Authorization": f"Bearer {SUBMIT_A}", "Idempotency-Key": "settle-over-budget"},
+    )
+    assert over_daily_budget.status_code == 200
+    assert over_daily_budget.json()["status"] == "rejected"
+    assert over_daily_budget.json()["decision"]["reason"] == "daily_budget_exceeded"
+
     conflict = _signed_settlement(
         private_key,
         job_id=job_id,
@@ -594,7 +654,7 @@ def test_provider_cost_settlement_is_signed_tenant_bound_append_only_and_idempot
 
     with sqlite3.connect(tmp_path / "sightline-api.sqlite") as connection:
         count = connection.execute("SELECT COUNT(*) FROM gpu_cost_settlements").fetchone()[0]
-        assert count == 1
+        assert count == 2
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             connection.execute("DELETE FROM gpu_cost_settlements")
 

@@ -10,6 +10,7 @@ import base64
 import binascii
 import hashlib
 import json
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
@@ -80,6 +81,33 @@ class GpuCostSettlementRecord(BaseModel):
 
 class GpuCostSettlementConflict(ValueError):
     """A provider receipt conflicts with a previously settled job attempt."""
+
+
+def reconciled_gpu_job_budget_cost(
+    *,
+    estimated_cost_usd: Decimal,
+    status: str,
+    attempt_count: int,
+    settlements: Sequence[GpuCostSettlementReceipt],
+) -> Decimal:
+    """Keep estimates held until every terminal attempt has a signed settlement.
+
+    Active or incompletely settled jobs reserve at least the original estimate and
+    increase that hold if reported actual cost is already higher. Once a job is
+    terminal and each attempted execution has a receipt, replace the estimate with
+    the sum of provider-reported actual costs.
+    """
+    actual_cost = sum((receipt.actual_cost_usd for receipt in settlements), Decimal("0"))
+    actual_attempts = {receipt.attempt_count for receipt in settlements}
+    all_terminal_attempts_settled = (
+        status in {"succeeded", "failed", "cancelled"}
+        and attempt_count > 0
+        and len(settlements) == attempt_count
+        and actual_attempts == set(range(1, attempt_count + 1))
+    )
+    if all_terminal_attempts_settled:
+        return actual_cost
+    return max(estimated_cost_usd, actual_cost)
 
 
 def verify_provider_settlement(

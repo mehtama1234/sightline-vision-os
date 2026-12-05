@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from packages.workers.cost_settlement import (
     GpuCostSettlementReceipt,
+    reconciled_gpu_job_budget_cost,
     verify_provider_settlement,
 )
 
@@ -23,7 +24,12 @@ JOB_ID = UUID("a0e46df0-0b1f-4a0d-96cf-df60a8c57221")
 TENANT_ID = "tenant-alpha"
 
 
-def _signed_receipt(private_key: Ed25519PrivateKey | None = None) -> tuple[GpuCostSettlementReceipt, bytes]:
+def _signed_receipt(
+    private_key: Ed25519PrivateKey | None = None,
+    *,
+    attempt_count: int = 2,
+    actual_cost_usd: str = "0.12500000",
+) -> tuple[GpuCostSettlementReceipt, bytes]:
     key = private_key or Ed25519PrivateKey.generate()
     unsigned = GpuCostSettlementReceipt(
         schema_version="gpu-cost-settlement.v1",
@@ -32,10 +38,10 @@ def _signed_receipt(private_key: Ed25519PrivateKey | None = None) -> tuple[GpuCo
         receipt_id=UUID("8da8d08f-529a-48c7-a7fd-3a9eeb5b0239"),
         job_id=JOB_ID,
         tenant_principal_id=TENANT_ID,
-        attempt_count=2,
+        attempt_count=attempt_count,
         execution_id="provider-execution-19",
         currency="USD",
-        actual_cost_usd=Decimal("0.12500000"),
+        actual_cost_usd=Decimal(actual_cost_usd),
         actual_gpu_seconds=Decimal("11.500000"),
         issued_at=datetime(2026, 12, 5, tzinfo=UTC),
         signature_base64="AA==",
@@ -121,3 +127,34 @@ def test_published_receipt_schema_accepts_the_runtime_envelope() -> None:
     invalid["unsigned_field"] = "not allowed"
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(invalid, schema)
+
+
+def test_daily_budget_replaces_estimate_only_after_all_terminal_attempts_settle() -> None:
+    receipt_one, _ = _signed_receipt(attempt_count=1, actual_cost_usd="0.10")
+    receipt_two, _ = _signed_receipt(attempt_count=2, actual_cost_usd="0.08")
+    estimate = Decimal("0.30")
+    assert reconciled_gpu_job_budget_cost(
+        estimated_cost_usd=estimate,
+        status="succeeded",
+        attempt_count=2,
+        settlements=(receipt_one, receipt_two),
+    ) == Decimal("0.18")
+    assert reconciled_gpu_job_budget_cost(
+        estimated_cost_usd=estimate,
+        status="succeeded",
+        attempt_count=2,
+        settlements=(receipt_one,),
+    ) == estimate
+    assert reconciled_gpu_job_budget_cost(
+        estimated_cost_usd=estimate,
+        status="queued",
+        attempt_count=1,
+        settlements=(receipt_one,),
+    ) == estimate
+    expensive_receipt, _ = _signed_receipt(attempt_count=1, actual_cost_usd="0.45")
+    assert reconciled_gpu_job_budget_cost(
+        estimated_cost_usd=estimate,
+        status="failed",
+        attempt_count=1,
+        settlements=(expensive_receipt,),
+    ) == Decimal("0.45")
