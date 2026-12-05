@@ -1,0 +1,43 @@
+{
+  "gate": 7,
+  "schema_version": "gate7-published-clean-clone-python-postgres-recovery-evidence-v1",
+  "slice": "Locked clean Python release verification with Postgres and recovery",
+  "recorded_at_utc": "2026-12-05T16:00:37Z",
+  "repository": "mehtama1234/sightline-vision-os",
+  "source": {
+    "branch": "feat/unified-fleet-bridge-ui",
+    "commit": "25c7c059da65dd46ac6d8d7033a3c5d5ad720da6",
+    "clone": "Fresh shallow clone from GitHub. Git status was clean before and after verification.",
+    "python": "CPython 3.12.14; uv 0.13.9; clean venv and cache created under /dev/shm."
+  },
+  "verification": {
+    "locked_sync": "uv sync --project <clean clone> --locked --all-extras passed; 103 packages installed from the 107-package lock graph.",
+    "without_postgres_endpoint": "pytest tests/ specs/acceptance/: 229 passed, 6 opt-in PostgreSQL tests skipped.",
+    "with_postgres_endpoint": "The same full tests/ and specs/acceptance/ suite passed 235/235 with SIGHTLINE_TEST_POSTGRES_URL set to a unique disposable PostgreSQL 16 container. This includes the signed cost-settlement budget admission regression.",
+    "ruff": "ruff check apps packages scripts tests specs/acceptance passed.",
+    "mypy": "mypy apps packages passed across 57 source files.",
+    "release_catalog": "All 44 release evidence records validated across gates 1-7.",
+    "lockfile": "uv lock --check passed.",
+    "postgres_s3_recovery": {
+      "result": "pass",
+      "database": "Digest-pinned pgvector/PostgreSQL 16 in a disposable tmpfs container.",
+      "object_store": "In-process Moto S3-compatible service on loopback.",
+      "restored_objects": 1,
+      "restored_bundle_sha256": "28358bafc30eade8b05267b0b50605aa75f87d1bd1bbc22ccea11b58cf894ba6",
+      "restored_review_id": "mrv-a3e7dafa28734450b74bffdf4e7227e8",
+      "restored_consent_tip_sha256": "a94745b625b00b5264cc4fc05842b0970e2337bc7ed9ebf6cea95c7527d7a1b2",
+      "restored_dataset_revision_sha256": "cb44999cf6a964cb64da1af8ed870842f544693a147377fbd451300ed0778c0e",
+      "restored_evaluation_sha256": "5cd9ebd7fa07143768d1056a049234ccaac3a4f756f29b3aa047b96a3789991e",
+      "corrupt_object": "failed closed",
+      "signed_manifest": "verified; modified payload rejected",
+      "database_dump_sha256": "5aff9eb0c7374ed0fe356894ae9df4397edacced7079880c72cbd62c8cc4b82b",
+      "snapshot_order": "writes stopped before database dump and object copy"
+    },
+    "shared_services": "All six shared fleet services remained running; the temporary test database and recovery drill services were removed."
+  },
+  "limits": [
+    "This evidence covers the published Sightline source only; Lumen source and the joined six-service Compose/browser workflow were not rebuilt here.",
+    "Hosted frontend and fleet jobs still stop at the missing private SIGNAL_DESK_READ_TOKEN guard.",
+    "Production Postgres/S3 credentials, retention policies, independently managed backup storage, and measured production RTO/RPO are not established by this local isolated drill."
+  ]
+}
