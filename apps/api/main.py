@@ -29,6 +29,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from apps.api.store import ContentAddressedAssetStore
+from packages.core.agentic_search import (
+    AgenticSpatialSearchRequest,
+    SafeHoldDistillRequest,
+    distill_safehold_trace,
+    run_agentic_spatial_search,
+)
 from packages.core.invariants import evaluate_invariant_6
 from packages.core.models import (
     AssetCreateRequest,
@@ -270,6 +276,18 @@ def create_app(
     @application.post("/v1/flywheel/chain")
     async def flywheel_chain(request: FlywheelChainRequest) -> dict[str, Any]:
         return flywheel_orchestrator.run_chain(request)
+
+    @application.post("/v1/spatial/agentic-search")
+    async def spatial_agentic_search(request: AgenticSpatialSearchRequest) -> dict[str, Any]:
+        result = run_agentic_spatial_search(request)
+        _persist_pipeline_result("spatial", result)
+        return result
+
+    @application.post("/v1/reflex/distill-safehold")
+    async def reflex_distill_safehold(request: SafeHoldDistillRequest) -> dict[str, Any]:
+        result = distill_safehold_trace(request)
+        _persist_pipeline_result("reflex", result)
+        return result
 
     @application.get("/v1/research/trace/{product}", response_model=ResearchTraceResponse)
     async def research_trace(product: ProductName) -> ResearchTraceResponse:
