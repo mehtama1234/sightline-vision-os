@@ -61,7 +61,16 @@
       "backend_and_acceptance": "passed, including PostgreSQL/S3 recovery, 58-artifact evidence catalog, Ruff, and Mypy",
       "frontend": "stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable; downstream install, build, and Playwright steps were skipped",
       "source_compose": "shared Evidence Bundle contract parity passed; stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable; downstream Compose and fleet E2E steps were skipped"
+    },
+    {
+      "repository": "mehtama1234/sightline-vision-os",
+      "run_id": "47579205778",
+      "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47579205778",
+      "source_commit": "6e5b5ed3442874044f475ef061e7de231becd6e9",
+      "backend_and_acceptance": "passed, including PostgreSQL/S3 recovery, 58-artifact evidence catalog, Ruff, and Mypy",
+      "frontend": "stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable; downstream install, build, and Playwright steps were skipped",
+      "source_compose": "shared Evidence Bundle contract parity passed; stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable; downstream Compose and fleet E2E steps were skipped"
     }
   ],
-  "release_status": "local_consent_dataset_evaluation_and_58_artifact_catalog_checks_passed;hosted_run_47578883818_backend_acceptance_recovery_catalog_lint_and_typecheck_passed;hosted_frontend_and_joined_fleet_gates_require_signal_desk_read_token"
+  "release_status": "local_consent_dataset_evaluation_and_58_artifact_catalog_checks_passed;hosted_runs_47578883818_and_47579205778_backend_acceptance_recovery_catalog_lint_and_typecheck_passed;hosted_frontend_and_joined_fleet_gates_require_signal_desk_read_token"
 }
