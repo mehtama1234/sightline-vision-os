@@ -243,7 +243,7 @@ def main() -> None:
             assert reviewed.status_code == 200, reviewed.text
             receipt = reviewed.json()["review_receipt"]
             consent_response = source.post(
-                "/v1/learning/consents",
+                "/v2/learning/consents",
                 json={
                     "consent_id": "postgres-s3-recovery-consent",
                     "bundle_sha256": bundle["bundle_sha256"],
@@ -251,13 +251,23 @@ def main() -> None:
                     "use_scope": "calibration",
                     "purpose": "Calibrate recovery fixture",
                     "policy_revision": "recovery-policy-v1",
+                    "data_handling_policy": {
+                        "legal_basis_reference": "controller-record:recovery-drill",
+                        "allowed_use_scopes": ["calibration"],
+                        "source_categories": ["source_image", "grounded_claim"],
+                        "retention_anchor": "asset_registered_at",
+                        "retention_days": 90,
+                        "expiry_action": "block_future_learning_use",
+                        "redaction_profile_sha256": "c" * 64,
+                        "differential_privacy_profile_sha256": "d" * 64,
+                    },
                 },
                 headers={**api_headers, "Idempotency-Key": "postgres-s3-recovery-consent-001"},
             )
             assert consent_response.status_code == 200, consent_response.text
             consent_grant = consent_response.json()["event"]
             admission = source.post(
-                "/v1/learning/datasets/recovery-dataset/revisions",
+                "/v2/learning/datasets/recovery-dataset/revisions",
                 json={"consent_id": "postgres-s3-recovery-consent"},
                 headers={**api_headers, "Idempotency-Key": "postgres-s3-dataset-admit-001"},
             )
@@ -513,7 +523,7 @@ def main() -> None:
             assert restored_consent.json()["active"] is False
             assert restored_consent.json()["events"][-1] == consent_revoke
             restored_dataset = restored.get(
-                "/v1/learning/datasets/recovery-dataset/revisions", headers=api_headers
+                "/v2/learning/datasets/recovery-dataset/revisions", headers=api_headers
             )
             assert restored_dataset.status_code == 200, restored_dataset.text
             assert restored_dataset.json()["revisions"] == [dataset_revision]
@@ -535,7 +545,7 @@ def main() -> None:
                 == restored_dataset.json()["revisions"][-1]["manifest_sha256"]
             )
             denied_admission = restored.post(
-                "/v1/learning/datasets/recovery-dataset/revisions",
+                "/v2/learning/datasets/recovery-dataset/revisions",
                 json={"consent_id": "postgres-s3-recovery-consent"},
                 headers={**api_headers, "Idempotency-Key": "postgres-s3-dataset-admit-002"},
             )

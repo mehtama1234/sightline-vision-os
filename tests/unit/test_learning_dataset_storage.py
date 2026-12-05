@@ -8,7 +8,10 @@ from typing import Any
 
 import pytest
 
-from packages.core.learning_consent import learning_consent_event_sha256
+from packages.core.learning_consent import (
+    learning_consent_event_sha256,
+    learning_data_handling_policy_sha256,
+)
 from packages.core.learning_dataset import (
     learning_dataset_revision_sha256,
     verify_learning_dataset_evaluation_eligibility,
@@ -26,7 +29,7 @@ def _manifest(revision: int, parent: str | None = None) -> dict[str, Any]:
         "tenant_principal_id": "tenant-storage-a",
         "admitted_by_principal_id": "tenant-data-owner",
         "use_scope": "training",
-        "policy_revision": "policy-v1",
+        "policy_revision": "policy-v2",
         "example_count": 1,
         "source": {
             "consent_id": "consent-storage-01",
@@ -47,8 +50,27 @@ def _eligible_fixture(*, revoke: bool = False) -> tuple[
     list[dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, str]
 ]:
     manifest = _manifest(1)
+    policy: dict[str, Any] = {
+        "schema_version": "learning-data-handling-policy.v1",
+        "tenant_principal_id": "tenant-storage-a",
+        "controller_principal_id": "tenant-data-owner",
+        "policy_revision": "policy-v2",
+        "legal_basis_reference": "controller-record:dataset-fixture",
+        "allowed_use_scopes": ["training"],
+        "source_categories": ["source_image", "grounded_claim"],
+        "retention_anchor": "asset_registered_at",
+        "retention_days": 60,
+        "expiry_action": "block_future_learning_use",
+        "redaction_profile_sha256": "e" * 64,
+        "differential_privacy_profile_sha256": "f" * 64,
+        "policy_sha256": "0" * 64,
+    }
+    policy["policy_sha256"] = learning_data_handling_policy_sha256(policy)
+    manifest["schema_version"] = "learning-dataset-revision.v2"
+    manifest["source"]["data_policy_sha256"] = policy["policy_sha256"]
+    manifest["manifest_sha256"] = learning_dataset_revision_sha256(manifest)
     grant: dict[str, Any] = {
-        "schema_version": "learning-consent-event.v1",
+        "schema_version": "learning-consent-event.v2",
         "consent_id": "consent-storage-01",
         "event_id": "consent-event-1",
         "event_index": 1,
@@ -59,7 +81,8 @@ def _eligible_fixture(*, revoke: bool = False) -> tuple[
         "review_receipt_sha256": "c" * 64,
         "use_scope": "training",
         "purpose": "Train reviewed claim examples",
-        "policy_revision": "policy-v1",
+        "policy_revision": "policy-v2",
+        "data_handling_policy": policy,
         "actor_principal_id": "tenant-data-owner",
         "occurred_at": "2026-12-05T12:00:01Z",
         "previous_event_sha256": None,

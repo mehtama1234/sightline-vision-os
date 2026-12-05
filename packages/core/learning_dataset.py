@@ -12,19 +12,28 @@ import jsonschema
 
 from packages.core.learning_consent import verify_learning_consent_history
 
-_SCHEMA_PATH = (
-    Path(__file__).resolve().parents[2] / "specs/contracts/learning-dataset-revision.schema.json"
-)
+_CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "specs/contracts"
 
 
-@lru_cache(maxsize=1)
-def _schema() -> dict[str, Any]:
-    return cast(dict[str, Any], json.loads(_SCHEMA_PATH.read_text(encoding="utf-8")))
+@lru_cache(maxsize=2)
+def _schema(schema_version: str) -> dict[str, Any]:
+    filenames = {
+        "learning-dataset-revision.v1": "learning-dataset-revision.schema.json",
+        "learning-dataset-revision.v2": "learning-dataset-revision-v2.schema.json",
+    }
+    try:
+        path = _CONTRACTS_DIR / filenames[schema_version]
+    except KeyError as exc:
+        raise jsonschema.ValidationError("Unsupported learning dataset revision version.") from exc
+    return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
 
 
 def validate_learning_dataset_revision(manifest: dict[str, Any]) -> None:
     """Validate the versioned immutable dataset manifest schema."""
-    jsonschema.validate(manifest, _schema(), format_checker=jsonschema.FormatChecker())
+    schema_version = manifest.get("schema_version")
+    if not isinstance(schema_version, str):
+        raise jsonschema.ValidationError("Dataset revision schema_version is required.")
+    jsonschema.validate(manifest, _schema(schema_version), format_checker=jsonschema.FormatChecker())
 
 
 def learning_dataset_revision_sha256(manifest: dict[str, Any]) -> str:
@@ -40,6 +49,7 @@ def verify_learning_dataset_history(manifests: list[dict[str, Any]]) -> bool:
         return True
     dataset_id = manifests[0].get("dataset_id")
     tenant_id = manifests[0].get("tenant_principal_id")
+    schema_version = manifests[0].get("schema_version")
     previous: str | None = None
     for index, manifest in enumerate(manifests, start=1):
         try:
@@ -49,6 +59,7 @@ def verify_learning_dataset_history(manifests: list[dict[str, Any]]) -> bool:
         if (
             manifest.get("dataset_id") != dataset_id
             or manifest.get("tenant_principal_id") != tenant_id
+            or manifest.get("schema_version") != schema_version
             or type(manifest.get("revision")) is not int
             or manifest.get("revision") != index
             or manifest.get("parent_revision_sha256") != previous
@@ -84,7 +95,12 @@ def verify_learning_dataset_evaluation_eligibility(
             return False
         grant = history[0]
         if (
-            grant.get("consent_id") != consent_id
+            grant.get("schema_version") != "learning-consent-event.v2"
+            or manifest.get("schema_version") != "learning-dataset-revision.v2"
+            or not isinstance(grant.get("data_handling_policy"), dict)
+            or grant["data_handling_policy"].get("policy_sha256")
+            != source.get("data_policy_sha256")
+            or grant.get("consent_id") != consent_id
             or grant.get("tenant_principal_id") != tenant_principal_id
             or grant.get("event_sha256") != source["consent_event_sha256"]
             or grant.get("bundle_sha256") != source["bundle_sha256"]

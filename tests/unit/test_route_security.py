@@ -22,9 +22,14 @@ def test_sensitive_routes_map_to_narrow_capabilities() -> None:
         == "product:reflex:execute"
     )
     assert required_route_capability("POST", "/v1/learning/consents") == "learning:consent"
+    assert required_route_capability("POST", "/v2/learning/consents") == "learning:consent"
     assert required_route_capability(
         "POST", "/v1/learning/datasets/set-1/revisions"
+    ) == "api:unclassified"
+    assert required_route_capability(
+        "POST", "/v2/learning/datasets/set-1/revisions"
     ) == "learning:dataset:admit"
+    assert required_route_capability("POST", "/v2/unregistered/private") == "api:unclassified"
     assert required_route_capability(
         "GET", "/v1/learning/datasets/set-1/revisions"
     ) == "learning:dataset:read"
@@ -33,8 +38,13 @@ def test_sensitive_routes_map_to_narrow_capabilities() -> None:
         "GET", "/v1/learning/evaluations/eval-1"
     ) == "learning:evaluation:read"
     assert required_route_capability("GET", "/v1/learning/consents/consent-1") == "learning:consent"
+    assert required_route_capability("GET", "/v2/learning/consents/consent-1") == "learning:consent"
     assert (
         required_route_capability("POST", "/v1/learning/consents/consent-1/revoke")
+        == "learning:consent"
+    )
+    assert (
+        required_route_capability("POST", "/v2/learning/consents/consent-1/revoke")
         == "learning:consent"
     )
     assert (

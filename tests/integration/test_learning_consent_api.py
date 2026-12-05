@@ -79,6 +79,10 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     runtime_request = application.openapi()["components"]["schemas"]["LearningConsentGrantRequest"]
     assert documented_request["required"] == runtime_request["required"]
     assert set(documented_request["properties"]) == set(runtime_request["properties"])
+    documented_v2_request = contract["components"]["schemas"]["LearningConsentGrantV2Request"]
+    runtime_v2_request = application.openapi()["components"]["schemas"]["LearningConsentGrantV2Request"]
+    assert documented_v2_request["required"] == runtime_v2_request["required"]
+    assert set(documented_v2_request["properties"]) == set(runtime_v2_request["properties"])
     documented_admission = contract["components"]["schemas"]["LearningDatasetAdmissionRequest"]
     runtime_admission = application.openapi()["components"]["schemas"]["LearningDatasetAdmissionRequest"]
     assert documented_admission["required"] == runtime_admission["required"]
@@ -108,6 +112,12 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
         headers={"Idempotency-Key": "consent-api-idempotency-0001"},
     )
     assert unauthorized.status_code == 401
+    unauthorized_v2 = client.post(
+        "/v2/learning/consents",
+        json={},
+        headers={"Idempotency-Key": "consent-v2-unauth-0001"},
+    )
+    assert unauthorized_v2.status_code == 401
 
     upload = client.post(
         "/v1/assets/upload",
@@ -139,6 +149,27 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     assert review_response.status_code == 200, review_response.text
     assert review_response.json()["review_receipt"]["claims_allowed"] is True
 
+    legacy_grant = client.post(
+        "/v1/learning/consents",
+        json={
+            "consent_id": "api-legacy-consent-001",
+            "bundle_sha256": bundle["bundle_sha256"],
+            "claim_id": claim["claim_id"],
+            "use_scope": "calibration",
+            "purpose": "Calibrate chart grounding",
+            "policy_revision": "legacy-policy-1",
+        },
+        headers={**perimeter_headers, "Idempotency-Key": "legacy-consent-api-0001"},
+    )
+    assert legacy_grant.status_code == 200, legacy_grant.text
+    legacy_admission = client.post(
+        "/v2/learning/datasets/chart-calibration/revisions",
+        json={"consent_id": "api-legacy-consent-001"},
+        headers={**perimeter_headers, "Idempotency-Key": "legacy-admit-api-0001"},
+    )
+    assert legacy_admission.status_code == 409, legacy_admission.text
+    assert "policy-bound v2" in legacy_admission.json()["detail"]
+
     grant_request = {
         "consent_id": "api-consent-001",
         "bundle_sha256": bundle["bundle_sha256"],
@@ -146,6 +177,16 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
         "use_scope": "calibration",
         "purpose": "Calibrate chart grounding",
         "policy_revision": "policy-1",
+        "data_handling_policy": {
+            "legal_basis_reference": "controller-record:review-42",
+            "allowed_use_scopes": ["calibration"],
+            "source_categories": ["source_image", "grounded_claim"],
+            "retention_anchor": "asset_registered_at",
+            "retention_days": 90,
+            "expiry_action": "block_future_learning_use",
+            "redaction_profile_sha256": "c" * 64,
+            "differential_privacy_profile_sha256": "d" * 64,
+        },
     }
     grant_headers = {
         **perimeter_headers,
@@ -153,19 +194,103 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
         "X-Tenant-Principal-Id": "tenant-b",
         "X-Actor-Principal-Id": "attacker-controlled-name",
     }
-    grant = client.post("/v1/learning/consents", json=grant_request, headers=grant_headers)
+    wrong_v2_capability = client.post(
+        "/v2/learning/consents",
+        json=grant_request,
+        headers={
+            "Authorization": f"Bearer {reader_token}",
+            "Idempotency-Key": "consent-v2-wrong-cap-0001",
+        },
+    )
+    assert wrong_v2_capability.status_code == 403
+    incomplete_policy = client.post(
+        "/v2/learning/consents",
+        json={
+            **grant_request,
+            "consent_id": "api-incomplete-policy-001",
+            "data_handling_policy": {
+                **grant_request["data_handling_policy"],
+                "source_categories": ["grounded_claim"],
+            },
+        },
+        headers={**grant_headers, "Idempotency-Key": "consent-v2-incomplete-0001"},
+    )
+    assert incomplete_policy.status_code == 422
+    assert "does not cover the source media" in incomplete_policy.json()["detail"]
+    original_asset_get = application.state.asset_store.get
+
+    def stale_asset_record(digest: str, *, tenant_principal_id: str | None = None):
+        record = original_asset_get(digest, tenant_principal_id=tenant_principal_id)
+        return (
+            record.model_copy(update={"registered_at": "2020-01-01T00:00:00Z"})
+            if record is not None
+            else None
+        )
+
+    with monkeypatch.context() as stale_source:
+        stale_source.setattr(application.state.asset_store, "get", stale_asset_record)
+        expired_grant = client.post(
+            "/v2/learning/consents",
+            json={
+                **grant_request,
+                "consent_id": "api-expired-consent-001",
+                "policy_revision": "policy-expired",
+                "data_handling_policy": {
+                    **grant_request["data_handling_policy"],
+                    "retention_days": 1,
+                },
+            },
+            headers={**grant_headers, "Idempotency-Key": "policy-expiry-api-0001"},
+        )
+        assert expired_grant.status_code == 409
+        assert "retention interval" in expired_grant.json()["detail"]
+    with monkeypatch.context() as future_source:
+        future_source.setattr(
+            application.state.asset_store,
+            "get",
+            lambda digest, *, tenant_principal_id=None: (
+                original_asset_get(digest, tenant_principal_id=tenant_principal_id).model_copy(
+                    update={"registered_at": "2030-01-01T00:00:00Z"}
+                )
+            ),
+        )
+        invalid_timestamp = client.post(
+            "/v2/learning/consents",
+            json={
+                **grant_request,
+                "consent_id": "api-future-consent-001",
+                "policy_revision": "policy-future",
+            },
+            headers={**grant_headers, "Idempotency-Key": "policy-future-api-0001"},
+        )
+        assert invalid_timestamp.status_code == 409
+        assert "future policy retention timestamp" in invalid_timestamp.json()["detail"]
+
+    grant = client.post("/v2/learning/consents", json=grant_request, headers=grant_headers)
     assert grant.status_code == 200, grant.text
     event = grant.json()["event"]
     assert grant.json()["idempotent_replay"] is False
     assert event["actor_principal_id"] == "tenant-a-data-controller"
     assert event["tenant_principal_id"] == "tenant-a"
+    assert event["schema_version"] == "learning-consent-event.v2"
+    assert event["data_handling_policy"]["controller_principal_id"] == "tenant-a-data-controller"
     assert (
         event["review_receipt_sha256"] == review_response.json()["review_receipt"]["receipt_sha256"]
     )
 
+    with monkeypatch.context() as stale_source:
+        stale_source.setattr(application.state.asset_store, "get", stale_asset_record)
+        expired_admission = client.post(
+            "/v2/learning/datasets/expired-dataset/revisions",
+            json={"consent_id": "api-consent-001"},
+            headers={**perimeter_headers, "Idempotency-Key": "expired-admit-api-0001"},
+        )
+        assert expired_admission.status_code == 409
+        assert "retention interval" in expired_admission.json()["detail"]
+
     dataset_headers = {**perimeter_headers, "Idempotency-Key": "dataset-admit-api-0001"}
     admission = client.post(
-        "/v1/learning/datasets/chart-calibration/revisions",
+        "/v2/learning/datasets/chart-calibration/revisions",
         json={"consent_id": "api-consent-001"},
         headers=dataset_headers,
     )
@@ -175,14 +300,14 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     assert revision["admitted_by_principal_id"] == "tenant-a-data-controller"
     assert revision["source"]["consent_event_sha256"] == event["event_sha256"]
     admission_replay = client.post(
-        "/v1/learning/datasets/chart-calibration/revisions",
+        "/v2/learning/datasets/chart-calibration/revisions",
         json={"consent_id": "api-consent-001"},
         headers=dataset_headers,
     )
     assert admission_replay.status_code == 200
     assert admission_replay.json() == {"revision": revision, "idempotent_replay": True}
     dataset_history = client.get(
-        "/v1/learning/datasets/chart-calibration/revisions", headers=perimeter_headers
+        "/v2/learning/datasets/chart-calibration/revisions", headers=perimeter_headers
     )
     assert dataset_history.status_code == 200
     assert dataset_history.json()["revisions"] == [revision]
@@ -225,6 +350,17 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     )
     assert evaluation_read.status_code == 200
     assert evaluation_read.json() == {"evaluation": evaluation}
+    with monkeypatch.context() as stale_source:
+        stale_source.setattr(application.state.asset_store, "get", stale_asset_record)
+        expired_evaluation = client.post(
+            "/v1/learning/evaluations",
+            json={**evaluation_request, "evaluation_id": "evaluation-after-retention"},
+            headers=perimeter_headers,
+        )
+        assert expired_evaluation.status_code == 409
+        assert "retention interval" in expired_evaluation.json()["detail"]
+    assert original_asset_get(digest, tenant_principal_id="tenant-a") is not None
+    assert application.state.cas_store.verify(digest, tenant_principal_id="tenant-a")
     other_tenant_evaluation = client.get(
         "/v1/learning/evaluations/evaluation-api-001",
         headers={"Authorization": f"Bearer {reader_token}"},
@@ -244,11 +380,11 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
         assert missing_source_evaluation.status_code == 404
         assert "not available" in missing_source_evaluation.json()["detail"]
 
-    replay = client.post("/v1/learning/consents", json=grant_request, headers=grant_headers)
+    replay = client.post("/v2/learning/consents", json=grant_request, headers=grant_headers)
     assert replay.status_code == 200
     assert replay.json() == {"event": event, "idempotent_replay": True}
     conflicting_replay = client.post(
-        "/v1/learning/consents",
+        "/v2/learning/consents",
         json={**grant_request, "purpose": "A different calibration purpose"},
         headers=grant_headers,
     )
@@ -264,11 +400,11 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
         **perimeter_headers,
         "Idempotency-Key": "consent-api-revoke-0001",
     }
-    revoke = client.post("/v1/learning/consents/api-consent-001/revoke", headers=revoke_headers)
+    revoke = client.post("/v2/learning/consents/api-consent-001/revoke", headers=revoke_headers)
     assert revoke.status_code == 200, revoke.text
     assert revoke.json()["event"]["event_type"] == "revoke"
     revoked_replay = client.post(
-        "/v1/learning/consents/api-consent-001/revoke", headers=revoke_headers
+        "/v2/learning/consents/api-consent-001/revoke", headers=revoke_headers
     )
     assert revoked_replay.status_code == 200
     assert revoked_replay.json()["idempotent_replay"] is True
@@ -276,6 +412,9 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     assert history.status_code == 200
     assert history.json()["active"] is False
     assert [item["event_type"] for item in history.json()["events"]] == ["grant", "revoke"]
+    history_v2 = client.get("/v2/learning/consents/api-consent-001", headers=perimeter_headers)
+    assert history_v2.status_code == 200
+    assert history_v2.json() == history.json()
     blocked_evaluation = client.post(
         "/v1/learning/evaluations",
         json={**evaluation_request, "evaluation_id": "evaluation-after-revoke"},
@@ -283,8 +422,18 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     )
     assert blocked_evaluation.status_code == 409
     blocked_admission = client.post(
-        "/v1/learning/datasets/chart-calibration/revisions",
+        "/v2/learning/datasets/chart-calibration/revisions",
         json={"consent_id": "api-consent-001"},
         headers={**perimeter_headers, "Idempotency-Key": "dataset-admit-api-0002"},
     )
     assert blocked_admission.status_code == 409
+    legacy_revoke = client.post(
+        "/v1/learning/consents/api-legacy-consent-001/revoke",
+        headers={**perimeter_headers, "Idempotency-Key": "legacy-consent-revoke-0001"},
+    )
+    assert legacy_revoke.status_code == 200
+    legacy_history = client.get(
+        "/v1/learning/consents/api-legacy-consent-001", headers=perimeter_headers
+    )
+    assert legacy_history.status_code == 200
+    assert legacy_history.json()["active"] is False

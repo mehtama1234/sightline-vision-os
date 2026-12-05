@@ -18,7 +18,7 @@ def required_route_capability(method: str, path: str, *, scope_type: str = "http
         path == "/v1/health" or re.fullmatch(r"/v1/research/trace/[^/]+", path)
     ):
         return None
-    if not path.startswith("/v1/"):
+    if not path.startswith(("/v1/", "/v2/")):
         return None
 
     if path == "/v1/internal/gpu/jobs":
@@ -46,15 +46,19 @@ def required_route_capability(method: str, path: str, *, scope_type: str = "http
         return "runs:read" if normalized_method == "GET" else "api:unclassified"
     if re.fullmatch(r"/v1/runs/[^/]+/meaning-review", path):
         return "meaning_review:decide" if normalized_method == "POST" else "api:unclassified"
-    if path == "/v1/learning/consents":
+    if path in {"/v1/learning/consents", "/v2/learning/consents"}:
         return "learning:consent" if normalized_method == "POST" else "api:unclassified"
-    if re.fullmatch(r"/v1/learning/consents/[^/]+", path):
+    if re.fullmatch(r"/v[12]/learning/consents/[^/]+", path):
         return "learning:consent" if normalized_method == "GET" else "api:unclassified"
-    if re.fullmatch(r"/v1/learning/consents/[^/]+/revoke", path):
+    if re.fullmatch(r"/v[12]/learning/consents/[^/]+/revoke", path):
         return "learning:consent" if normalized_method == "POST" else "api:unclassified"
-    if re.fullmatch(r"/v1/learning/datasets/[^/]+/revisions", path):
+    if re.fullmatch(r"/v[12]/learning/datasets/[^/]+/revisions", path):
         if normalized_method == "POST":
-            return "learning:dataset:admit"
+            return (
+                "learning:dataset:admit"
+                if path.startswith("/v2/")
+                else "api:unclassified"
+            )
         if normalized_method == "GET":
             return "learning:dataset:read"
         return "api:unclassified"

@@ -278,6 +278,79 @@ class LearningConsentGrantRequest(BaseModel):
         return value
 
 
+class LearningDataHandlingPolicyDeclaration(BaseModel):
+    """Tenant-controller policy fields that the API will bind to verified identity."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    legal_basis_reference: str = Field(min_length=1, max_length=256)
+    allowed_use_scopes: list[Literal["training", "calibration"]] = Field(
+        min_length=1, max_length=2
+    )
+    source_categories: list[
+        Literal[
+            "source_image",
+            "source_video",
+            "multi_view_capture",
+            "event_stream",
+            "medical_wsi",
+            "sar_capture",
+            "calibration_evidence",
+            "derived_geometry",
+            "simulation_result",
+            "grounded_claim",
+        ]
+    ] = Field(min_length=1, max_length=10)
+    retention_anchor: Literal["asset_registered_at"]
+    retention_days: int = Field(strict=True, ge=1, le=36500)
+    expiry_action: Literal["block_future_learning_use"]
+    redaction_profile_sha256: SHA256Str
+    differential_privacy_profile_sha256: SHA256Str
+
+    @field_validator("allowed_use_scopes", "source_categories")
+    @classmethod
+    def _list_values_must_be_unique(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("policy list values must not contain duplicates")
+        return value
+
+
+class LearningConsentGrantV2Request(BaseModel):
+    """Policy-bound grant request for the additive v2 consent contract."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    consent_id: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+    bundle_sha256: SHA256Str
+    claim_id: str = Field(min_length=1, max_length=128)
+    use_scope: Literal["training", "calibration"]
+    purpose: str = Field(min_length=8, max_length=512)
+    policy_revision: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+    data_handling_policy: LearningDataHandlingPolicyDeclaration
+
+    @field_validator("purpose")
+    @classmethod
+    def _purpose_must_contain_text(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 8:
+            raise ValueError("purpose must contain at least eight non-whitespace characters")
+        return value
+
+    @model_validator(mode="after")
+    def _scope_must_be_allowed(self) -> LearningConsentGrantV2Request:
+        if self.use_scope not in self.data_handling_policy.allowed_use_scopes:
+            raise ValueError("data handling policy does not allow this consent use_scope")
+        return self
+
+
 class LearningDatasetAdmissionRequest(BaseModel):
     """Admit one active consent into a new immutable dataset revision."""
 

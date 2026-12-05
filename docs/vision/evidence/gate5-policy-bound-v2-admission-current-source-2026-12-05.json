@@ -1,0 +1,27 @@
+{
+  "gate": 5,
+  "slice": "Authenticated v2 consent, policy-bound dataset admission, and retention enforcement",
+  "recorded_at": "2026-12-05T14:29:34Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "a92bbb96e97c04866e0e6d36ad385e3af9f8dac5",
+  "source_tree_dirty": true,
+  "verification": {
+    "v2_consent_api": "Added /v2 grant/read/revoke routes with route-wide authentication and learning:consent capability checks. Tenant and controller IDs are derived from the verified principal; grant binds approved Verify/Meaning Review lineage and the canonical tenant policy snapshot.",
+    "source_scope": "The v2 grant checks that its declared categories include both the registered source media type and grounded claim.",
+    "dataset_admission": "Added /v2 dataset admission and revision schema. It requires active v2 consent, current approved review, tenant-owned source CAS integrity, and stores the policy SHA-256 in the immutable v2 manifest. Legacy v1 consent histories remain readable/revocable but cannot create revisions or authorize evaluation. Existing v1 dataset chains remain read-only; v2 admission requires a new chain.",
+    "retention": "The policy requires an asset_registered_at anchor. Grant, new dataset admission, and evaluation fail closed on invalid timestamps or an elapsed retention interval. Regression checks prove expiry blocks use while the original metadata and CAS bytes remain present.",
+    "focused_tests": "Consent, dataset, route security, API endpoint, and restore endpoint suite: 50 passed.",
+    "full_tests": "tests/ and specs/acceptance/: 217 passed, 6 skipped.",
+    "ruff": "ruff check apps packages scripts tests specs/acceptance passed.",
+    "mypy": "mypy apps packages passed across 56 source files.",
+    "recovery": "The PostgreSQL 16 + Moto S3 recovery drill passed, restoring a v2 consent tip, v2 dataset revision, and evaluation receipt. Corrupt object and modified signed manifest checks failed closed; the temporary resources were removed.",
+    "shared_fleet": "All six pre-existing Compose containers remained running; the three APIs/Postgres health checks were healthy after the isolated recovery drill.",
+    "diff_check": "git diff --check passed."
+  },
+  "limits": [
+    "This is current dirty-source evidence based on the stated repository head; hosted CI for this implementation commit is pending.",
+    "A durable tenant policy-revision registry, automatic expiry scheduler, source deletion/legal-hold workflow, and managed retention are not implemented.",
+    "Profile hashes are declarations, not evidence that redaction or differential privacy executed. Dataset payloads, learning execution, runner attestation, model promotion, rollback, and forgetting remain disabled or unproven.",
+    "The retention clock starts at asset registration, not a separately attested source capture timestamp."
+  ]
+}

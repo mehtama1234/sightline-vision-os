@@ -17,7 +17,7 @@ import secrets
 import struct
 import uuid
 from collections.abc import AsyncIterator, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, TypeVar
 from urllib.parse import urlsplit
@@ -59,6 +59,7 @@ from packages.core.invariants import evaluate_invariant_6
 from packages.core.learning_consent import (
     learning_consent_event_sha256,
     learning_consent_history_state,
+    learning_data_handling_policy_sha256,
 )
 from packages.core.learning_dataset import (
     learning_dataset_revision_sha256,
@@ -76,6 +77,7 @@ from packages.core.models import (
     FlywheelChainRequest,
     HealthResponse,
     LearningConsentGrantRequest,
+    LearningConsentGrantV2Request,
     LearningDatasetAdmissionRequest,
     LearningEvaluationSubmission,
     MeaningReviewReceipt,
@@ -248,7 +250,7 @@ class RouteBearerAuthMiddleware:
         scope_type = scope.get("type")
         path = scope.get("path", "")
         method = scope.get("method", "").upper()
-        if scope_type not in {"http", "websocket"} or not path.startswith("/v1/"):
+        if scope_type not in {"http", "websocket"} or not path.startswith(("/v1/", "/v2/")):
             await self.app(scope, receive, send)
             return
         capability = required_route_capability(method, path, scope_type=scope_type)
@@ -704,7 +706,11 @@ def create_app(
             ) from exc
 
     def approved_consent_lineage(
-        bundle_sha256: str, claim_id: str, *, tenant_principal_id: str
+        bundle_sha256: str,
+        claim_id: str,
+        *,
+        tenant_principal_id: str,
+        retention_days: int | None = None,
     ) -> tuple[dict[str, Any], str]:
         bundle = storage.get_evidence_bundle(
             bundle_sha256, tenant_principal_id=tenant_principal_id
@@ -749,7 +755,9 @@ def create_app(
         if not isinstance(source_asset_sha256, str):
             raise HTTPException(status_code=409, detail="Stored bundle has no source asset digest.")
         require_tenant_owned_asset(
-            source_asset_sha256, tenant_principal_id=tenant_principal_id
+            source_asset_sha256,
+            tenant_principal_id=tenant_principal_id,
+            retention_days=retention_days,
         )
         claims = bundle.get("grounded_claims")
         claim = next(
@@ -773,7 +781,12 @@ def create_app(
             )
         return bundle, str(review["receipt_sha256"])
 
-    def require_tenant_owned_asset(digest: str, *, tenant_principal_id: str) -> None:
+    def require_tenant_owned_asset(
+        digest: str,
+        *,
+        tenant_principal_id: str,
+        retention_days: int | None = None,
+    ) -> None:
         """Require tenant-owned asset metadata and a present CAS object for scoped callers."""
         if route_principal_registry is None:
             return
@@ -788,6 +801,27 @@ def create_app(
             raise HTTPException(status_code=503, detail="Input asset storage is unavailable.") from exc
         if not verified:
             raise HTTPException(status_code=404, detail="Input asset is not available to this tenant.")
+        if retention_days is not None:
+            try:
+                registered_at = datetime.fromisoformat(record.registered_at.replace("Z", "+00:00"))
+                if registered_at.tzinfo is None:
+                    registered_at = registered_at.replace(tzinfo=UTC)
+            except (AttributeError, TypeError, ValueError) as exc:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Source asset has no valid policy retention timestamp.",
+                ) from exc
+            now = datetime.now(UTC)
+            if registered_at > now:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Source asset has an invalid future policy retention timestamp.",
+                )
+            if now > registered_at + timedelta(days=retention_days):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Source asset exceeded the consented learning retention interval.",
+                )
 
     def require_calibration_evidence(
         contract: SpatialCoordinateContract | None,
@@ -1360,6 +1394,7 @@ def create_app(
         return {"event": stored_event, "idempotent_replay": replayed}
 
     @application.get("/v1/learning/consents/{consent_id}")
+    @application.get("/v2/learning/consents/{consent_id}")
     async def get_learning_consent(
         consent_id: str,
         http_request: Request,
@@ -1377,7 +1412,124 @@ def create_app(
             "events": history,
         }
 
+    @application.post("/v2/learning/consents")
+    async def grant_learning_consent_v2(
+        request: LearningConsentGrantV2Request,
+        http_request: Request,
+        idempotency_key: Annotated[
+            str | None, Header(alias="Idempotency-Key", min_length=12, max_length=128)
+        ] = None,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        """Record a policy-bound grant without changing the immutable v1 contract."""
+        actor_principal_id = require_learning_controller(http_request, tenant_principal_id)
+        if idempotency_key is None or idempotency_key.strip() != idempotency_key:
+            raise HTTPException(status_code=400, detail="A valid Idempotency-Key header is required.")
+        policy: dict[str, Any] = {
+            "schema_version": "learning-data-handling-policy.v1",
+            "tenant_principal_id": tenant_principal_id,
+            "controller_principal_id": actor_principal_id,
+            "policy_revision": request.policy_revision,
+            **request.data_handling_policy.model_dump(mode="json"),
+            "policy_sha256": "0" * 64,
+        }
+        policy["policy_sha256"] = learning_data_handling_policy_sha256(policy)
+        event_id = consent_event_id(tenant_principal_id, request.consent_id, idempotency_key)
+        expected_grant = {
+            "schema_version": "learning-consent-event.v2",
+            "event_type": "grant",
+            "tenant_principal_id": tenant_principal_id,
+            "bundle_sha256": request.bundle_sha256,
+            "claim_id": request.claim_id,
+            "use_scope": request.use_scope,
+            "purpose": request.purpose,
+            "policy_revision": request.policy_revision,
+            "data_handling_policy": policy,
+            "actor_principal_id": actor_principal_id,
+        }
+        history = load_learning_consent_history(
+            request.consent_id, tenant_principal_id=tenant_principal_id
+        )
+        if history:
+            replay = next((item for item in history if item.get("event_id") == event_id), None)
+            if replay is not None and all(
+                replay.get(key) == value for key, value in expected_grant.items()
+            ):
+                return {"event": replay, "idempotent_replay": True}
+            raise HTTPException(status_code=409, detail="Consent ID already has a different event history.")
+
+        _bundle, review_sha256 = approved_consent_lineage(
+            request.bundle_sha256,
+            request.claim_id,
+            tenant_principal_id=tenant_principal_id,
+            retention_days=request.data_handling_policy.retention_days,
+        )
+        source_digest = _bundle.get("input_sha256")
+        source_record = (
+            asset_store.get(str(source_digest), tenant_principal_id=tenant_principal_id)
+            if isinstance(source_digest, str)
+            else None
+        )
+        category_by_media_type = {
+            "image": "source_image",
+            "video": "source_video",
+            "multi_view": "multi_view_capture",
+            "event_stream": "event_stream",
+            "medical_wsi": "medical_wsi",
+            "sar": "sar_capture",
+            "calibration": "calibration_evidence",
+        }
+        required_categories = {
+            "grounded_claim",
+            category_by_media_type.get(source_record.media_type if source_record else ""),
+        }
+        if None in required_categories or not required_categories.issubset(
+            set(policy["source_categories"])
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Data handling policy does not cover the source media and grounded claim.",
+            )
+        event: dict[str, Any] = {
+            "schema_version": "learning-consent-event.v2",
+            "consent_id": request.consent_id,
+            "event_id": event_id,
+            "event_index": 1,
+            "event_type": "grant",
+            "tenant_principal_id": tenant_principal_id,
+            "bundle_sha256": request.bundle_sha256,
+            "claim_id": request.claim_id,
+            "review_receipt_sha256": review_sha256,
+            "use_scope": request.use_scope,
+            "purpose": request.purpose,
+            "policy_revision": request.policy_revision,
+            "data_handling_policy": policy,
+            "actor_principal_id": actor_principal_id,
+            "occurred_at": datetime.now(UTC).isoformat(),
+            "previous_event_sha256": None,
+            "event_sha256": "0" * 64,
+        }
+        event["event_sha256"] = learning_consent_event_sha256(event)
+        try:
+            stored_event, replayed = storage.append_learning_consent_event(
+                event, tenant_principal_id=tenant_principal_id
+            )
+        except ValueError as exc:
+            concurrent_history = load_learning_consent_history(
+                request.consent_id, tenant_principal_id=tenant_principal_id
+            )
+            concurrent_replay = next(
+                (item for item in concurrent_history if item.get("event_id") == event_id), None
+            )
+            if concurrent_replay is not None and all(
+                concurrent_replay.get(key) == value for key, value in expected_grant.items()
+            ):
+                return {"event": concurrent_replay, "idempotent_replay": True}
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"event": stored_event, "idempotent_replay": replayed}
+
     @application.post("/v1/learning/consents/{consent_id}/revoke")
+    @application.post("/v2/learning/consents/{consent_id}/revoke")
     async def revoke_learning_consent(
         consent_id: str,
         http_request: Request,
@@ -1443,7 +1595,7 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"event": stored_event, "idempotent_replay": replayed}
 
-    @application.post("/v1/learning/datasets/{dataset_id}/revisions")
+    @application.post("/v2/learning/datasets/{dataset_id}/revisions")
     async def admit_learning_dataset_revision(
         dataset_id: str,
         request: LearningDatasetAdmissionRequest,
@@ -1468,6 +1620,11 @@ def create_app(
             if previous.get("source", {}).get("consent_id") != request.consent_id:
                 raise HTTPException(status_code=409, detail="Idempotency key was used for another consent.")
             return {"revision": previous, "idempotent_replay": True}
+        if history and history[0].get("schema_version") != "learning-dataset-revision.v2":
+            raise HTTPException(
+                status_code=409,
+                detail="Policy-bound v2 consent requires a new v2 dataset revision chain.",
+            )
 
         consent_history = load_learning_consent_history(
             request.consent_id, tenant_principal_id=tenant_principal_id
@@ -1475,14 +1632,20 @@ def create_app(
         if learning_consent_history_state(consent_history) is not True:
             raise HTTPException(status_code=409, detail="Dataset admission requires active learning consent.")
         grant = consent_history[0]
+        if grant.get("schema_version") != "learning-consent-event.v2":
+            raise HTTPException(
+                status_code=409,
+                detail="New dataset revisions require a policy-bound v2 consent grant.",
+            )
         _bundle, current_review_sha256 = approved_consent_lineage(
             str(grant["bundle_sha256"]), str(grant["claim_id"]),
             tenant_principal_id=tenant_principal_id,
+            retention_days=int(grant["data_handling_policy"]["retention_days"]),
         )
         if current_review_sha256 != grant.get("review_receipt_sha256"):
             raise HTTPException(status_code=409, detail="Consent review lineage is no longer current.")
         manifest: dict[str, Any] = {
-            "schema_version": "learning-dataset-revision.v1",
+            "schema_version": "learning-dataset-revision.v2",
             "dataset_id": dataset_id,
             "revision": len(history) + 1,
             "revision_id": revision_id,
@@ -1497,6 +1660,7 @@ def create_app(
                 "bundle_sha256": grant["bundle_sha256"],
                 "claim_id": grant["claim_id"],
                 "review_receipt_sha256": grant["review_receipt_sha256"],
+                "data_policy_sha256": grant["data_handling_policy"]["policy_sha256"],
             },
             "parent_revision_sha256": history[-1]["manifest_sha256"] if history else None,
             "created_at": datetime.now(UTC).isoformat(),
@@ -1557,9 +1721,18 @@ def create_app(
             if not consent_history:
                 raise HTTPException(status_code=409, detail="Dataset source consent history is missing.")
             grant = consent_history[0]
+            if (
+                grant.get("schema_version") != "learning-consent-event.v2"
+                or not isinstance(grant.get("data_handling_policy"), dict)
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Evaluation requires a policy-bound v2 consent for every dataset source.",
+                )
             _bundle, current_review_sha256 = approved_consent_lineage(
                 str(grant["bundle_sha256"]), str(grant["claim_id"]),
                 tenant_principal_id=tenant_principal_id,
+                retention_days=int(grant["data_handling_policy"]["retention_days"]),
             )
             consent_histories[consent_id] = consent_history
             current_reviews[consent_id] = current_review_sha256
@@ -1593,6 +1766,7 @@ def create_app(
         return {"evaluation": result}
 
     @application.get("/v1/learning/datasets/{dataset_id}/revisions")
+    @application.get("/v2/learning/datasets/{dataset_id}/revisions")
     async def get_learning_dataset_revisions(
         dataset_id: str,
         http_request: Request,

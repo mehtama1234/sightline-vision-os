@@ -525,7 +525,7 @@ def test_sqlite_and_cas_backup_restore_preserves_verified_evidence_chain(
     receipt = review_response.json()["review_receipt"]
 
     consent_response = source_client.post(
-        "/v1/learning/consents",
+        "/v2/learning/consents",
         json={
             "consent_id": "backup-restore-consent-001",
             "bundle_sha256": bundle["bundle_sha256"],
@@ -533,13 +533,23 @@ def test_sqlite_and_cas_backup_restore_preserves_verified_evidence_chain(
             "use_scope": "calibration",
             "purpose": "Calibrate recovery fixture",
             "policy_revision": "recovery-policy-v1",
+            "data_handling_policy": {
+                "legal_basis_reference": "controller-record:restore-fixture",
+                "allowed_use_scopes": ["calibration"],
+                "source_categories": ["source_image", "grounded_claim"],
+                "retention_anchor": "asset_registered_at",
+                "retention_days": 90,
+                "expiry_action": "block_future_learning_use",
+                "redaction_profile_sha256": "c" * 64,
+                "differential_privacy_profile_sha256": "d" * 64,
+            },
         },
         headers={**controller_headers, "Idempotency-Key": "backup-restore-consent-key-001"},
     )
     assert consent_response.status_code == 200, consent_response.text
     consent_grant = consent_response.json()["event"]
     admission_response = source_client.post(
-        "/v1/learning/datasets/recovery-dataset/revisions",
+        "/v2/learning/datasets/recovery-dataset/revisions",
         json={"consent_id": "backup-restore-consent-001"},
         headers={**controller_headers, "Idempotency-Key": "backup-restore-dataset-key-001"},
     )
@@ -627,7 +637,7 @@ def test_sqlite_and_cas_backup_restore_preserves_verified_evidence_chain(
         "revoke",
     ]
     restored_dataset = restored_client.get(
-        "/v1/learning/datasets/recovery-dataset/revisions", headers=controller_headers
+        "/v2/learning/datasets/recovery-dataset/revisions", headers=controller_headers
     )
     assert restored_dataset.status_code == 200, restored_dataset.text
     assert restored_dataset.json()["revisions"] == [admitted_revision]
@@ -637,7 +647,7 @@ def test_sqlite_and_cas_backup_restore_preserves_verified_evidence_chain(
     assert restored_evaluation.status_code == 200, restored_evaluation.text
     assert restored_evaluation.json()["evaluation"] == evaluation_result
     blocked_admission = restored_client.post(
-        "/v1/learning/datasets/recovery-dataset/revisions",
+        "/v2/learning/datasets/recovery-dataset/revisions",
         json={"consent_id": "backup-restore-consent-001"},
         headers={
             **controller_headers,

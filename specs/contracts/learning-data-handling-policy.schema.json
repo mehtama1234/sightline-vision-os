@@ -13,6 +13,7 @@
     "legal_basis_reference",
     "allowed_use_scopes",
     "source_categories",
+    "retention_anchor",
     "retention_days",
     "expiry_action",
     "redaction_profile_sha256",
@@ -35,10 +36,11 @@
     "source_categories": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 6,
+      "maxItems": 10,
       "uniqueItems": true,
-      "items": { "enum": ["source_image", "source_video", "depth_map", "derived_geometry", "simulation_result", "grounded_claim"] }
+      "items": { "enum": ["source_image", "source_video", "multi_view_capture", "event_stream", "medical_wsi", "sar_capture", "calibration_evidence", "derived_geometry", "simulation_result", "grounded_claim"] }
     },
+    "retention_anchor": { "const": "asset_registered_at" },
     "retention_days": { "type": "integer", "minimum": 1, "maximum": 36500 },
     "expiry_action": { "const": "block_future_learning_use" },
     "redaction_profile_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },

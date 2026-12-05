@@ -92,6 +92,7 @@ def _v2_event(index: int, event_type: str, previous_digest: str | None = None) -
         "legal_basis_reference": "controller-record:privacy-review-42",
         "allowed_use_scopes": ["calibration"],
         "source_categories": ["source_image", "grounded_claim"],
+        "retention_anchor": "asset_registered_at",
         "retention_days": 90,
         "expiry_action": "block_future_learning_use",
         "redaction_profile_sha256": "c" * 64,
