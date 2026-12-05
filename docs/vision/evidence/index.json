@@ -225,6 +225,11 @@
       "path": "docs/vision/evidence/gate7-sightline-accessibility-matrix-current-source-2026-12-05.json",
       "gate": 7,
       "sha256": "f07e203851811185a0326d6c3900088d5d3de4593bfa5482d12d166d9444df61"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-sightline-accessibility-remediation-2026-12-05.json",
+      "gate": 7,
+      "sha256": "f3ed53a64f8647d74a46052e81ce858726a7ea33a03db4f85b669d1afab2e4b7"
     }
   ]
 }
