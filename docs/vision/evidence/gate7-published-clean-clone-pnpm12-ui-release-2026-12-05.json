@@ -1,0 +1,28 @@
+{
+  "gate": 7,
+  "schema_version": "gate7-published-clean-clone-pnpm12-ui-evidence-v1",
+  "slice": "Pinned pnpm and Sightline frontend release verification from a published clean clone",
+  "recorded_at_utc": "2026-12-05T15:55:39Z",
+  "repository": "mehtama1234/sightline-vision-os",
+  "source": {
+    "branch": "feat/unified-fleet-bridge-ui",
+    "commit": "c18204145d4b0416101c0ccf615a177645eede3b",
+    "clone": "Shallow clone from GitHub in a disposable /dev/shm workspace; Git status was clean before and after verification.",
+    "signal_desk_pin": "a97f406ef01e0673250a5acba4173e90f5427058"
+  },
+  "verification": {
+    "package_manager": "pnpm 12.21.0, fetched through the configured pnpm registry via pnpm dlx after Corepack's direct registry fetch failed.",
+    "frozen_install": "pnpm install --frozen-lockfile passed with lifecycle scripts enabled. All 135 lockfile entries passed supply-chain policy validation; 84 workspace packages installed, and the pinned Signal Desk prepare hook completed its Vite/TypeScript build and generated exports.",
+    "frontend_typecheck": "pnpm --filter @mehtama1234/sightline-web typecheck passed.",
+    "frontend_production_build": "Passed; initial JavaScript 145.61 kB gzip and CSS 7.15 kB gzip.",
+    "bundle_size": "pnpm --filter @mehtama1234/sightline-web size passed against 150 kB JavaScript and 48 kB CSS budgets.",
+    "playwright": "pnpm test:e2e --workers=1 --retries=0 passed 18/18 against the clean clone, including API-backed Sightline route flows and the 34-state axe accessibility matrix.",
+    "clone_integrity": "Build output, Playwright results, and API-generated test data were ignored/generated; git status remained clean after the suite. The temporary clone and test output were removed."
+  },
+  "limits": [
+    "The API in Playwright used the already-installed Python environment from the source workspace through PATH; this record does not claim a clean Python dependency sync or full locked backend suite in the clone.",
+    "This verifies Sightline frontend and app workflows only. It does not build the Lumen source workspace, run the six-service Compose/fleet gateway journey, or verify deployed compatibility.",
+    "The two pinned Signal Desk component accessibility findings remain allowlisted with exact fingerprints; manual screen-reader/assistive-technology review remains open.",
+    "Hosted fleet and frontend jobs remain blocked at private Signal Desk access until SIGNAL_DESK_READ_TOKEN is configured."
+  ]
+}
