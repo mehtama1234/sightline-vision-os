@@ -423,6 +423,11 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     )
     assert signed_read.status_code == 200
     assert signed_read.json() == {"evaluation": signed_evaluation}
+    cross_tenant_signed_read = client.get(
+        "/v2/learning/evaluations/evaluation-v2-api-001",
+        headers={"Authorization": f"Bearer {reader_token}"},
+    )
+    assert cross_tenant_signed_read.status_code == 404
 
     tampered_signed_request = json.loads(json.dumps(signed_request))
     tampered_signed_request["gate_results"][0]["metric_digest"] = "b" * 64
@@ -441,6 +446,12 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     missing_trust_config = monkeypatch.context()
     with missing_trust_config as no_keys:
         no_keys.delenv("SIGHTLINE_LEARNING_EVALUATION_RUNNER_KEYS_JSON")
+        historical_read_after_key_removal = client.get(
+            "/v2/learning/evaluations/evaluation-v2-api-001",
+            headers=perimeter_headers,
+        )
+        assert historical_read_after_key_removal.status_code == 200
+        assert historical_read_after_key_removal.json() == {"evaluation": signed_evaluation}
         no_registry_response = client.post(
             "/v2/learning/evaluations",
             json={**signed_request, "evaluation_id": "evaluation-no-registry"},
