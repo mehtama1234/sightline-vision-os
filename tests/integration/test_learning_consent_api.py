@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
 from typing import Any
 
 import yaml
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
@@ -16,6 +18,14 @@ from packages.core.learning_evaluation import (
     sign_learning_evaluation_runner_submission,
 )
 from packages.core.models import VerifyQueryRequest
+
+
+def _public_key_base64(private_key: Ed25519PrivateKey) -> str:
+    public_key = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    return base64.b64encode(public_key).decode("ascii")
 
 
 def _events(response_text: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -45,7 +55,8 @@ def _attest_evaluation_request(
         unsigned,
         runner_id="isolated-evaluation-runner-test",
         key_id="evaluation-runner-test-key-1",
-        private_key=private_key,
+        public_key_base64=_public_key_base64(private_key),
+        sign=private_key.sign,
     )
     trusted = {
         "evaluation-runner-test-key-1": {
@@ -429,7 +440,8 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
             unsigned_claim,
             runner_id="isolated-evaluation-runner-test",
             key_id="evaluation-runner-test-key-1",
-            private_key=runner_private_key,
+            public_key_base64=_public_key_base64(runner_private_key),
+            sign=runner_private_key.sign,
         )
         rejected_claim = client.post(
             "/v2/learning/evaluations", json=signed_claim, headers=perimeter_headers

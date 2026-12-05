@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import base64
 import sqlite3
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
 import pytest
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from packages.core.learning_evaluation import (
@@ -16,6 +18,14 @@ from packages.core.learning_evaluation import (
     verify_trusted_learning_evaluation_runner,
 )
 from packages.storage.repository import SqliteRepository
+
+
+def _public_key_base64(private_key: Ed25519PrivateKey) -> str:
+    public_key = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    return base64.b64encode(public_key).decode("ascii")
 
 
 def _result() -> dict[str, Any]:
@@ -121,7 +131,8 @@ def _attested_result() -> tuple[dict[str, Any], dict[str, dict[str, Any]], Ed255
         request,
         runner_id="runner-isolated-test",
         key_id="runner-key-test-1",
-        private_key=private_key,
+        public_key_base64=_public_key_base64(private_key),
+        sign=private_key.sign,
     )
     public_key_base64 = signed_request["runner_attestation"]["public_key_base64"]
     result = {
@@ -166,13 +177,15 @@ def test_runner_signing_helper_is_reproducible_and_does_not_mutate_submission() 
         submission,
         runner_id="runner-isolated-test",
         key_id="runner-key-test-1",
-        private_key=private_key,
+        public_key_base64=_public_key_base64(private_key),
+        sign=private_key.sign,
     )
     repeated = sign_learning_evaluation_runner_submission(
         submission,
         runner_id="runner-isolated-test",
         key_id="runner-key-test-1",
-        private_key=private_key,
+        public_key_base64=_public_key_base64(private_key),
+        sign=private_key.sign,
     )
     assert submission == original
     assert signed == repeated
@@ -193,7 +206,16 @@ def test_runner_signing_helper_is_reproducible_and_does_not_mutate_submission() 
             {**submission, "tenant_principal_id": "tenant-a"},
             runner_id="runner-isolated-test",
             key_id="runner-key-test-1",
-            private_key=private_key,
+            public_key_base64=_public_key_base64(private_key),
+            sign=private_key.sign,
+        )
+    with pytest.raises(ValueError, match="supplied public key"):
+        sign_learning_evaluation_runner_submission(
+            submission,
+            runner_id="runner-isolated-test",
+            key_id="runner-key-test-1",
+            public_key_base64=_public_key_base64(private_key),
+            sign=lambda _statement: b"x" * 64,
         )
 
 
@@ -241,7 +263,8 @@ def test_attested_v2_rejects_metric_mutation_and_untrusted_key() -> None:
             changed_claim,
             runner_id="runner-isolated-test",
             key_id="runner-key-test-1",
-            private_key=private_key,
+            public_key_base64=_public_key_base64(private_key),
+            sign=private_key.sign,
         )
         assert not verify_trusted_learning_evaluation_runner(
             correctly_signed, trusted_keys, tenant_principal_id="tenant-a"

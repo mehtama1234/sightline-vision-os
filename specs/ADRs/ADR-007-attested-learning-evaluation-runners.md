@@ -34,6 +34,7 @@ The v1 learning evaluation receipt verifies its schema, exact eight-gate coverag
   }
   ```
 - Enrollment is an operator-owned assertion. Digest allowlisting rejects accidental or unauthorized claim changes; it does not remotely measure or attest what code actually executed.
+- Runner producers call `sign_learning_evaluation_runner_submission` with the enrolled public key and a byte-signing callback. Local Ed25519 keys and external HSM/KMS signing adapters use the same canonical statement; the helper verifies the returned signature against that public key before producing the submission.
 - An empty or malformed trust registry denies v2 ingestion. Local tests generate ephemeral keys; no production runner key is created or committed.
 - Existing deployment must explicitly enroll a runner public key before v2 ingestion can operate. This is a deliberate fail-closed rollout prerequisite.
 

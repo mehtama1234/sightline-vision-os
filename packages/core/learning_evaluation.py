@@ -10,17 +10,14 @@ import base64
 import binascii
 import hashlib
 import json
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, cast
 
 import jsonschema
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-    Ed25519PrivateKey,
-    Ed25519PublicKey,
-)
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 _SCHEMA_PATH_V1 = (
     Path(__file__).resolve().parents[2] / "specs/contracts/learning-evaluation-result.schema.json"
@@ -82,9 +79,10 @@ def sign_learning_evaluation_runner_submission(
     *,
     runner_id: str,
     key_id: str,
-    private_key: Ed25519PrivateKey,
+    public_key_base64: str,
+    sign: Callable[[bytes], bytes],
 ) -> dict[str, Any]:
-    """Return a v2 runner submission signed using the canonical receipt statement."""
+    """Create a canonical receipt using a software key or external signing service."""
     if "schema_version" in submission:
         raise ValueError("Runner submissions omit the server-selected schema version.")
     if "runner_attestation" in submission or "tenant_principal_id" in submission:
@@ -92,11 +90,9 @@ def sign_learning_evaluation_runner_submission(
     if not runner_id or not key_id:
         raise ValueError("Runner and key IDs must be non-empty.")
 
-    public_key = private_key.public_key().public_bytes(
-        encoding=serialization.Encoding.Raw,
-        format=serialization.PublicFormat.Raw,
-    )
-    public_key_base64 = base64.b64encode(public_key).decode("ascii")
+    public_key = _decode_canonical_base64(public_key_base64, 32)
+    if public_key is None:
+        raise ValueError("Runner public key must be canonical base64 Ed25519 key bytes.")
     attestation = {
         "runner_id": runner_id,
         "key_id": key_id,
@@ -107,7 +103,14 @@ def sign_learning_evaluation_runner_submission(
         "schema_version": "learning-evaluation-result.v2",
         "runner_attestation": attestation,
     }
-    signature = private_key.sign(learning_evaluation_runner_statement_bytes(statement_payload))
+    statement_bytes = learning_evaluation_runner_statement_bytes(statement_payload)
+    signature = sign(statement_bytes)
+    if not isinstance(signature, bytes) or len(signature) != 64:
+        raise ValueError("Runner signer must return a 64-byte Ed25519 signature.")
+    try:
+        Ed25519PublicKey.from_public_bytes(public_key).verify(signature, statement_bytes)
+    except InvalidSignature as exc:
+        raise ValueError("Runner signer did not produce a signature for the supplied public key.") from exc
     return {
         **submission,
         "runner_attestation": {
