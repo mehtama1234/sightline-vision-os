@@ -13,7 +13,7 @@
   },
   "verification": {
     "test": "tests/unit/test_learning_consent.py",
-    "result": "5 passed",
+    "result": "6 current unit tests passed; durable storage is additionally covered by gate5-consent-ledger evidence.",
     "cases": [
       "Schema accepts a correctly shaped event.",
       "A grant is active only when its canonical digest is valid.",
@@ -23,8 +23,9 @@
     ]
   },
   "limits": [
-    "No consent events are stored and no consent API or dataset-admission endpoint consumes this contract.",
-    "The event digest chain does not authenticate the actor or provide an independent audit anchor.",
+    "SQLite and PostgreSQL now persist tenant-scoped append-only consent events; see gate5-consent-ledger evidence.",
+    "No consent API authenticates the actor or binds submitted events to stored Meaning Review lineage.",
+    "The event digest chain does not provide an independent signature or external audit anchor.",
     "No training/calibration dataset, versioned evaluation, model update, or rollback path is enabled.",
     "Meaning Review remains review-only and must not be interpreted as learning permission."
   ]

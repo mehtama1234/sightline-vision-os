@@ -72,3 +72,11 @@ def test_event_chain_rejects_out_of_order_or_scope_changes() -> None:
     revoke["event_sha256"] = learning_consent_event_sha256(revoke)
 
     assert not verify_learning_consent_history([grant, revoke])
+
+
+def test_event_chain_rejects_schema_invalid_record_even_with_recomputed_digest() -> None:
+    grant = _event(1, "grant")
+    grant["event_index"] = True
+    grant["event_sha256"] = learning_consent_event_sha256(grant)
+
+    assert not verify_learning_consent_history([grant])

@@ -13,6 +13,10 @@ from pathlib import Path
 from typing import Any
 
 from packages.core.crypto import compute_params_hash
+from packages.core.learning_consent import (
+    learning_consent_history_state,
+    validate_learning_consent_append,
+)
 from packages.core.models import AssetRecord, C2PAManifest, StorageBackend
 from packages.storage.schema import POSTGRES_SCHEMA_SQL, SQLITE_SCHEMA_SQL
 
@@ -77,6 +81,14 @@ def _meaning_review_from_row(row: Any) -> dict[str, Any]:
     if receipt["receipt_sha256"] != expected:
         raise ValueError(f"Meaning Review receipt {receipt['review_id']} failed digest verification")
     return receipt
+
+
+def _learning_consent_event_from_row(row: Any) -> dict[str, Any]:
+    raw_event = row["event_json"]
+    event = json.loads(str(raw_event)) if isinstance(raw_event, str) else dict(raw_event)
+    if event.get("event_sha256") != str(row["event_sha256"]):
+        raise ValueError("Stored learning consent event digest does not match its index.")
+    return event
 
 
 def resolve_database_url(explicit_url: str | None = None) -> str:
@@ -184,6 +196,21 @@ class StorageRepository(ABC):
         self, run_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
     ) -> list[dict[str, Any]]:
         """Return append-only meaning-review receipts for a run, oldest first."""
+
+    @abstractmethod
+    def append_learning_consent_event(
+        self,
+        event: dict[str, Any],
+        *,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
+    ) -> tuple[dict[str, Any], bool]:
+        """Append a validated consent event and return `(event, idempotent_replay)`."""
+
+    @abstractmethod
+    def list_learning_consent_events(
+        self, consent_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> list[dict[str, Any]]:
+        """Return and verify one tenant's grant/revocation chain."""
 
     @abstractmethod
     def save_flywheel_link(
@@ -748,6 +775,58 @@ class SqliteRepository(StorageRepository):
             ).fetchall()
         return [_meaning_review_from_row(row) for row in rows]
 
+    def list_learning_consent_events(
+        self, consent_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM learning_consent_events WHERE consent_id = ? AND tenant_principal_id = ? ORDER BY event_index",
+                (consent_id, tenant_principal_id),
+            ).fetchall()
+        events = [_learning_consent_event_from_row(row) for row in rows]
+        if events and learning_consent_history_state(events) is None:
+            raise ValueError("Stored learning consent history failed chain verification.")
+        return events
+
+    def append_learning_consent_event(
+        self, event: dict[str, Any], *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> tuple[dict[str, Any], bool]:
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                duplicate = self._conn.execute(
+                    "SELECT * FROM learning_consent_events WHERE tenant_principal_id = ? AND event_id = ?",
+                    (tenant_principal_id, event.get("event_id")),
+                ).fetchone()
+                if duplicate is not None:
+                    existing = _learning_consent_event_from_row(duplicate)
+                    if existing != event:
+                        raise ValueError("Learning consent event ID was reused with different content.")
+                    self._conn.commit()
+                    return existing, True
+                rows = self._conn.execute(
+                    "SELECT * FROM learning_consent_events WHERE tenant_principal_id = ? AND consent_id = ? ORDER BY event_index",
+                    (tenant_principal_id, event.get("consent_id")),
+                ).fetchall()
+                history = [_learning_consent_event_from_row(row) for row in rows]
+                validate_learning_consent_append(event, history, tenant_principal_id=tenant_principal_id)
+                self._conn.execute(
+                    "INSERT INTO learning_consent_events (tenant_principal_id, consent_id, event_index, event_id, event_sha256, event_json) VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        tenant_principal_id,
+                        event["consent_id"],
+                        event["event_index"],
+                        event["event_id"],
+                        event["event_sha256"],
+                        json.dumps(event, sort_keys=True, separators=(",", ":")),
+                    ),
+                )
+                self._conn.commit()
+                return event, False
+            except Exception:
+                self._conn.rollback()
+                raise
+
     def save_flywheel_link(
         self,
         *,
@@ -851,6 +930,7 @@ class PostgresRepository(StorageRepository):
                 f"Invalid PostgreSQL URL {database_url!r}. Expected 'postgresql://...' or 'postgres://...'."
             )
         self._database_url = database_url
+        self._lock = threading.RLock()
         self._conn: Any = None
         if connect:
             self._ensure_connection()
@@ -1343,6 +1423,78 @@ class PostgresRepository(StorageRepository):
             )
             rows = cur.fetchall()
         return [_meaning_review_from_row(row) for row in rows]
+
+    def list_learning_consent_events(
+        self, consent_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> list[dict[str, Any]]:
+        conn = self._ensure_connection()
+        with self._lock, conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM learning_consent_events WHERE consent_id = %s AND tenant_principal_id = %s ORDER BY event_index",
+                (consent_id, tenant_principal_id),
+            )
+            rows = cur.fetchall()
+        events = [_learning_consent_event_from_row(row) for row in rows]
+        if events and learning_consent_history_state(events) is None:
+            raise ValueError("Stored learning consent history failed chain verification.")
+        return events
+
+    def append_learning_consent_event(
+        self, event: dict[str, Any], *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> tuple[dict[str, Any], bool]:
+        conn = self._ensure_connection()
+        with self._lock:
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                        (f"learning-consent:{tenant_principal_id}:{event.get('consent_id')}",),
+                    )
+                    cur.execute(
+                        "SELECT * FROM learning_consent_events WHERE tenant_principal_id = %s AND event_id = %s",
+                        (tenant_principal_id, event.get("event_id")),
+                    )
+                    duplicate = cur.fetchone()
+                    if duplicate is not None:
+                        existing = _learning_consent_event_from_row(duplicate)
+                        if existing != event:
+                            raise ValueError("Learning consent event ID was reused with different content.")
+                        conn.commit()
+                        return existing, True
+                    cur.execute(
+                        "SELECT * FROM learning_consent_events WHERE tenant_principal_id = %s AND consent_id = %s ORDER BY event_index",
+                        (tenant_principal_id, event.get("consent_id")),
+                    )
+                    history = [_learning_consent_event_from_row(row) for row in cur.fetchall()]
+                    validate_learning_consent_append(event, history, tenant_principal_id=tenant_principal_id)
+                    cur.execute(
+                        "INSERT INTO learning_consent_events (tenant_principal_id, consent_id, event_index, event_id, event_sha256, event_json) VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                        (
+                            tenant_principal_id,
+                            event["consent_id"],
+                            event["event_index"],
+                            event["event_id"],
+                            event["event_sha256"],
+                            json.dumps(event, sort_keys=True, separators=(",", ":")),
+                        ),
+                    )
+                    if cur.rowcount != 1:
+                        conn.rollback()
+                        with conn.cursor() as retry_cur:
+                            retry_cur.execute(
+                                "SELECT * FROM learning_consent_events WHERE tenant_principal_id = %s AND event_id = %s",
+                                (tenant_principal_id, event.get("event_id")),
+                            )
+                            duplicate = retry_cur.fetchone()
+                        if duplicate is not None and _learning_consent_event_from_row(duplicate) == event:
+                            conn.commit()
+                            return event, True
+                        raise ValueError("Learning consent event conflicts with an existing sequence entry.")
+                    conn.commit()
+                    return event, False
+            except Exception:
+                conn.rollback()
+                raise
 
     def save_flywheel_link(
         self,

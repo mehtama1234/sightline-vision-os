@@ -1,0 +1,37 @@
+{
+  "gate": 5,
+  "slice": "Tenant-scoped append-only learning consent storage",
+  "recorded_at": "2026-12-05T13:05:00Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "07ac59f04b4cddbf3a3ae5c33ecff66207de12a2",
+  "source_tree_dirty": true,
+  "implementation": {
+    "schema": "specs/contracts/learning-consent-event.schema.json",
+    "sqlite_and_postgres_tables": "packages/storage/schema.py: learning_consent_events",
+    "repository_operations": "packages/storage/repository.py: append_learning_consent_event and list_learning_consent_events",
+    "properties": [
+      "Grant and revoke append as sequential SHA-256-linked events.",
+      "Consent scope binds tenant, bundle, claim, review receipt, use scope, purpose, and policy revision.",
+      "Retries with the same tenant/event ID and exact content replay idempotently.",
+      "SQLite and PostgreSQL reject row update and delete operations.",
+      "Reads validate the event chain and filter by tenant."
+    ]
+  },
+  "verification": {
+    "sqlite": "4 unit tests passed: grant/revoke, tenant isolation, duplicate replay, concurrent two-connection convergence, and mutation trigger.",
+    "postgresql": "1 integration test passed against a disposable pgvector/PostgreSQL 16 container pinned by digest; the test created and dropped its own schema.",
+    "full_suite": "197 passed, 4 opt-in skips",
+    "consent_contract": "6 unit tests passed, including schema-invalid content rejection even after recomputing its digest.",
+    "reflex_cadence_regression": "The compute-time test passed five consecutive focused runs after switching from a strict per-frame host scheduling bound to a median cadence bound with a stall ceiling.",
+    "ruff": "Passed across apps, packages, scripts, tests, and acceptance specs.",
+    "mypy": "Passed across 53 app/package files.",
+    "format": "Six changed Python files already formatted.",
+    "catalog": "22 evidence artifacts validated before these two evidence records were added; final catalog contains and validates 24.",
+    "shared_fleet": "All six pre-existing shared Compose services remained running; the disposable test container was removed."
+  },
+  "limits": [
+    "No consent API authenticates a tenant data controller or binds events to stored Meaning Review lineage.",
+    "The hash chain is not an independent signature or external audit anchor.",
+    "No dataset admission, evaluation, training/calibration, model update, or rollback pipeline consumes these records."
+  ]
+}

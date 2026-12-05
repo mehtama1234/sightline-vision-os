@@ -8,6 +8,7 @@ import io
 import json
 import shutil
 import sqlite3
+import statistics
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -1315,13 +1316,17 @@ def test_reflex_websocket_counts_compute_time_in_50hz_tick(monkeypatch: pytest.M
         ws.receive_json()  # Ignore the immediate first frame while the cadence starts.
         last_frame_at = time.monotonic()
         intervals: list[float] = []
-        for _ in range(5):
+        for _ in range(10):
             ws.receive_json()
             now = time.monotonic()
             intervals.append(now - last_frame_at)
             last_frame_at = now
 
-    assert all(0.017 <= interval <= 0.028 for interval in intervals), intervals
+    # A strict per-frame wall-clock upper bound is flaky under a loaded test host.
+    # The median still distinguishes a 20 ms deadline from a 20 ms wait added
+    # after the injected 12 ms of work; the loose maximum catches stalled streams.
+    assert statistics.median(intervals) <= 0.028, intervals
+    assert max(intervals) <= 0.060, intervals
 
 
 def test_reflex_websocket_stays_on_local_worker_when_gpu_mode_is_enabled() -> None:

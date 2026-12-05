@@ -85,6 +85,29 @@ BEGIN
     SELECT RAISE(ABORT, 'meaning_reviews is append-only');
 END;
 
+CREATE TABLE IF NOT EXISTS learning_consent_events (
+    tenant_principal_id TEXT NOT NULL,
+    consent_id TEXT NOT NULL,
+    event_index INTEGER NOT NULL CHECK (event_index >= 1),
+    event_id TEXT NOT NULL,
+    event_sha256 TEXT NOT NULL,
+    event_json TEXT NOT NULL,
+    PRIMARY KEY (tenant_principal_id, consent_id, event_index),
+    UNIQUE (tenant_principal_id, event_id)
+);
+
+CREATE TRIGGER IF NOT EXISTS learning_consent_events_reject_update
+BEFORE UPDATE ON learning_consent_events
+BEGIN
+    SELECT RAISE(ABORT, 'learning_consent_events is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS learning_consent_events_reject_delete
+BEFORE DELETE ON learning_consent_events
+BEGIN
+    SELECT RAISE(ABORT, 'learning_consent_events is append-only');
+END;
+
 CREATE TABLE IF NOT EXISTS evidence_bundles (
     tenant_principal_id TEXT NOT NULL DEFAULT 'sightline-local-default',
     bundle_sha256 TEXT PRIMARY KEY,
@@ -260,6 +283,29 @@ DROP TRIGGER IF EXISTS meaning_reviews_reject_mutation ON meaning_reviews;
 CREATE TRIGGER meaning_reviews_reject_mutation
 BEFORE UPDATE OR DELETE ON meaning_reviews
 FOR EACH ROW EXECUTE FUNCTION reject_meaning_review_mutation();
+
+CREATE TABLE IF NOT EXISTS learning_consent_events (
+    tenant_principal_id TEXT NOT NULL,
+    consent_id TEXT NOT NULL,
+    event_index INTEGER NOT NULL CHECK (event_index >= 1),
+    event_id TEXT NOT NULL,
+    event_sha256 CHAR(64) NOT NULL,
+    event_json JSONB NOT NULL,
+    PRIMARY KEY (tenant_principal_id, consent_id, event_index),
+    UNIQUE (tenant_principal_id, event_id)
+);
+
+CREATE OR REPLACE FUNCTION reject_learning_consent_event_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'learning_consent_events is append-only';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS learning_consent_events_reject_mutation ON learning_consent_events;
+CREATE TRIGGER learning_consent_events_reject_mutation
+BEFORE UPDATE OR DELETE ON learning_consent_events
+FOR EACH ROW EXECUTE FUNCTION reject_learning_consent_event_mutation();
 
 CREATE TABLE IF NOT EXISTS evidence_bundles (
     tenant_principal_id TEXT NOT NULL DEFAULT 'sightline-local-default',
