@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Select } from '@mehtama1234/signal-desk-ui';
 import { SensorSpectrumViewer } from '@mehtama1234/signal-desk-ui/vision';
 import { analyzeAtlas } from '../api/client';
 import { adaptAtlasChannels } from '../api/adapters';
@@ -97,24 +98,14 @@ export const AtlasPage: React.FC = () => {
   return (
     <section className="sl-stage" aria-label="Sightline Atlas Workspace" data-testid="atlas-page">
       <div className="sl-controls-bar">
-        <div className="sl-field">
-          <label className="sl-field-label" htmlFor="atlas-modality-select">
-            Instrument Modality
-          </label>
-          <select
-            id="atlas-modality-select"
-            className="sl-select"
-            value={modality}
-            onChange={(e) => setModality(e.target.value as AtlasModality)}
-            data-testid="atlas-modality-select"
-          >
-            {ATLAS_MODALITIES.map((m) => (
-              <option key={m.value} value={m.value}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Select
+          label="Instrument Modality"
+          id="atlas-modality-select"
+          options={ATLAS_MODALITIES.map(({ value, label }) => ({ value, label }))}
+          value={modality}
+          onChange={(e) => setModality(e.target.value as AtlasModality)}
+          data-testid="atlas-modality-select"
+        />
 
         <div className="sl-field">
           <span className="sl-field-label">Invariant-8 Calibration Gate</span>

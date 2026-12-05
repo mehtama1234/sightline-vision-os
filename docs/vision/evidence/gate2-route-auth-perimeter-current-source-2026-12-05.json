@@ -1,0 +1,41 @@
+{
+  "gate": 2,
+  "slice": "Sightline opt-in route bearer perimeter",
+  "recorded_at": "2026-12-05T09:40:49Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+  "source_tree_dirty": true,
+  "implementation": {
+    "enabled_by": "SIGHTLINE_ENFORCE_ROUTE_AUTH=true",
+    "credential": "SIGHTLINE_API_ACCESS_TOKEN (distinct, 32+ characters)",
+    "public_routes": [
+      "GET /v1/health",
+      "GET /v1/research/trace/{product}"
+    ],
+    "protected_surfaces": [
+      "all other /v1/ HTTP routes",
+      "Reflex WebSocket handshake"
+    ],
+    "behavior": "Unauthorized HTTP callers receive 401 with WWW-Authenticate: Bearer; unauthorized WebSocket handshakes close with code 4401; duplicate Authorization headers fail closed. Existing route-specific credentials remain in force."
+  },
+  "verification": {
+    "command": "PYTHONPATH=../lumen-graphics-os/.venv/lib/python3.12/site-packages .venv/bin/pytest -q tests/integration/test_api_endpoints.py -k 'strict_route_auth_perimeter'",
+    "result": "2 passed, 22 deselected",
+    "coverage": [
+      "health and valid research trace remain public",
+      "CORS authorization preflight remains available on a protected API route",
+      "every registered private HTTP method and the Reflex WebSocket route are enumerated and denied without a bearer token (23 HTTP method routes and 1 WebSocket route)",
+      "unauthenticated run and asset endpoints return 401",
+      "the perimeter bearer allows access to runs",
+      "invalid public research product reaches route validation",
+      "unauthenticated Reflex WebSocket handshake is rejected",
+      "authenticated Reflex WebSocket receives a nominal frame"
+    ]
+  },
+  "limitations": [
+    "Opt-in perimeter credential is a coarse authentication barrier, not per-user or per-tenant authorization.",
+    "Storage metadata, CAS, lineage, idempotency, and audit are not tenant-scoped by this change.",
+    "Deployment TLS/mTLS, managed secret rotation, browser session integration, hosted CI, and cross-tenant denial evidence remain open.",
+    "This evidence was produced from a dirty source tree; it does not establish a clean-clone or hosted CI pass."
+  ]
+}

@@ -11,6 +11,8 @@ import type {
   FlywheelChainResponse,
   HealthResponse,
   MediaType,
+  MeaningReviewRequest,
+  MeaningReviewResponse,
   ProductName,
   ResearchTraceResponse,
   RunDetail,
@@ -100,6 +102,25 @@ export function fetchRuns(params?: {
 
 export function fetchRun(runId: string): Promise<RunDetail> {
   return apiJson<RunDetail>(`/v1/runs/${encodeURIComponent(runId)}`);
+}
+
+export function createMeaningReview(
+  runId: string,
+  payload: MeaningReviewRequest,
+  reviewerToken: string,
+  idempotencyKey: string,
+): Promise<MeaningReviewResponse> {
+  return apiJson<MeaningReviewResponse>(
+    `/v1/runs/${encodeURIComponent(runId)}/meaning-review`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${reviewerToken}`,
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify(payload),
+    },
+  );
 }
 
 export function reconstructSpatial(

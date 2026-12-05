@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Checkbox, Select } from '@mehtama1234/signal-desk-ui';
 import { CoordEvidenceCanvas } from '@mehtama1234/signal-desk-ui/vision';
 import { fetchRuns, inspectShield, uploadAsset } from '../api/client';
 import { adaptShieldQuarantineBoxes } from '../api/adapters';
@@ -119,32 +120,25 @@ export const ShieldPage: React.FC = () => {
   return (
     <section className="sl-stage" aria-label="Sightline Shield Workspace" data-testid="shield-page">
       <div className="sl-controls-bar">
-        <div className="sl-field">
-          <label className="sl-field-label" htmlFor="shield-policy-select">
-            Policy Profile
-          </label>
-          <select
-            id="shield-policy-select"
-            className="sl-select"
-            value={policyProfile}
-            onChange={(e) => setPolicyProfile(e.target.value as ShieldPolicyProfile)}
-            data-testid="shield-policy-select"
-          >
-            <option value="strict">strict (zero hidden prompts)</option>
-            <option value="standard">standard</option>
-          </select>
-        </div>
+        <Select
+          label="Policy Profile"
+          id="shield-policy-select"
+          options={[
+            { value: 'strict', label: 'strict (zero hidden prompts)' },
+            { value: 'standard', label: 'standard' },
+          ]}
+          value={policyProfile}
+          onChange={(e) => setPolicyProfile(e.target.value as ShieldPolicyProfile)}
+          data-testid="shield-policy-select"
+        />
 
-        <label className="sl-checkbox-row" htmlFor="shield-c2pa-toggle">
-          <input
-            id="shield-c2pa-toggle"
-            type="checkbox"
-            checked={checkC2pa}
-            onChange={(e) => setCheckC2pa(e.target.checked)}
-            data-testid="shield-c2pa-toggle"
-          />
-          Verify C2PA Manifest
-        </label>
+        <Checkbox
+          label="Verify C2PA Manifest"
+          id="shield-c2pa-toggle"
+          checked={checkC2pa}
+          onChange={(e) => setCheckC2pa(e.target.checked)}
+          data-testid="shield-c2pa-toggle"
+        />
 
         <div className="sl-field">
           <span className="sl-field-label">Invariant-7 Scenario</span>

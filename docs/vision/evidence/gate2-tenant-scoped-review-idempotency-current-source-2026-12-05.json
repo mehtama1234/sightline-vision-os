@@ -1,0 +1,40 @@
+{
+  "gate": 2,
+  "slice": "Tenant-scoped Meaning Review idempotency with legacy replay",
+  "recorded_at": "2026-12-05T11:19:00Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+  "source_tree_dirty": true,
+  "implementation": {
+    "storage_key": "The database stores a versioned, unambiguous encoding of [tenant principal ID, public idempotency key] in the existing idempotency column. No schema migration is required.",
+    "public_contract": "Receipt hashing, repository results, API output, and replay comparisons retain the caller's original public idempotency key.",
+    "legacy_compatibility": "Rows predating tenant-scoped storage retain their raw key. Replay first checks the new scoped key, then checks the raw key for that tenant; the append-only legacy receipt is not rewritten.",
+    "databases": "Both SQLite and PostgreSQL repository implementations apply the same scope encoding and legacy fallback."
+  },
+  "verification": {
+    "sqlite_storage_and_api": {
+      "command": "PYTHONPATH=/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages .venv/bin/pytest -q tests/unit/test_v2_storage_and_invariants.py tests/integration/test_meaning_review.py",
+      "result": "33 passed, 1 skipped (PostgreSQL opt-in), 2 dependency deprecation warnings",
+      "coverage": "Two tenants can use the same public key for independent receipts; each tenant replays only its own receipt; results expose the unmodified public key; a seeded pre-partition receipt replays from its legacy raw database key."
+    },
+    "postgres_contract": {
+      "test": "tests/integration/test_postgres_tenant_assets.py",
+      "result": "1 passed against a disposable pgvector/pg16 container.",
+      "coverage_added": "Same public idempotency key can persist independently for tenant A and tenant B, tenant B replays its own receipt, and prior tenant-isolation/migration assertions pass.",
+      "execution": "A temporary pgvector/pg16 container used a tmpfs data directory and an ephemeral loopback port. psycopg was installed under /dev/shm for this run only. The test's unique schema was dropped by its finally block; the container and temporary driver directory were removed afterward. All six shared fleet containers remained running."
+    },
+    "lint": {
+      "command": ".venv/bin/ruff check packages/storage/repository.py tests/unit/test_v2_storage_and_invariants.py tests/integration/test_postgres_tenant_assets.py",
+      "result": "Passed"
+    },
+    "typing": {
+      "command": ".venv/bin/mypy packages/storage/repository.py",
+      "result": "Passed"
+    },
+    "diff": "git diff --check passed"
+  },
+  "limits": [
+    "Run IDs, bundle digests, review IDs, and receipt digests retain their existing global uniqueness behavior; run and bundle collisions are rejected atomically, while the review-idempotency key alone is now tenant-partitioned.",
+    "Production default-on identity, per-tenant storage IAM, deployed TLS/mTLS, and adversarial distributed denial testing remain release requirements."
+  ]
+}

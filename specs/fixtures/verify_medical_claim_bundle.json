@@ -18,7 +18,7 @@
   "metrics": {
     "ttft_ms": 195.0,
     "total_claims": 2,
-    "verified_claims": 1,
+    "grounded_candidates": 1,
     "blocked_hallucinations": 1
   },
   "grounded_claims": [
@@ -49,5 +49,5 @@
       "claims_allowed": false
     }
   ],
-  "bundle_sha256": "7a5733c675d492809e6f8090ab4de7f095e23258224eb2e133f318c3b06c64aa"
+  "bundle_sha256": "bd5d3c50710945a23d106da7f9d1ac70cb992715eed68aaa7dde5c69cb4b5bc4"
 }

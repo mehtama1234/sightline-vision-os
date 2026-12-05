@@ -7,6 +7,6 @@ COPY apps ./apps
 COPY packages ./packages
 COPY specs ./specs
 RUN --mount=type=secret,id=proxy_ca,required=true \
-    PIP_CERT=/run/secrets/proxy_ca pip install --no-cache-dir '.[postgres]'
+    PIP_CERT=/run/secrets/proxy_ca pip install --no-cache-dir '.[postgres,s3,observability]'
 EXPOSE 8000
 CMD ["uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

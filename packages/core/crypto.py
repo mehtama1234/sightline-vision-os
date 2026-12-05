@@ -5,7 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from pathlib import Path
 from typing import Any
+
+import jsonschema
 
 from packages.core.models import (
     FUNDAMENTAL_LIMITS,
@@ -13,6 +16,17 @@ from packages.core.models import (
 )
 
 SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
+CANONICAL_EVIDENCE_BUNDLE_SCHEMA = json.loads(
+    (
+        Path(__file__).resolve().parents[2]
+        / "specs"
+        / "contracts"
+        / "canonical-evidence-bundle.schema.json"
+    ).read_text(encoding="utf-8")
+)
+_CANONICAL_EVIDENCE_BUNDLE_VALIDATOR = jsonschema.Draft202012Validator(
+    CANONICAL_EVIDENCE_BUNDLE_SCHEMA
+)
 
 
 def is_valid_sha256(value: Any) -> bool:
@@ -78,3 +92,18 @@ def verify_evidence_bundle(bundle: dict[str, Any] | EvidenceBundle) -> tuple[boo
             errors.append("bundle_sha256_tamper_mismatch")
 
     return (len(errors) == 0, errors)
+
+
+def verify_canonical_evidence_bundle(
+    bundle: dict[str, Any] | EvidenceBundle,
+) -> tuple[bool, list[str]]:
+    """Validate the platform-neutral Evidence Bundle envelope and provenance shape."""
+    doc = (
+        bundle.model_dump(mode="json", exclude_none=True)
+        if isinstance(bundle, EvidenceBundle)
+        else dict(bundle)
+    )
+    errors = sorted(
+        error.message for error in _CANONICAL_EVIDENCE_BUNDLE_VALIDATOR.iter_errors(doc)
+    )
+    return not errors, errors

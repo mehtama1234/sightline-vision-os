@@ -1,0 +1,45 @@
+{
+  "gate": 1,
+  "slice": "Isolated current-source Compose release build and startup",
+  "recorded_at": "2026-12-05T10:59:41Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+  "source_tree_dirty": true,
+  "compose_project": "sightline-release-20261205",
+  "source_execution": {
+    "project": "sightline-release-20261205",
+    "port": 38619,
+    "first_attempt": "Built all five images, but Docker could not initialize API containers because creating a system certificate symlink returned no space left on device. Removed only this project's containers, network, named volumes, and local image tags; the six shared services remained healthy.",
+    "capacity_recovery": "Pruned only private BuildKit cache records created by the failed attempt, identified by creation time and record dependency. Free space returned from 2.0 GiB to 5.7 GiB; shared BuildKit cache and images were retained.",
+    "build_command": "Built sightline-api, lumen-api, sightline-web, lumen-web, and studio sequentially with docker compose under the unique project name; pruned only private cache records created during that build before startup.",
+    "image_digests": {
+      "sightline-api": "sha256:fec45b0ab020073b76f99ebe8ec5f0ed2ca013a7886211d4adab278577dd5e14",
+      "lumen-api": "sha256:02b6caa1cb7f2f86e04508f474de86f0e5ee18378ed293d7bcfbbbcc9ed02d13",
+      "sightline-web": "sha256:4133cd8175ab010b85f501599c65122d594c4a2303db18986f088a3977afdd60",
+      "lumen-web": "sha256:eaf1172166c51e2ad45185d1f33ed7da21ac70f4cc2beecc067d7005bc5d3d2c",
+      "studio": "sha256:f485d348b1d837baea67a247f5fae501ff1dc7f968aee17d88464739e8628248"
+    },
+    "health": "All six services in the isolated project reached healthy/running state.",
+    "seed": "The demo capture uploaded successfully with SHA-256 acdea9ca9bbefba194e1dd8cfc89aa8177c6db4b6cc180c591cd608c613f17fe.",
+    "smoke": "scripts/fleet-demo.sh smoke passed for gateway, Sightline, Lumen, and both studio routes.",
+    "gateway_e2e": "Playwright passed 1/1 joined gateway journey, including the CI reviewer identity and Meaning Review approval/idempotent replay.",
+    "fault_matrix": "scripts/fleet-gate-matrix.sh passed 5/5 joined Playwright journeys for surface, contact, shader, motion, and twin faults; each propagated to Reflex SAFE_HOLD. The script restored nominal Lumen and health passed.",
+    "outage_isolation": "With only the isolated Lumen API stopped, live_graphics_chain_smoke returned sanitized 502 for Lumen handoff while Sightline health remained ok before and after. The trap restored isolated Lumen to healthy.",
+    "cleanup": "After evidence capture, removed only the uniquely named isolated project resources. Shared visual-graphics-fleet services and volumes were untouched."
+  },
+  "hosted_ci": {
+    "latest_remote_main_run": {
+      "id": 47457880181,
+      "commit": "d4e35864a6585b5968e3930b018ee487703139b2",
+      "result": "success",
+      "url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47457880181"
+    },
+    "scope": "The run is for a remote main commit, not this workspace HEAD. The current remote main workflow has backend-and-invariants and frontend-and-e2e jobs; it does not include the fleet-compose-release job present in this workspace's uncommitted workflow edits."
+  },
+  "limits": [
+    "The workspace has uncommitted source changes and does not constitute a clean clone.",
+    "The latest successful remote Actions run is on an older remote main commit, and its workflow does not include the fleet-compose-release job present in this workspace.",
+    "The Docker capacity failure was cleared by pruning only private cache from the failed isolated build; this capacity recovery and subsequent release pass are local evidence, not hosted-runner evidence.",
+    "Production S3/R2 IAM, TLS/mTLS, and production Reflex timing/load qualification remain open."
+  ]
+}

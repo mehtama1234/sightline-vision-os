@@ -1,0 +1,60 @@
+{
+  "gate": 2,
+  "slice": "Tenant-scoped run, evidence, review, and flywheel metadata",
+  "recorded_at": "2026-12-05T10:24:23Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+  "source_tree_dirty": true,
+  "implementation": {
+    "identity_source": "Verified SIGHTLINE_API_SERVICE_PRINCIPALS tenant binding in ASGI request state; local and coarse-token compatibility uses sightline-local-default.",
+    "tenant_owned_tables": [
+      "pipeline_runs",
+      "evidence_bundles",
+      "meaning_reviews",
+      "flywheel_links"
+    ],
+    "tenant_scoped_operations": [
+      "Pipeline output persistence for direct product endpoints and both flywheel orchestrators",
+      "GET /v1/runs list totals and pages",
+      "GET /v1/runs/{run_id} detail, evidence bundle, claims, review receipts, and lineage links",
+      "Meaning Review run lookup, parent lineage lookup, append, and idempotent replay",
+      "Flywheel link list and run-detail link retrieval"
+    ],
+    "collision_behavior": "Global run IDs, bundle digests, and Meaning Review idempotency keys are retained for migration compatibility; writes fail closed when a key is owned by another tenant. This prevents overwrite/read disclosure but leaves a denial-of-service collision risk.",
+    "legacy_data": "SQLite ALTER migration and PostgreSQL ADD COLUMN NOT NULL DEFAULT assign legacy run, bundle, review, and flywheel records to sightline-local-default. Existing append-only Meaning Review receipt payloads are not rewritten."
+  },
+  "verification": {
+    "full_backend_suite": {
+      "command": "PYTHONPATH=../lumen-graphics-os/.venv/lib/python3.12/site-packages .venv/bin/pytest -q tests/",
+      "result": "158 passed, 3 skipped, 1 Starlette/httpx deprecation warning"
+    },
+    "focused_tenant_api_and_storage": {
+      "command": "PYTHONPATH=../lumen-graphics-os/.venv/lib/python3.12/site-packages .venv/bin/pytest -q tests/unit/test_v2_storage_and_invariants.py tests/integration/test_meaning_review.py tests/integration/test_api_endpoints.py",
+      "result": "59 passed, 1 Starlette/httpx deprecation warning",
+      "tenant_cases": [
+        "Tenant A sees its run and flywheel lineage while tenant B sees no list row, evidence bundle, review receipt, or lineage link.",
+        "Tenant B receives 404 when requesting tenant A's run ID.",
+        "A cross-tenant run-ID collision is rejected instead of replacing the owning tenant's row."
+      ]
+    },
+    "postgres_16_migration_and_isolation": {
+      "command": "SIGHTLINE_TEST_POSTGRES_URL=<disposable PostgreSQL 16 URL> PYTHONPATH=../lumen-graphics-os/.venv/lib/python3.12/site-packages .venv/bin/pytest -q tests/integration/test_postgres_tenant_assets.py",
+      "result": "1 passed against disposable pgvector/pg16 on tmpfs; the container was removed",
+      "coverage": "Upgrades legacy Postgres tables and append-only receipts, preserves local-default rows, verifies tenant run list/detail, review, evidence, and flywheel isolation, tests collision denial, and checks tenant asset separation."
+    },
+    "static_and_deployment_checks": {
+      "ruff": "Passed on all changed Python source and test files.",
+      "mypy": "Passed for apps/api/main.py, packages/storage/repository.py, packages/storage/schema.py, and packages/products/flywheel.py.",
+      "compose": "docker compose config -q passed.",
+      "diff": "git diff --check passed.",
+      "evidence_json": "All Gate 2 evidence JSON files parsed successfully."
+    }
+  },
+  "limits": [
+    "Route authentication remains opt-in for compatibility; the local Compose profile is not a production multi-tenant boundary.",
+    "Global uniqueness of run IDs, bundle digests, and review idempotency keys can create cross-tenant denial of service on collisions, though collisions are rejected without returning the other tenant's row.",
+    "CAS object bytes and object-store prefixes are not tenant-isolated; SHA-256 verifies integrity, not confidentiality.",
+    "Every product route does not yet verify tenant ownership for all referenced input assets.",
+    "Deployed TLS/mTLS, managed identity/key rotation, external audit anchoring, clean-clone execution, and hosted CI evidence remain open."
+  ]
+}

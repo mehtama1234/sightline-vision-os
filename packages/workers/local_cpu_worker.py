@@ -24,9 +24,10 @@ from packages.core.invariants import (
     EDGE_MAX_TTA_DRIFT_SCORE,
     SHIELD_MAX_PERTURBATION_DRIFT,
     enforce_claim_gate,
+    is_valid_normalized_bbox,
 )
 from packages.core.models import WorkerMode
-from packages.storage.cas import CasBlobStore
+from packages.storage.cas import BlobStore
 from packages.workers.base import VisionWorker, WorkerRequest, WorkerResult
 from packages.workers.mock_worker import POOL_MODEL_IDS, MockVisionWorker
 
@@ -60,7 +61,7 @@ def _synthesize_deterministic_chart_image(seed_hex: str, size: tuple[int, int] =
     return img
 
 
-def _load_rgb_image(cas_store: CasBlobStore | None, input_sha256: str) -> tuple[Image.Image, bool]:
+def _load_rgb_image(cas_store: BlobStore | None, input_sha256: str) -> tuple[Image.Image, bool]:
     """Load PIL RGB image from CasBlobStore if present, else synthesize deterministic chart image."""
     if cas_store is not None:
         raw = cas_store.get_bytes(input_sha256)
@@ -201,7 +202,7 @@ class LocalCpuVisionWorker(VisionWorker):
 
     mode: WorkerMode = "local"
 
-    def __init__(self, cas_store: CasBlobStore | None = None) -> None:
+    def __init__(self, cas_store: BlobStore | None = None) -> None:
         self._cas_store = cas_store
         self._fallback = MockVisionWorker()
         self._device_stats: dict[str, dict[str, float]] = {}
@@ -294,7 +295,8 @@ class LocalCpuVisionWorker(VisionWorker):
                     "bbox_norm": [round(x1, 4), round(y1, 4), round(x2, 4), round(y2, 4)],
                     "confidence": confidence,
                     "swap_test_pass": swap_pass,
-                    "claims_allowed": swap_pass,
+                    # Grounding is evidence about a candidate, not reviewer authorization.
+                    "claims_allowed": False,
                 }
             ).model_dump(mode="json")
             grounded_claims.append(claim)
@@ -310,8 +312,12 @@ class LocalCpuVisionWorker(VisionWorker):
             )
 
         ttft_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-        verified_count = sum(1 for c in grounded_claims if c["claims_allowed"])
-        blocked_count = len(grounded_claims) - verified_count
+        grounded_count = sum(
+            1
+            for c in grounded_claims
+            if c["swap_test_pass"] and is_valid_normalized_bbox(c["bbox_norm"])
+        )
+        blocked_count = len(grounded_claims) - grounded_count
 
         return WorkerResult(
             pool="vlm",
@@ -325,7 +331,7 @@ class LocalCpuVisionWorker(VisionWorker):
                 "metrics": {
                     "ttft_ms": ttft_ms,
                     "total_claims": len(grounded_claims),
-                    "verified_claims": verified_count,
+                    "grounded_candidates": grounded_count,
                     "blocked_hallucinations": blocked_count,
                     "pixel_dimensions": [w, h],
                     "loaded_from_cas": from_cas,

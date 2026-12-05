@@ -9,6 +9,7 @@
 >   - `lab08_frontier_sensors_trust`: 100% single-byte C2PA tamper detection (`c2pa_hash_tamper_detected: true`)
 > **Architecture Decision:** [`specs/ADRs/ADR-004-flywheel-security-cost-and-extensions.md`](../../specs/ADRs/ADR-004-flywheel-security-cost-and-extensions.md)
 > **Review Lock:** `review_status: "draft_awaiting_meaning_review"`, `claims_allowed: false`
+> **Implementation status:** Proposed target architecture, not deployed controls. Sightline has opt-in verified service-principal tenant binding and tenant-scoped asset, run, review, bundle, and flywheel metadata; scoped product inputs require owned metadata plus digest-verified CAS bytes. Local and S3-compatible CAS keys now include tenant-derived namespaces, but shared object-store credentials can still address all namespaces. The default profile is not a production multi-tenant boundary: route auth is still opt-in and per-user federation is absent. No visual injection sanitizer or GPU saturation circuit breaker is implemented, and the GPU worker has no attached backend. See [`PLATFORM-THREAT-MODEL.md`](PLATFORM-THREAT-MODEL.md) and [`UNIFIED-FLEET-NORTH-STAR.md`](UNIFIED-FLEET-NORTH-STAR.md) for verified present state and open gates. The requirements below must not be represented as current product guarantees.
 
 ---
 
@@ -16,18 +17,18 @@
 
 | Rung | Multi-Tenant Media Security & Failure Recovery |
 |---|---|
-| **1. `what_changed`** | Sightline enforces four concrete security and recovery boundaries: (a) **tenant-scoped content-addressed SHA-256 storage** (preventing cross-tenant hash probing), (b) a **pre-VLM Visual Prompt-Injection Sanitizer**, (c) **idempotent DAG retries** keyed by `(tenant_id, input_sha256, model_version, params_hash)`, and (d) a **fail-closed circuit-breaker ladder** during GPU pool saturation. |
-| **2. `why_it_helps`** | Scoping storage keys by tenant stops an attacker from confirming whether another customer uploaded an identical image; stripping hidden instruction text and adversarial pixel perturbations before VLM inference stops images from hijacking tool calls; idempotent keys prevent duplicate billing or split-brain writes on retry; fail-closed degradation guarantees safety gates stay intact under load. |
+| **1. `what_changed`** | The proposed architecture specifies four security and recovery controls to implement: (a) **tenant-scoped content-addressed SHA-256 storage** to prevent cross-tenant hash probing, (b) a **pre-VLM Visual Prompt-Injection Sanitizer**, (c) **idempotent DAG retries** keyed by `(tenant_id, input_sha256, model_version, params_hash)`, and (d) a **fail-closed circuit-breaker ladder** during GPU pool saturation. |
+| **2. `why_it_helps`** | If implemented and independently verified, tenant-scoped keys can prevent an attacker from confirming another customer's asset; scanning and quarantining suspect visual instructions can reduce image-driven tool misuse; idempotent keys can prevent duplicate writes on retry; and fail-closed degradation can preserve safety gates under load. |
 | **3. `why_that_matters` + `fundamental_limit`** | **`boundary_constraint`** and **`incentive_or_proxy_gap`** — Multimodal models treat pixels and instructions in one shared attention space, and shared GPU clusters face burst contention. Without hard cryptographic and execution boundaries, a single malicious image or overloaded GPU queue can leak tenant data or silently bypass safety checks. |
 | **4. `simple_picture`** | Like an airport security checkpoint combined with locked hotel safes: every bag is sealed and tagged with its owner's room number (not a shared hallway locker), scanned for hidden contraband before entering the gate, and if the X-ray belt jams, passengers wait at the barrier rather than walking onto the tarmac unchecked. |
 | **5. `disproof_test`** | If Tenant B can infer the existence of Tenant A's asset via `POST /v1/assets` timing/status codes, OR if an image containing hidden low-contrast instruction text alters a Verify tool call with `claims_allowed: true`, OR if GPU saturation causes Reflex to emit `NOMINAL` above `20.0 ms`, the security/recovery contract is broken. |
 
 ---
 
-## 2. Content-Addressed SHA-256 Tenant-Isolated Storage
+## 2. Proposed Content-Addressed SHA-256 Tenant-Isolated Storage
 
 ### 2.1 Why Naive Global Deduplication Leaks Tenant Secrets
-In `docs/vision/SYSTEM-DESIGN-BACKEND.md` (§2.4), `media_assets` initially declared `sha256 CHAR(64) NOT NULL UNIQUE`. In a multi-tenant deployment, a global unique constraint on raw `sha256` creates a **cross-tenant existence oracle** (Tenant B uploads a sensitive contract image and receives a `409 Conflict` or instant cache hit, proving Tenant A already uploaded it).
+Sightline asset metadata now uses `(tenant_principal_id, payload_sha256)` and strict scoped callers cannot use metadata-only registration. CAS keys include a SHA-256 namespace derived from the verified tenant; legacy unpartitioned reads are limited to the local-default tenant. Global run IDs, bundle digests, and review idempotency keys remain unique for compatibility and can cause collision-based denial of service; the SQL filters and write checks avoid returning or overwriting another tenant's metadata. The design below still requires per-tenant object-store policies, encryption/key management, and production migration proof.
 
 ### 2.2 Required Tenant-Isolated Keying & RLS Contract
 1. **Database Uniqueness & Row-Level Security (PostgreSQL 16):**
@@ -41,9 +42,9 @@ In `docs/vision/SYSTEM-DESIGN-BACKEND.md` (§2.4), `media_assets` initially decl
 
 ---
 
-## 3. Pre-VLM Visual Prompt-Injection Sanitizer
+## 3. Proposed Pre-VLM Visual Prompt-Injection Sanitizer
 
-CVPR 2026's adversarial robustness subtheme (`learning-sub-04`: 17 papers, **0.0% industrial lab share**) exposes a critical production gap: corporate VLM providers rarely ship hardened defenses against text-in-image or pixel-perturbation prompt injections. Sightline places a deterministic **Sanitizer Stage** in Plane 2 before any `vlm-worker` or `generation-worker` call:
+CVPR 2026's adversarial robustness subtheme (`learning-sub-04`: 17 papers, **0.0% industrial lab share**) motivates a production control proposal. Sightline does not currently have this sanitizer stage. The target design would place a deterministic **Sanitizer Stage** in Plane 2 before any `vlm-worker` or `generation-worker` call:
 
 ```text
 Raw Tenant Media (SHA-256 pinned)
@@ -63,7 +64,7 @@ Raw Tenant Media (SHA-256 pinned)
 
 ---
 
-## 4. Idempotent DAG Retries & Exactly-Once Provenance
+## 4. Proposed Idempotent DAG Retries & Exactly-Once Provenance
 
 ### 4.1 Idempotency Key
 Every DAG execution is uniquely addressed by:
@@ -76,14 +77,14 @@ idempotency_key = sha256(f"{tenant_id}:{input_sha256}:{model_version}:{params_ha
 |---|---|---|---|
 | `QUEUED` | `RUNNING`, `FAILED_PRECONDITION` | Safe to deduplicate by `idempotency_key` | No Evidence Bundle emitted yet |
 | `RUNNING` | `SUCCEEDED`, `GATED_BLOCKED`, `CALIBRATION_REQUIRED`, `SAFE_HOLD`, `RETRY_WAIT`, `FAILED` | Worker lease TTL = `30 s` (heartbeat every `5 s`); expired lease moves to `RETRY_WAIT` | Partial worker outputs written to staging prefix, never committed to `evidence_bundle` |
-| `RETRY_WAIT` | `RUNNING`, `FAILED` | Exponential backoff (`1 s`, `4 s`, `16 s`, max 3 attempts) + jitter; only for transient errors (`503`, CUDA OOM, network reset) | Reuses same `run_id` and `idempotency_key`; never double-bills `gpu_cost_usd` |
+| `RETRY_WAIT` | `RUNNING`, `FAILED` | Exponential backoff (`1 s`, `4 s`, `16 s`, max 3 attempts) + jitter; only for transient errors (`503`, CUDA OOM, network reset) | Reuses same `run_id` and `idempotency_key`; must not double-count a cost when GPU accounting is implemented |
 | `SUCCEEDED` / `GATED_BLOCKED` / `CALIBRATION_REQUIRED` / `SAFE_HOLD` | Terminal (immutable) | Subsequent identical requests return cached Evidence Bundle (`200 OK`, `cache_hit: true`) | Canonical `bundle_sha256` immutable after commit |
 
 ---
 
-## 5. Graceful Degradation & Circuit-Breaker Ladder on GPU Pool Saturation
+## 5. Proposed Graceful Degradation & Circuit-Breaker Ladder on GPU Pool Saturation
 
-When Plane 3 GPU pools saturate (`queue_depth > high_watermark` or p95 worker latency exceeds product SLA), Plane 2 executes a **tiered, fail-closed circuit-breaker ladder**. **No tier may silently disable any of the 6 Visual OS Invariants.**
+When production GPU pools exist and become saturated (`queue_depth > high_watermark` or p95 worker latency exceeds product SLA), the target Plane 2 design would execute a **tiered, fail-closed circuit-breaker ladder**. **No tier may silently disable any of the 6 Visual OS Invariants.** No such saturation controller or production GPU pool is currently implemented in Sightline.
 
 | Saturation Level | Trigger Condition | Action Taken by Plane 2 | Invariant Preservation Guarantee |
 |---|---|---|---|

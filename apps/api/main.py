@@ -9,19 +9,28 @@ Product 6 Shield (`/v1/shield/inspect`), Product 7 Atlas (`/v1/atlas/analyze` an
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
-from collections.abc import AsyncIterator
+import secrets
+import struct
+import uuid
+from collections.abc import AsyncIterator, Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, TypeVar
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import (
+    Depends,
     FastAPI,
     File,
     Form,
+    Header,
     HTTPException,
     Query,
+    Request,
     UploadFile,
     WebSocket,
     WebSocketDisconnect,
@@ -29,9 +38,16 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from apps.api.store import ContentAddressedAssetStore
-from packages.core.crypto import compute_bundle_sha256, compute_params_hash, verify_evidence_bundle
+from packages.core.crypto import (
+    compute_bundle_sha256,
+    compute_params_hash,
+    sha256_bytes,
+    verify_canonical_evidence_bundle,
+    verify_evidence_bundle,
+)
 from packages.core.invariants import evaluate_invariant_6
 from packages.core.models import (
     AssetCreateRequest,
@@ -40,13 +56,31 @@ from packages.core.models import (
     EdgeTtaHeartbeatRequest,
     FlywheelChainRequest,
     HealthResponse,
+    MeaningReviewReceipt,
+    MeaningReviewRequest,
+    MeaningReviewResponse,
     MediaType,
+    PixelGridProvenance,
+    PixelGridTransformToCapture,
     ProductName,
     ResearchTraceResponse,
+    RunDetail,
+    RunsListResponse,
+    RunSummary,
     ShieldInspectRequest,
+    SpatialCoordinateContract,
+    SpatialPixelGridDeriveRequest,
     SpatialReconstructRequest,
     StudioGenerateRequest,
     VerifyQueryRequest,
+)
+from packages.core.route_security import required_route_capability
+from packages.core.service_identity import ServicePrincipalRegistry, VerifiedServicePrincipal
+from packages.observability.tracing import (
+    configure_request_tracing,
+    inject_current_trace_context,
+    pipeline_stage_span,
+    set_pipeline_gate_outcome,
 )
 from packages.orchestrator.dag import DeterministicDagOrchestrator
 from packages.products.atlas import AtlasPipeline
@@ -56,31 +90,399 @@ from packages.products.reflex import ReflexController
 from packages.products.research_trace import get_research_trace
 from packages.products.shield import ShieldPipeline
 from packages.products.spatial import SpatialPipeline
+from packages.products.spatial.image_adapter import derive_pixel_grid
 from packages.products.studio import StudioPipeline
 from packages.products.verify import VerifyPipeline
-from packages.storage.cas import CasBlobStore
-from packages.storage.repository import create_storage_repository
+from packages.storage.cas import create_blob_store
+from packages.storage.repository import (
+    DEFAULT_TENANT_PRINCIPAL_ID,
+    create_storage_repository,
+    resolve_database_url,
+)
 from packages.workers.factory import create_worker, get_worker_mode
+from packages.workers.gpu_control_plane import (
+    GpuAttemptFinishRequest,
+    GpuControlPlane,
+    GpuJobEvent,
+    GpuJobPage,
+    GpuJobReservation,
+    GpuJobSubmissionRequest,
+    GpuLeaseCheckRequest,
+    GpuLeaseCheckResponse,
+    GpuLeaseClaimRequest,
+    load_gpu_control_plane_configuration,
+)
+from packages.workers.sqlite_job_ledger import GpuJobConflict
 
 API_VERSION = "2.0.0"
 REFLEX_TICK_SECONDS = 0.02  # 50 Hz
+MAX_ASSET_UPLOAD_BYTES = 128 * 1024 * 1024
+MAX_ASSET_UPLOAD_REQUEST_BYTES = 130 * 1024 * 1024
+LOCAL_DEMO_INTEROP_TOKEN = "local-fleet-demo-token-change-before-deploy"
+_GpuActionResult = TypeVar("_GpuActionResult")
+GPU_BEARER_SCHEME = HTTPBearer(
+    auto_error=False,
+    scheme_name="GpuServiceBearerAuth",
+    bearerFormat="opaque",
+    description=(
+        "Server-configured service credential resolving to a stable principal, tenant binding, "
+        "and explicit GPU job capabilities. Active/overlap credentials retain one principal."
+    ),
+)
+
+
+class UploadBodySizeLimitMiddleware:
+    """Bound asset uploads before multipart parsing can spool them to disk."""
+
+    def __init__(self, app: Any, *, path: str, max_bytes: int) -> None:
+        self.app = app
+        self.path = path
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope.get("type") != "http" or scope.get("path") != self.path:
+            await self.app(scope, receive, send)
+            return
+
+        headers = scope.get("headers", [])
+        content_lengths = [value for name, value in headers if name.lower() == b"content-length"]
+        has_transfer_encoding = any(name.lower() == b"transfer-encoding" for name, _ in headers)
+        if len(content_lengths) > 1 or (has_transfer_encoding and content_lengths):
+            await self._send_error(send, 400, "Ambiguous upload request framing is not supported.")
+            return
+        if content_lengths:
+            raw_content_length = content_lengths[0]
+            if not raw_content_length.isdigit():
+                await self._send_error(send, 400, "Upload Content-Length must be a non-negative integer.")
+                return
+            if int(raw_content_length) > self.max_bytes:
+                await self._send_error(send, 413, "Upload request exceeds the 130 MiB limit.")
+                return
+
+        received_bytes = 0
+        body_too_large = False
+        response_started = False
+
+        async def limited_receive() -> Any:
+            nonlocal received_bytes, body_too_large
+            message = await receive()
+            if message.get("type") == "http.request":
+                received_bytes += len(message.get("body", b""))
+                if received_bytes > self.max_bytes:
+                    body_too_large = True
+                    return {"type": "http.disconnect"}
+            return message
+
+        async def guarded_send(message: dict[str, Any]) -> None:
+            nonlocal response_started
+            if body_too_large:
+                return
+            if message.get("type") == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, guarded_send)
+        except Exception:
+            if not body_too_large:
+                raise
+        if body_too_large and not response_started:
+            await self._send_error(send, 413, "Upload request exceeds the 130 MiB limit.")
+
+    async def _send_error(self, send: Any, status_code: int, detail: str) -> None:
+        body = json.dumps({"detail": detail}, separators=(",", ":")).encode("utf-8")
+        await send(
+            {
+                "type": "http.response.start",
+                "status": status_code,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(body)).encode("ascii")),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})
+
+
+class RouteBearerAuthMiddleware:
+    """Optional fail-closed API perimeter for every non-public route.
+
+    This perimeter credential establishes that a caller is authenticated; endpoint
+    capabilities and tenant-scoped storage authorization remain separate controls.
+    """
+
+    def __init__(
+        self,
+        app: Any,
+        *,
+        token: str | None,
+        principal_registry: ServicePrincipalRegistry | None = None,
+    ) -> None:
+        self.app = app
+        self.token = token
+        self.principal_registry = principal_registry
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        scope_type = scope.get("type")
+        path = scope.get("path", "")
+        method = scope.get("method", "").upper()
+        if scope_type not in {"http", "websocket"} or not path.startswith("/v1/"):
+            await self.app(scope, receive, send)
+            return
+        capability = required_route_capability(method, path, scope_type=scope_type)
+        if capability is None:
+            await self.app(scope, receive, send)
+            return
+        headers = scope.get("headers", [])
+        authorization_values = [
+            value.decode("latin-1") for name, value in headers if name.lower() == b"authorization"
+        ]
+        authorization = authorization_values[0] if len(authorization_values) == 1 else ""
+        scheme, separator, supplied = authorization.partition(" ")
+        authorization_header = authorization if separator else ""
+        principal: VerifiedServicePrincipal | None = None
+        authorization_error = ""
+        if self.principal_registry is not None:
+            try:
+                principal = self.principal_registry.resolve_bearer(
+                    authorization_header, required_capability=capability
+                )
+            except PermissionError as exc:
+                authorization_error = str(exc)
+        elif (
+            not separator
+            or scheme.lower() != "bearer"
+            or not supplied
+            or self.token is None
+            or not secrets.compare_digest(supplied, self.token)
+        ):
+            authorization_error = "A valid bearer credential is required."
+        else:
+            principal = VerifiedServicePrincipal(
+                principal_id="sightline-api-perimeter",
+                capabilities=frozenset({"api:access"}),
+                tenant_principal_id=None,
+            )
+
+        if authorization_error:
+            forbidden = authorization_error.startswith("Credential is not authorized")
+            if scope_type == "websocket":
+                await send({"type": "websocket.close", "code": 4403 if forbidden else 4401})
+                return
+            detail = (
+                "API principal is not authorized for this route."
+                if forbidden
+                else "Valid API bearer credentials are required."
+            )
+            body = json.dumps({"detail": detail}).encode()
+            response_headers = [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode()),
+            ]
+            if not forbidden:
+                response_headers.append((b"www-authenticate", b"Bearer"))
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 403 if forbidden else 401,
+                    "headers": response_headers,
+                }
+            )
+            await send({"type": "http.response.body", "body": body})
+            return
+        if principal is not None:
+            scope.setdefault("state", {})["verified_service_principal"] = principal.model_dump(mode="json")
+        await self.app(scope, receive, send)
 
 
 def _format_sse(event_name: str, payload: dict[str, Any]) -> str:
     return f"event: {event_name}\ndata: {json.dumps(payload, separators=(',', ':'))}\n\n"
 
 
+def _previous_credentials(environment_variable: str) -> tuple[str, ...]:
+    return tuple(
+        credential.strip()
+        for credential in os.environ.get(environment_variable, "").split(",")
+        if credential.strip()
+    )
+
+
+def _verify_stored_bundle_lineage(
+    bundle: dict[str, Any], storage: Any, tenant_principal_id: str
+) -> bool:
+    """Recompute each stored bundle digest and follow its exact parent chain."""
+    current = bundle
+    visited: set[str] = set()
+    for _ in range(32):
+        valid, _errors = verify_evidence_bundle(current)
+        digest = current.get("bundle_sha256")
+        if not valid or not isinstance(digest, str) or digest in visited:
+            return False
+        visited.add(digest)
+        parent_digest = current.get("parent_bundle_sha256")
+        if parent_digest is None:
+            return True
+        if not isinstance(parent_digest, str) or parent_digest in visited:
+            return False
+        parent = storage.get_evidence_bundle(parent_digest, tenant_principal_id=tenant_principal_id)
+        if (
+            not isinstance(parent, dict)
+            or parent.get("bundle_sha256") != parent_digest
+        ):
+            return False
+        current = parent
+    return False
+
+
 def create_app(
     worker_mode: str | None = None,
     database_url: str | None = None,
     cas_dir: str | Path | None = None,
+    image_adapter_token: str | None = None,
 ) -> FastAPI:
     """Construct a configured Sightline Vision OS v2 FastAPI application."""
     resolved_mode = get_worker_mode(worker_mode)
-    storage = create_storage_repository(database_url)
-    cas_store = CasBlobStore(cas_dir)
+    configured_image_adapter_token = (
+        image_adapter_token
+        if image_adapter_token is not None
+        else os.environ.get("SIGHTLINE_IMAGE_ADAPTER_TOKEN", "")
+    ).strip()
+    image_adapter_previous_tokens = _previous_credentials(
+        "SIGHTLINE_IMAGE_ADAPTER_PREVIOUS_TOKENS"
+    )
+    configured_interop_token = os.environ.get("SIGHTLINE_TO_LUMEN_INTEROP_TOKEN", "").strip()
+    lumen_graphics_api_url = os.environ.get(
+        "LUMEN_GRAPHICS_API_URL", "http://lumen-api:8000"
+    ).strip().rstrip("/")
+    lumen_interop_token = configured_interop_token or os.environ.get(
+        "LUMEN_INTEROP_TOKEN", ""
+    ).strip()
+    configured_review_token = os.environ.get("SIGHTLINE_MEANING_REVIEW_TOKEN", "").strip()
+    review_previous_tokens = _previous_credentials("SIGHTLINE_MEANING_REVIEW_PREVIOUS_TOKENS")
+    configured_reviewer_id = os.environ.get("SIGHTLINE_MEANING_REVIEWER_ID", "").strip()
+    reviewer_credentials_json = os.environ.get("SIGHTLINE_MEANING_REVIEW_CREDENTIALS", "").strip()
+    reviewer_credentials: tuple[tuple[str, str], ...]
+    explicit_reviewer_credentials = bool(reviewer_credentials_json)
+    if explicit_reviewer_credentials:
+        if configured_review_token or review_previous_tokens or configured_reviewer_id:
+            raise RuntimeError(
+                "Use SIGHTLINE_MEANING_REVIEW_CREDENTIALS or the legacy single-reviewer settings, not both."
+            )
+        try:
+            reviewer_config = json.loads(reviewer_credentials_json)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("SIGHTLINE_MEANING_REVIEW_CREDENTIALS must be a JSON object.") from exc
+        if not isinstance(reviewer_config, dict) or not reviewer_config:
+            raise RuntimeError("SIGHTLINE_MEANING_REVIEW_CREDENTIALS must be a non-empty JSON object.")
+        reviewer_entries: list[tuple[str, str]] = []
+        for reviewer_id, tokens in reviewer_config.items():
+            if not isinstance(reviewer_id, str) or not isinstance(tokens, list) or not tokens:
+                raise RuntimeError(
+                    "Each Meaning Review credential entry must map a reviewer ID to a non-empty token list."
+                )
+            if (
+                not reviewer_id
+                or len(reviewer_id) > 128
+                or not reviewer_id.isprintable()
+                or reviewer_id.strip() != reviewer_id
+                or any(not isinstance(token, str) or not token.strip() or token.strip() != token for token in tokens)
+            ):
+                raise RuntimeError("Meaning Review reviewer IDs and credentials must be valid strings.")
+            reviewer_entries.extend((token, reviewer_id) for token in tokens)
+        reviewer_credentials = tuple(reviewer_entries)
+    elif configured_review_token and configured_reviewer_id:
+        reviewer_credentials = tuple(
+            (token, configured_reviewer_id)
+            for token in (configured_review_token, *review_previous_tokens)
+        )
+    else:
+        reviewer_credentials = ()
+    gpu_control_plane_config = load_gpu_control_plane_configuration()
+    if gpu_control_plane_config is not None:
+        existing_capability_tokens = {
+            configured_interop_token,
+            *image_adapter_previous_tokens,
+            *([configured_image_adapter_token] if configured_image_adapter_token else []),
+            *(token for token, _reviewer_id in reviewer_credentials),
+        } - {""}
+        if existing_capability_tokens.intersection(
+            gpu_control_plane_config.registry.configured_tokens
+        ):
+            raise RuntimeError("GPU service credentials must be unique across API capabilities.")
+    enforce_scoped_credentials = os.environ.get(
+        "SIGHTLINE_ENFORCE_SCOPED_CREDENTIALS", ""
+    ).strip().lower()
+    if enforce_scoped_credentials and enforce_scoped_credentials not in {
+        "1", "true", "yes", "0", "false", "no"
+    }:
+        raise RuntimeError("SIGHTLINE_ENFORCE_SCOPED_CREDENTIALS must be a boolean value when set.")
+    if enforce_scoped_credentials in {"1", "true", "yes"}:
+        credentials_by_capability = {
+            "interop": (configured_interop_token,),
+            "image_adapter": (configured_image_adapter_token, *image_adapter_previous_tokens),
+            "meaning_review": tuple(token for token, _reviewer_id in reviewer_credentials),
+        }
+        if gpu_control_plane_config is not None:
+            credentials_by_capability["gpu_control_plane"] = (
+                gpu_control_plane_config.registry.configured_tokens
+            )
+        if any(not credentials or not credentials[0] for credentials in credentials_by_capability.values()):
+            raise RuntimeError(
+                "Strict scoped credential mode requires explicit interop, image-adapter, and meaning-review credentials."
+            )
+        used_credentials: set[str] = set()
+        for credentials in credentials_by_capability.values():
+            if any(len(token) < 32 or token.strip() != token for token in credentials):
+                raise RuntimeError(
+                    "Strict scoped credentials must be at least 32 characters and contain no surrounding whitespace."
+                )
+            if (
+                len(set(credentials)) != len(credentials)
+                or used_credentials.intersection(credentials)
+            ):
+                raise RuntimeError(
+                    "Strict scoped credential mode requires unique credentials for every capability and rotation."
+                )
+            if LOCAL_DEMO_INTEROP_TOKEN in credentials:
+                raise RuntimeError("Strict scoped credential mode cannot use the local demo credential.")
+            used_credentials.update(credentials)
+        if not explicit_reviewer_credentials:
+            raise RuntimeError(
+                "Strict scoped credential mode requires SIGHTLINE_MEANING_REVIEW_CREDENTIALS "
+                "to bind each credential to an audited reviewer identity."
+            )
+        try:
+            lumen_url = urlsplit(lumen_graphics_api_url)
+            lumen_host = lumen_url.hostname
+        except ValueError as exc:
+            raise RuntimeError(
+                "Strict scoped credential mode requires a valid HTTPS LUMEN_GRAPHICS_API_URL."
+            ) from exc
+        if (
+            lumen_url.scheme.lower() != "https"
+            or not lumen_host
+            or lumen_url.port == 0
+            or lumen_url.username is not None
+            or lumen_url.password is not None
+        ):
+            raise RuntimeError(
+                "Strict scoped credential mode requires LUMEN_GRAPHICS_API_URL to use HTTPS "
+                "without embedded credentials."
+            )
+
+    resolved_database_url = resolve_database_url(database_url)
+    storage = create_storage_repository(resolved_database_url)
+    gpu_control_plane = (
+        GpuControlPlane(gpu_control_plane_config, resolved_database_url)
+        if gpu_control_plane_config is not None
+        else None
+    )
+    cas_store = create_blob_store(cas_dir)
     worker = create_worker(resolved_mode, cas_store=cas_store)
     orchestrator = DeterministicDagOrchestrator(worker)
+    # The safety loop owns a separate CPU-only worker and orchestrator even in GPU mode.
+    reflex_worker = create_worker("local", cas_store=cas_store)
+    reflex_orchestrator = DeterministicDagOrchestrator(reflex_worker)
     asset_store = ContentAddressedAssetStore(repository=storage, cas_store=cas_store)
 
     spatial_pipeline = SpatialPipeline(orchestrator)
@@ -93,10 +495,54 @@ def create_app(
         orchestrator,
         storage,
         worker_mode=resolved_mode,
+        reflex_orchestrator=reflex_orchestrator,
         spatial_pipeline=spatial_pipeline,
         shield_pipeline=shield_pipeline,
         verify_pipeline=verify_pipeline,
     )
+
+    enforce_route_auth = os.environ.get("SIGHTLINE_ENFORCE_ROUTE_AUTH", "").strip().lower()
+    if enforce_route_auth and enforce_route_auth not in {"1", "true", "yes", "0", "false", "no"}:
+        raise RuntimeError("SIGHTLINE_ENFORCE_ROUTE_AUTH must be a boolean value when set.")
+    route_auth_token = os.environ.get("SIGHTLINE_API_ACCESS_TOKEN", "").strip()
+    route_principals_json = os.environ.get("SIGHTLINE_API_SERVICE_PRINCIPALS", "").strip()
+    route_auth_enabled = enforce_route_auth in {"1", "true", "yes"}
+    route_principal_registry: ServicePrincipalRegistry | None = None
+    if route_principals_json:
+        if route_auth_token:
+            raise RuntimeError(
+                "Configure SIGHTLINE_API_SERVICE_PRINCIPALS or SIGHTLINE_API_ACCESS_TOKEN, not both."
+            )
+        try:
+            route_principal_registry = ServicePrincipalRegistry.from_json(route_principals_json)
+        except ValueError as exc:
+            raise RuntimeError("SIGHTLINE_API_SERVICE_PRINCIPALS configuration is invalid.") from exc
+        if any(binding.tenant_principal_id is None for binding in route_principal_registry.bindings):
+            raise RuntimeError("Every Sightline API service principal must be bound to a tenant.")
+    if route_auth_enabled and route_principal_registry is None and (
+        len(route_auth_token) < 32 or route_auth_token != os.environ.get("SIGHTLINE_API_ACCESS_TOKEN", "")
+    ):
+        raise RuntimeError(
+            "Route-auth mode requires SIGHTLINE_API_SERVICE_PRINCIPALS or an explicit "
+            "SIGHTLINE_API_ACCESS_TOKEN of at least 32 characters."
+        )
+    if route_principal_registry is not None and not route_auth_enabled:
+        raise RuntimeError("SIGHTLINE_API_SERVICE_PRINCIPALS requires SIGHTLINE_ENFORCE_ROUTE_AUTH=true.")
+    if route_auth_enabled:
+        protected_credentials = {
+            configured_interop_token,
+            configured_image_adapter_token,
+            *image_adapter_previous_tokens,
+            *(token for token, _reviewer_id in reviewer_credentials),
+            *(gpu_control_plane_config.registry.configured_tokens if gpu_control_plane_config else ()),
+        } - {""}
+        route_credentials = (
+            route_principal_registry.configured_tokens
+            if route_principal_registry is not None
+            else (route_auth_token,)
+        )
+        if protected_credentials.intersection(route_credentials):
+            raise RuntimeError("Route-auth credentials must be unique from endpoint credentials.")
 
     application = FastAPI(
         title="Sightline Vision OS API",
@@ -108,6 +554,18 @@ def create_app(
             "deterministic Evidence Bundles, and 8 non-compensatory safety/grounding gates."
         ),
     )
+
+    application.add_middleware(
+        UploadBodySizeLimitMiddleware,
+        path="/v1/assets/upload",
+        max_bytes=MAX_ASSET_UPLOAD_REQUEST_BYTES,
+    )
+    if route_auth_enabled:
+        application.add_middleware(
+            RouteBearerAuthMiddleware,
+            token=route_auth_token if route_principal_registry is None else None,
+            principal_registry=route_principal_registry,
+        )
 
     application.add_middleware(
         CORSMiddleware,
@@ -132,12 +590,100 @@ def create_app(
     application.state.storage = storage
     application.state.cas_store = cas_store
     application.state.orchestrator = orchestrator
+    application.state.reflex_worker_mode = reflex_worker.mode
+    application.state.reflex_orchestrator = reflex_orchestrator
+    application.state.flywheel_orchestrator = flywheel_orchestrator
     application.state.asset_store = asset_store
+    application.state.gpu_control_plane = gpu_control_plane
+
+    def meaning_review_configuration() -> tuple[tuple[tuple[str, str], ...], bool]:
+        accepted_tokens = tuple(token for token, _reviewer_id in reviewer_credentials)
+        configured = (
+            bool(accepted_tokens)
+            and all(len(token) >= 32 for token in accepted_tokens)
+            and len(set(accepted_tokens)) == len(accepted_tokens)
+            and all(
+                reviewer_id and len(reviewer_id) <= 128 and reviewer_id.isprintable()
+                for _token, reviewer_id in reviewer_credentials
+            )
+        )
+        return reviewer_credentials, configured
+
+    async def get_authenticated_tenant(request: Request) -> AsyncIterator[str]:
+        """Bind the verified tenant to the whole request, including worker CAS reads."""
+        state = request.scope.get("state")
+        principal = (
+            state.get("verified_service_principal")
+            if isinstance(state, dict)
+            else None
+        )
+        if isinstance(principal, dict):
+            tenant = principal.get("tenant_principal_id")
+            if isinstance(tenant, str) and tenant:
+                with cas_store.tenant_scope(tenant):
+                    yield tenant
+                return
+        with cas_store.tenant_scope(DEFAULT_TENANT_PRINCIPAL_ID):
+            yield DEFAULT_TENANT_PRINCIPAL_ID
+
+    def require_tenant_owned_asset(digest: str, *, tenant_principal_id: str) -> None:
+        """Require tenant-owned asset metadata and a present CAS object for scoped callers."""
+        if route_principal_registry is None:
+            return
+        record = asset_store.get(digest, tenant_principal_id=tenant_principal_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Input asset is not available to this tenant.")
+        try:
+            verified = cas_store.verify(digest, tenant_principal_id=tenant_principal_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="Input asset failed content-address verification.") from exc
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="Input asset storage is unavailable.") from exc
+        if not verified:
+            raise HTTPException(status_code=404, detail="Input asset is not available to this tenant.")
+
+    def require_calibration_evidence(
+        contract: SpatialCoordinateContract | None,
+        *,
+        tenant_principal_id: str,
+    ) -> None:
+        """Require a registered, verified CAS object for v2 calibration provenance."""
+        if contract is None or contract.contract_version != "fleet-spatial-v2":
+            return
+        digest = contract.calibration_evidence_sha256
+        if digest is None:
+            raise HTTPException(status_code=422, detail="Calibration evidence digest is required.")
+        record = asset_store.get(digest, tenant_principal_id=tenant_principal_id)
+        if record is None or record.media_type != "calibration" or not record.c2pa_verified:
+            raise HTTPException(
+                status_code=422,
+                detail="Calibration evidence must be registered as calibration and C2PA verified.",
+            )
+        try:
+            evidence_bytes = cas_store.get_bytes(
+                digest, tenant_principal_id=tenant_principal_id
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="Calibration evidence failed content-address verification.",
+            ) from exc
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Calibration evidence storage is unavailable.",
+            ) from exc
+        if evidence_bytes is None or sha256_bytes(evidence_bytes) != digest:
+            raise HTTPException(
+                status_code=422,
+                detail="Calibration evidence bytes are missing or do not match their digest.",
+            )
 
     def _persist_pipeline_result(
         product: str,
         result: dict[str, Any],
         *,
+        tenant_principal_id: str,
         grounded_claims: list[dict[str, Any]] | None = None,
     ) -> None:
         bundle = result["evidence_bundle"]
@@ -149,6 +695,7 @@ def create_app(
             bundle=bundle,
             response_payload=result,
             grounded_claims=grounded_claims,
+            tenant_principal_id=tenant_principal_id,
         )
 
     @application.get("/v1/health", response_model=HealthResponse)
@@ -162,6 +709,180 @@ def create_app(
             worker_mode=resolved_mode,
             storage_backend=storage.backend_name,
             version=API_VERSION,
+            meaning_review_available=meaning_review_configuration()[1],
+        )
+
+    def require_gpu_control_plane() -> GpuControlPlane:
+        if gpu_control_plane is None:
+            raise HTTPException(
+                status_code=503,
+                detail="GPU job control is disabled until server identity, budget, and rate-card configuration is complete.",
+            )
+        return gpu_control_plane
+
+    def gpu_authorization_header(
+        credentials: HTTPAuthorizationCredentials | None,
+    ) -> str | None:
+        if credentials is None:
+            return None
+        return f"{credentials.scheme} {credentials.credentials}"
+
+    def run_gpu_action(action: Callable[[], _GpuActionResult]) -> _GpuActionResult:
+        try:
+            return action()
+        except PermissionError as exc:
+            raise HTTPException(
+                status_code=401,
+                detail="GPU service credential is invalid or lacks the required capability.",
+                headers={"WWW-Authenticate": "Bearer"},
+            ) from exc
+        except GpuJobConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail="GPU job was not found.") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/v1/internal/gpu/jobs", response_model=GpuJobReservation)
+    def submit_gpu_job(
+        request: GpuJobSubmissionRequest,
+        idempotency_key: Annotated[
+            str,
+            Header(alias="Idempotency-Key", min_length=1, max_length=128),
+        ],
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(GPU_BEARER_SCHEME)
+        ],
+    ) -> GpuJobReservation:
+        control_plane = require_gpu_control_plane()
+        return run_gpu_action(
+            lambda: control_plane.submit(
+                authorization=gpu_authorization_header(credentials),
+                idempotency_key=idempotency_key,
+                request=request,
+            )
+        )
+
+    @application.get("/v1/internal/gpu/jobs", response_model=GpuJobPage)
+    def list_gpu_jobs(
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(GPU_BEARER_SCHEME)
+        ],
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        cursor: Annotated[str | None, Query(max_length=512)] = None,
+    ) -> GpuJobPage:
+        control_plane = require_gpu_control_plane()
+        return run_gpu_action(
+            lambda: control_plane.list_jobs(
+                authorization=gpu_authorization_header(credentials),
+                limit=limit,
+                cursor=cursor,
+            )
+        )
+
+    @application.get(
+        "/v1/internal/gpu/jobs/{job_id}", response_model=GpuJobReservation
+    )
+    def get_gpu_job(
+        job_id: uuid.UUID,
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(GPU_BEARER_SCHEME)
+        ],
+    ) -> GpuJobReservation:
+        control_plane = require_gpu_control_plane()
+        reservation = run_gpu_action(
+            lambda: control_plane.get(authorization=gpu_authorization_header(credentials), job_id=job_id)
+        )
+        if reservation is None:
+            raise HTTPException(status_code=404, detail="GPU job was not found.")
+        return reservation
+
+    @application.get(
+        "/v1/internal/gpu/jobs/{job_id}/events", response_model=tuple[GpuJobEvent, ...]
+    )
+    def list_gpu_job_events(
+        job_id: uuid.UUID,
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(GPU_BEARER_SCHEME)
+        ],
+    ) -> tuple[GpuJobEvent, ...]:
+        control_plane = require_gpu_control_plane()
+        return run_gpu_action(
+            lambda: control_plane.list_events(
+                authorization=gpu_authorization_header(credentials),
+                job_id=job_id,
+            )
+        )
+
+    @application.delete(
+        "/v1/internal/gpu/jobs/{job_id}", response_model=GpuJobReservation
+    )
+    def cancel_gpu_job(
+        job_id: uuid.UUID,
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(GPU_BEARER_SCHEME)
+        ],
+    ) -> GpuJobReservation:
+        control_plane = require_gpu_control_plane()
+        return run_gpu_action(
+            lambda: control_plane.cancel(authorization=gpu_authorization_header(credentials), job_id=job_id)
+        )
+
+    @application.post(
+        "/v1/internal/gpu/jobs/claim", response_model=GpuJobReservation | None
+    )
+    def claim_gpu_job(
+        request: GpuLeaseClaimRequest,
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(GPU_BEARER_SCHEME)
+        ],
+    ) -> GpuJobReservation | None:
+        control_plane = require_gpu_control_plane()
+        return run_gpu_action(
+            lambda: control_plane.claim(
+                authorization=gpu_authorization_header(credentials),
+                lease_seconds=request.lease_seconds,
+            )
+        )
+
+    @application.post(
+        "/v1/internal/gpu/jobs/{job_id}/finish", response_model=GpuJobReservation
+    )
+    def finish_gpu_job_attempt(
+        job_id: uuid.UUID,
+        request: GpuAttemptFinishRequest,
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(GPU_BEARER_SCHEME)
+        ],
+    ) -> GpuJobReservation:
+        control_plane = require_gpu_control_plane()
+        return run_gpu_action(
+            lambda: control_plane.finish(
+                authorization=gpu_authorization_header(credentials),
+                job_id=job_id,
+                lease_token=request.lease_token,
+                succeeded=request.succeeded,
+            )
+        )
+
+    @application.post(
+        "/v1/internal/gpu/jobs/{job_id}/lease/check",
+        response_model=GpuLeaseCheckResponse,
+    )
+    def check_gpu_job_lease(
+        job_id: uuid.UUID,
+        request: GpuLeaseCheckRequest,
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(GPU_BEARER_SCHEME)
+        ],
+    ) -> GpuLeaseCheckResponse:
+        control_plane = require_gpu_control_plane()
+        return run_gpu_action(
+            lambda: control_plane.lease_is_active(
+                authorization=gpu_authorization_header(credentials),
+                job_id=job_id,
+                lease_token=request.lease_token,
+            )
         )
 
     @application.post(
@@ -169,20 +890,43 @@ def create_app(
         response_model=AssetRecord,
         status_code=status.HTTP_201_CREATED,
     )
-    async def register_asset(request: AssetCreateRequest) -> AssetRecord:
-        return asset_store.register(request)
+    async def register_asset(
+        request: AssetCreateRequest,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> AssetRecord:
+        if route_principal_registry is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Scoped principals must upload asset bytes; metadata-only registration cannot prove tenant ownership in the shared CAS.",
+            )
+        return asset_store.register(request, tenant_principal_id=tenant_principal_id)
 
     @application.post(
         "/v1/assets/upload",
         response_model=AssetRecord,
         status_code=status.HTTP_201_CREATED,
+        responses={
+            400: {"description": "Empty upload or ambiguous/invalid request framing."},
+            413: {"description": "File or multipart request exceeds the configured size limit."},
+        },
     )
     async def upload_asset(
         file: Annotated[UploadFile, File()],
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
         media_type: Annotated[MediaType, Form()] = "image",
         c2pa_verified: Annotated[bool, Form()] = True,
     ) -> AssetRecord:
-        raw_bytes = await file.read()
+        if file.size is not None and file.size > MAX_ASSET_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="Uploaded file exceeds the 128 MiB limit.",
+            )
+        raw_bytes = await file.read(MAX_ASSET_UPLOAD_BYTES + 1)
+        if len(raw_bytes) > MAX_ASSET_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="Uploaded file exceeds the 128 MiB limit.",
+            )
         if not raw_bytes:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -190,50 +934,318 @@ def create_app(
             )
         return asset_store.upload_bytes(
             raw_bytes,
+            tenant_principal_id=tenant_principal_id,
             media_type=media_type,
             filename=file.filename,
             content_type=file.content_type,
             c2pa_verified=c2pa_verified,
         )
 
-    @application.get("/v1/runs")
+    @application.get("/v1/runs", response_model=RunsListResponse)
     async def list_runs(
         product: Annotated[ProductName | None, Query()] = None,
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
         offset: Annotated[int, Query(ge=0)] = 0,
-    ) -> dict[str, Any]:
-        runs, total = storage.list_runs(product=product, limit=limit, offset=offset)
-        return {"runs": runs, "total": total}
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> RunsListResponse:
+        runs, total = storage.list_runs(product=product, limit=limit, offset=offset, tenant_principal_id=tenant_principal_id)
+        return RunsListResponse(runs=[RunSummary.model_validate(run) for run in runs], total=total)
 
-    @application.get("/v1/runs/{run_id}")
-    async def get_run_detail(run_id: str) -> dict[str, Any]:
-        record = storage.get_run(run_id)
+    @application.get(
+        "/v1/runs/{run_id}",
+        response_model=RunDetail,
+        response_model_exclude_unset=True,
+    )
+    async def get_run_detail(
+        run_id: str, tenant_principal_id: str = Depends(get_authenticated_tenant)
+    ) -> RunDetail:
+        try:
+            record = storage.get_run(run_id, tenant_principal_id=tenant_principal_id)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Stored run evidence or review receipt failed integrity verification.",
+            ) from exc
         if record is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Run {run_id!r} not found.",
             )
-        return record
+        bundle = record.get("evidence_bundle")
+        if not isinstance(bundle, dict) or not _verify_stored_bundle_lineage(bundle, storage, tenant_principal_id):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Stored Evidence Bundle or its parent lineage failed verification.",
+            )
+        return RunDetail.model_validate(record)
+
+    @application.post(
+        "/v1/runs/{run_id}/meaning-review",
+        response_model=MeaningReviewResponse,
+    )
+    async def create_meaning_review(
+        run_id: str,
+        request: MeaningReviewRequest,
+        authorization: Annotated[str | None, Header()] = None,
+        idempotency_key: Annotated[
+            str | None, Header(alias="Idempotency-Key", min_length=12, max_length=128)
+        ] = None,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> MeaningReviewResponse:
+        configured_credentials, configured = meaning_review_configuration()
+        if not configured:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Meaning Review is unavailable until reviewer credentials are configured.",
+            )
+        auth_scheme, _, supplied_token = (authorization or "").partition(" ")
+        if auth_scheme.lower() != "bearer":
+            supplied_token = ""
+        reviewer_id: str | None = None
+        for configured_token, configured_id in configured_credentials:
+            if secrets.compare_digest(supplied_token, configured_token):
+                reviewer_id = configured_id
+        if reviewer_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Valid reviewer credentials are required.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        if idempotency_key is None:
+            raise HTTPException(status_code=400, detail="Idempotency-Key header is required.")
+        idempotency_key = idempotency_key.strip()
+        if len(idempotency_key) < 12:
+            raise HTTPException(
+                status_code=400,
+                detail="Idempotency-Key must contain at least 12 non-space characters.",
+            )
+
+        record = storage.get_run(run_id, tenant_principal_id=tenant_principal_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail=f"Run {run_id!r} not found.")
+        bundle = record.get("evidence_bundle")
+        if record.get("product") != "verify" or not isinstance(bundle, dict):
+            raise HTTPException(status_code=409, detail="Meaning Review requires a Verify run.")
+        valid_bundle, errors = verify_evidence_bundle(bundle)
+        if not valid_bundle:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": "Stored Evidence Bundle failed digest verification.",
+                    "errors": errors,
+                },
+            )
+        if request.bundle_sha256 != record.get("bundle_sha256"):
+            raise HTTPException(
+                status_code=409, detail="Review parent digest does not match this run."
+            )
+
+        claim = next(
+            (
+                item
+                for item in bundle.get("grounded_claims", [])
+                if item.get("claim_id") == request.claim_id
+            ),
+            None,
+        )
+        if claim is None:
+            raise HTTPException(status_code=404, detail="Claim is not present in this Verify run.")
+        lineage_clear = True
+        parent_digest = bundle.get("parent_bundle_sha256")
+        visited_digests = {str(bundle["bundle_sha256"])}
+        while parent_digest is not None:
+            if len(visited_digests) >= 32:
+                lineage_clear = False
+                break
+            parent_digest = str(parent_digest)
+            if parent_digest in visited_digests:
+                lineage_clear = False
+                break
+            visited_digests.add(parent_digest)
+            parent_bundle = storage.get_evidence_bundle(parent_digest, tenant_principal_id=tenant_principal_id)
+            if (
+                parent_bundle is None
+                or parent_bundle.get("bundle_sha256") != parent_digest
+                or not verify_evidence_bundle(parent_bundle)[0]
+            ):
+                lineage_clear = False
+                break
+            if parent_bundle.get("gate_status") != "PASS" or not parent_bundle.get("c2pa_verified"):
+                lineage_clear = False
+            parent_digest = parent_bundle.get("parent_bundle_sha256")
+
+        can_approve = (
+            record.get("gate_status") == "PASS"
+            and bundle.get("gate_status") == "PASS"
+            and bundle.get("claims_allowed") is False
+            and bool(bundle.get("c2pa_verified"))
+            and bool(claim.get("swap_test_pass"))
+            and lineage_clear
+        )
+        if request.decision == "approve" and not can_approve:
+            raise HTTPException(
+                status_code=409,
+                detail="A claim can be approved only when grounding, provenance, and every upstream gate pass.",
+            )
+
+        review_status = {
+            "approve": "approved",
+            "revise": "draft_awaiting_meaning_review",
+            "reject": "rejected",
+        }[request.decision]
+        receipt: dict[str, Any] = {
+            "schema_version": "meaning-review-v1",
+            "review_id": f"mrv-{uuid.uuid4().hex}",
+            "run_id": run_id,
+            "claim_id": request.claim_id,
+            "parent_bundle_sha256": request.bundle_sha256,
+            "reviewer_id": reviewer_id,
+            "decision": request.decision,
+            "review_status": review_status,
+            "claims_allowed": request.decision == "approve" and can_approve,
+            "rationale": request.rationale,
+            "idempotency_key": idempotency_key,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        receipt["receipt_sha256"] = compute_params_hash(receipt)
+        try:
+            stored_receipt, replayed = storage.save_meaning_review(
+                receipt,
+                idempotency_key=idempotency_key,
+                tenant_principal_id=tenant_principal_id,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return MeaningReviewResponse(
+            review_receipt=MeaningReviewReceipt.model_validate(stored_receipt),
+            idempotent_replay=replayed,
+        )
 
     @application.post("/v1/spatial/reconstruct")
-    async def spatial_reconstruct(request: SpatialReconstructRequest) -> dict[str, Any]:
+    async def spatial_reconstruct(
+        request: SpatialReconstructRequest,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        require_tenant_owned_asset(request.asset_sha256, tenant_principal_id=tenant_principal_id)
+        require_calibration_evidence(
+            request.spatial_contract,
+            tenant_principal_id=tenant_principal_id,
+        )
         result = spatial_pipeline.run(request)
-        _persist_pipeline_result("spatial", result)
+        _persist_pipeline_result("spatial", result, tenant_principal_id=tenant_principal_id)
         return result
 
+    @application.post("/v1/spatial/derive-pixel-grid")
+    async def spatial_derive_pixel_grid(
+        request: SpatialPixelGridDeriveRequest,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> dict[str, Any]:
+        if route_principal_registry is None:
+            if not configured_image_adapter_token:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Spatial image derivation is unavailable until service credentials are configured.",
+                )
+            auth_scheme, _, supplied_token = (authorization or "").partition(" ")
+            credential_valid = False
+            for configured_token in (configured_image_adapter_token, *image_adapter_previous_tokens):
+                credential_valid = secrets.compare_digest(supplied_token, configured_token) or credential_valid
+            if auth_scheme.lower() != "bearer" or not credential_valid:
+                raise HTTPException(
+                    status_code=401,
+                    detail="Valid image-adapter service credentials are required.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+        source_record = asset_store.get(
+            request.source_asset_sha256,
+            tenant_principal_id=tenant_principal_id,
+        )
+        if source_record is None:
+            raise HTTPException(status_code=404, detail="Source image is not registered.")
+        if source_record.media_type != "image" or not source_record.c2pa_verified:
+            raise HTTPException(
+                status_code=422,
+                detail="Pixel-grid derivation requires a C2PA-verified registered image.",
+            )
+        try:
+            source_bytes = cas_store.get_bytes(
+                request.source_asset_sha256, tenant_principal_id=tenant_principal_id
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="Source image storage is unavailable.") from exc
+        if source_bytes is None:
+            raise HTTPException(status_code=404, detail="Source image bytes are missing from CAS.")
+        if sha256_bytes(source_bytes) != request.source_asset_sha256:
+            raise HTTPException(status_code=503, detail="Source image CAS digest verification failed.")
+        try:
+            derived = derive_pixel_grid(
+                source_bytes,
+                crop_xyxy=request.crop_xyxy,
+                resized_pixel_dimensions=request.resized_pixel_dimensions,
+                clockwise_quarter_turns=request.clockwise_quarter_turns,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        derived_record = asset_store.upload_bytes(
+            derived.image_bytes,
+            tenant_principal_id=tenant_principal_id,
+            media_type="image",
+            filename=f"{request.source_asset_sha256[:12]}-grid.png",
+            content_type="image/png",
+            c2pa_verified=False,
+        )
+        transform_sha256 = hashlib.sha256(struct.pack("<9d", *derived.grid_to_capture_matrix)).hexdigest()
+        provenance = PixelGridProvenance(
+            grid_asset_sha256=derived_record.payload_sha256,
+            grid_pixel_dimensions=list(derived.grid_pixel_dimensions),
+            grid_to_capture_pixel=PixelGridTransformToCapture(
+                encoding="3x3-row-major-f64-le",
+                matrix=derived.grid_to_capture_matrix,
+                sha256=transform_sha256,
+                direction="grid_to_capture_pixel",
+            ),
+        )
+        return {
+            "source_asset_sha256": request.source_asset_sha256,
+            "source_pixel_dimensions": list(derived.capture_pixel_dimensions),
+            "derived_asset": derived_record.model_dump(mode="json"),
+            "pixel_grid_provenance": provenance.model_dump(mode="json"),
+            "operations": {
+                "crop_xyxy": request.crop_xyxy,
+                "resized_pixel_dimensions": request.resized_pixel_dimensions,
+                "clockwise_quarter_turns": request.clockwise_quarter_turns,
+                "resampling": "lanczos",
+                "encoding": "png-rgb",
+            },
+        }
+
     @application.post("/v1/studio/generate")
-    async def studio_generate(request: StudioGenerateRequest) -> dict[str, Any]:
+    async def studio_generate(
+        request: StudioGenerateRequest,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        require_tenant_owned_asset(request.asset_sha256, tenant_principal_id=tenant_principal_id)
         result = studio_pipeline.run(request)
-        _persist_pipeline_result("studio", result)
+        _persist_pipeline_result("studio", result, tenant_principal_id=tenant_principal_id)
         return result
 
     @application.post("/v1/verify/query")
-    async def verify_query(request: VerifyQueryRequest) -> StreamingResponse:
+    async def verify_query(
+        request: VerifyQueryRequest,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> StreamingResponse:
+        require_tenant_owned_asset(request.asset_sha256, tenant_principal_id=tenant_principal_id)
+        require_calibration_evidence(
+            request.spatial_contract,
+            tenant_principal_id=tenant_principal_id,
+        )
         result = verify_pipeline.run(request)
         _persist_pipeline_result(
             "verify",
             result,
             grounded_claims=result["grounded_claims"],
+            tenant_principal_id=tenant_principal_id,
         )
 
         async def _event_stream() -> AsyncIterator[str]:
@@ -252,47 +1264,83 @@ def create_app(
         )
 
     @application.post("/v1/edge/tta-heartbeat")
-    async def edge_tta_heartbeat(request: EdgeTtaHeartbeatRequest) -> dict[str, Any]:
+    async def edge_tta_heartbeat(
+        request: EdgeTtaHeartbeatRequest,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
         result = edge_pipeline.run(request)
-        _persist_pipeline_result("edge", result)
+        _persist_pipeline_result("edge", result, tenant_principal_id=tenant_principal_id)
         return result
 
     @application.post("/v1/shield/inspect")
-    async def shield_inspect(request: ShieldInspectRequest) -> dict[str, Any]:
+    async def shield_inspect(
+        request: ShieldInspectRequest,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        require_tenant_owned_asset(request.asset_sha256, tenant_principal_id=tenant_principal_id)
         result = shield_pipeline.run(request)
-        _persist_pipeline_result("shield", result)
+        _persist_pipeline_result("shield", result, tenant_principal_id=tenant_principal_id)
         return result
 
     @application.post("/v1/atlas/analyze")
     @application.post("/v1/atlas/analyze-change")
-    async def atlas_analyze(request: AtlasAnalyzeRequest) -> dict[str, Any]:
+    async def atlas_analyze(
+        request: AtlasAnalyzeRequest,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        require_tenant_owned_asset(request.baseline_asset_sha256, tenant_principal_id=tenant_principal_id)
+        require_tenant_owned_asset(request.target_asset_sha256, tenant_principal_id=tenant_principal_id)
         result = atlas_pipeline.run(request)
-        _persist_pipeline_result("atlas", result)
+        _persist_pipeline_result("atlas", result, tenant_principal_id=tenant_principal_id)
         return result
 
     @application.post("/v1/flywheel/chain")
-    async def flywheel_chain(request: FlywheelChainRequest) -> dict[str, Any]:
-        return flywheel_orchestrator.run_chain(request)
+    async def flywheel_chain(
+        request: FlywheelChainRequest,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        require_tenant_owned_asset(request.asset_sha256, tenant_principal_id=tenant_principal_id)
+        require_calibration_evidence(
+            request.spatial_contract,
+            tenant_principal_id=tenant_principal_id,
+        )
+        return flywheel_orchestrator.run_chain(request, tenant_principal_id=tenant_principal_id)
 
     @application.post("/v1/flywheel/graphics-chain")
-    async def graphics_flywheel_chain(request: FlywheelChainRequest) -> dict[str, Any]:
+    async def graphics_flywheel_chain(
+        request: FlywheelChainRequest,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
         """Run Spatial → Lumen geometry/physics/relighting → Reflex with verified lineage."""
-        spatial = spatial_pipeline.run(
-            SpatialReconstructRequest(
-                asset_sha256=request.asset_sha256,
-                view_count=request.view_count,
-                enable_sam2_segments=True,
-                spatial_contract=request.spatial_contract,
-            )
+        require_tenant_owned_asset(request.asset_sha256, tenant_principal_id=tenant_principal_id)
+        require_calibration_evidence(
+            request.spatial_contract,
+            tenant_principal_id=tenant_principal_id,
         )
+        with pipeline_stage_span("spatial"):
+            spatial = spatial_pipeline.run(
+                SpatialReconstructRequest(
+                    asset_sha256=request.asset_sha256,
+                    view_count=request.view_count,
+                    enable_sam2_segments=True,
+                    spatial_contract=request.spatial_contract,
+                )
+            )
+            set_pipeline_gate_outcome(str(spatial["evidence_bundle"]["gate_status"]))
         spatial_bundle = spatial["evidence_bundle"]
-        _persist_pipeline_result("spatial", spatial)
+        _persist_pipeline_result("spatial", spatial, tenant_principal_id=tenant_principal_id)
         if spatial_bundle["gate_status"] != "PASS":
             raise HTTPException(status_code=409, detail="Sightline Spatial gate blocked the graphics handoff.")
+        if (
+            request.spatial_contract is None
+            or request.spatial_contract.contract_version != "fleet-spatial-v2"
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="fleet-spatial-v2 calibration and pixel-grid provenance is required for action-grade graphics handoff.",
+            )
 
-        lumen_url = os.getenv("LUMEN_GRAPHICS_API_URL", "http://lumen-api:8000").rstrip("/")
-        interop_token = os.getenv("LUMEN_INTEROP_TOKEN")
-        if not interop_token:
+        if not lumen_interop_token:
             raise HTTPException(status_code=503, detail="Lumen interop token is not configured.")
         idempotency_key = "fleet-" + compute_params_hash(
             {
@@ -302,59 +1350,80 @@ def create_app(
             }
         )
         try:
-            async with httpx.AsyncClient(timeout=60.0, trust_env=False) as client:
-                lumen_response = await client.post(
-                    f"{lumen_url}/v1/interop/sightline-graphics-chain",
-                    json={"sightline_bundle": spatial_bundle, "views": request.view_count},
-                    headers={
-                        "Authorization": f"Bearer {interop_token}",
-                        "Idempotency-Key": idempotency_key,
-                    },
-                )
-                lumen_response.raise_for_status()
-                lumen_chain = lumen_response.json()
+            lumen_headers = {
+                "Authorization": f"Bearer {lumen_interop_token}",
+                "Idempotency-Key": idempotency_key,
+            }
+            with pipeline_stage_span("lumen"):
+                # Inject while the handoff span is current so Lumen's server span is
+                # causally parented to this cross-service stage.
+                inject_current_trace_context(lumen_headers)
+                async with httpx.AsyncClient(timeout=60.0, trust_env=False) as client:
+                    lumen_response = await client.post(
+                        f"{lumen_graphics_api_url}/v1/interop/sightline-graphics-chain",
+                        json={"sightline_bundle": spatial_bundle, "views": request.view_count},
+                        headers=lumen_headers,
+                    )
+                    lumen_response.raise_for_status()
+                    lumen_chain = lumen_response.json()
+                lumen_gate = str(lumen_chain.get("gate_status", "GATED_BLOCKED"))
+                if lumen_gate != "PASS":
+                    # Sightline fails closed on every Lumen gate breach; report the
+                    # resulting operator-visible outcome on the handoff span.
+                    lumen_gate = "SAFE_HOLD"
+                set_pipeline_gate_outcome(lumen_gate)
         except (httpx.HTTPError, ValueError) as exc:
-            raise HTTPException(status_code=502, detail=f"Lumen graphics handoff failed: {exc}") from exc
+            raise HTTPException(status_code=502, detail="Lumen graphics handoff failed.") from exc
 
         lumen_steps = lumen_chain.get("steps", [])
         if len(lumen_steps) != 5 or lumen_chain.get("source_bundle_sha256") != spatial_bundle["bundle_sha256"]:
             raise HTTPException(status_code=502, detail="Lumen returned an incomplete or mismatched lineage.")
         for step in lumen_steps:
             bundle = step["evidence_bundle"]
-            _persist_pipeline_result(str(step["product"]), {"evidence_bundle": bundle, **step})
+            _persist_pipeline_result(str(step["product"]), {"evidence_bundle": bundle, **step}, tenant_principal_id=tenant_principal_id)
 
         last_lumen_bundle = lumen_steps[-1]["evidence_bundle"]
-        controller = ReflexController(orchestrator, asset_sha256=request.asset_sha256)
+        controller = ReflexController(reflex_orchestrator, asset_sha256=request.asset_sha256)
         if request.inject_reflex_fault is not None:
             controller.inject_fault(request.inject_reflex_fault)
         lumen_blocked = any(step["gate_status"] != "PASS" for step in lumen_steps)
         if lumen_blocked:
             controller.trigger_safe_hold("upstream_lumen_gate_blocked")
-        for _ in range(3):
-            controller.next_frame()
-        reflex_bundle = controller.build_session_evidence_bundle(
-            parent_bundle_sha256=last_lumen_bundle["bundle_sha256"]
-        )
-        _persist_pipeline_result("reflex", {"evidence_bundle": reflex_bundle})
+        with pipeline_stage_span("reflex"):
+            for _ in range(3):
+                controller.next_frame()
+            reflex_bundle = controller.build_session_evidence_bundle(
+                parent_bundle_sha256=last_lumen_bundle["bundle_sha256"]
+            )
+            set_pipeline_gate_outcome(str(reflex_bundle["gate_status"]))
+        _persist_pipeline_result("reflex", {"evidence_bundle": reflex_bundle}, tenant_principal_id=tenant_principal_id)
 
-        shield_result = shield_pipeline.run(
-            ShieldInspectRequest(
-                asset_sha256=request.asset_sha256,
-                policy_profile=request.shield_policy,
-                check_c2pa=True,
-                perturbation_cosine_drift=request.shield_perturbation_cosine_drift,
-                hidden_prompt_detections=request.shield_hidden_prompt_detections,
-                c2pa_tamper_detected=request.shield_c2pa_tamper_detected,
-            ),
-            parent_bundle_sha256=reflex_bundle["bundle_sha256"],
-        )
+        with pipeline_stage_span("shield"):
+            shield_result = shield_pipeline.run(
+                ShieldInspectRequest(
+                    asset_sha256=request.asset_sha256,
+                    policy_profile=request.shield_policy,
+                    check_c2pa=True,
+                    perturbation_cosine_drift=request.shield_perturbation_cosine_drift,
+                    hidden_prompt_detections=request.shield_hidden_prompt_detections,
+                    c2pa_tamper_detected=request.shield_c2pa_tamper_detected,
+                ),
+                parent_bundle_sha256=reflex_bundle["bundle_sha256"],
+            )
+            set_pipeline_gate_outcome(str(shield_result["evidence_bundle"]["gate_status"]))
         shield_bundle = shield_result["evidence_bundle"]
-        _persist_pipeline_result("shield", shield_result)
-        verify_result = verify_pipeline.run(
-            VerifyQueryRequest(asset_sha256=request.asset_sha256, question=request.question),
-            parent_bundle_sha256=shield_bundle["bundle_sha256"],
-            upstream_shield_blocked=shield_bundle["gate_status"] != "PASS",
-        )
+        _persist_pipeline_result("shield", shield_result, tenant_principal_id=tenant_principal_id)
+        with pipeline_stage_span("verify"):
+            verify_result = verify_pipeline.run(
+                VerifyQueryRequest(
+                    asset_sha256=request.asset_sha256,
+                    question=request.question,
+                    spatial_contract=request.spatial_contract,
+                ),
+                parent_bundle_sha256=shield_bundle["bundle_sha256"],
+                upstream_shield_blocked=shield_bundle["gate_status"] != "PASS",
+            )
+            set_pipeline_gate_outcome(str(verify_result["evidence_bundle"]["gate_status"]))
         reviewable_claims = [
             {**claim, "claims_allowed": False} for claim in verify_result["grounded_claims"]
         ]
@@ -367,7 +1436,7 @@ def create_app(
         }
         verify_bundle["bundle_sha256"] = compute_bundle_sha256(verify_bundle)
         verify_result["evidence_bundle"] = verify_bundle
-        _persist_pipeline_result("verify", verify_result, grounded_claims=verify_result["grounded_claims"])
+        _persist_pipeline_result("verify", verify_result, tenant_principal_id=tenant_principal_id, grounded_claims=verify_result["grounded_claims"])
 
         chain_bundles = [
             spatial_bundle,
@@ -380,6 +1449,7 @@ def create_app(
         lineage_ok = (
             len(chain_bundles) == 9
             and all(verify_evidence_bundle(bundle)[0] for bundle in chain_bundles)
+            and all(verify_canonical_evidence_bundle(bundle)[0] for bundle in chain_bundles)
             and parent_hashes[1] == spatial_bundle["bundle_sha256"]
             and all(parent_hashes[index] == chain_bundles[index - 1]["bundle_sha256"] for index in range(2, 9))
             and lumen_chain.get("lineage") == [bundle["bundle_sha256"] for bundle in chain_bundles[0:6]]
@@ -431,7 +1501,7 @@ def create_app(
     @application.websocket("/v1/reflex/stream")
     async def reflex_stream(websocket: WebSocket) -> None:
         await websocket.accept()
-        controller = ReflexController(orchestrator)
+        controller = ReflexController(reflex_orchestrator)
         try:
             while True:
                 # Drain any immediately-ready inbound control messages before emitting a frame
@@ -445,21 +1515,29 @@ def create_app(
                         break
                     _apply_reflex_command(controller, queued_msg)
 
+                loop = asyncio.get_running_loop()
+                next_tick_deadline = loop.time() + REFLEX_TICK_SECONDS
                 frame = controller.next_frame()
                 await websocket.send_json(frame.model_dump(mode="json"))
 
-                try:
-                    raw_msg = await asyncio.wait_for(
-                        websocket.receive_text(),
-                        timeout=REFLEX_TICK_SECONDS,
-                    )
-                except TimeoutError:
-                    continue
-
-                _apply_reflex_command(controller, raw_msg)
+                # Keep accepting commands during this tick, but spend only the
+                # remaining tick budget waiting so computation time is included
+                # in the 20 ms frame cadence instead of added to it.
+                while (remaining := next_tick_deadline - loop.time()) > 0:
+                    try:
+                        raw_msg = await asyncio.wait_for(
+                            websocket.receive_text(),
+                            timeout=remaining,
+                        )
+                    except TimeoutError:
+                        break
+                    _apply_reflex_command(controller, raw_msg)
         except WebSocketDisconnect:
             return
 
+    shutdown_tracing = configure_request_tracing(application, "sightline-vision-os")
+    if shutdown_tracing is not None:
+        application.router.on_shutdown.append(shutdown_tracing)
     return application
 
 

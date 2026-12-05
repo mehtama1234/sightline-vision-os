@@ -56,23 +56,26 @@ function attachRuntimeGuards(page: Page): RuntimeGuards {
 }
 
 const ROUTES = [
-  { path: '/spatial', testId: 'spatial-page', readySelector: '[data-testid="splat-gate-pill"]' },
-  { path: '/studio', testId: 'studio-page', readySelector: '[data-testid="studio-c2pa-pill"]' },
+  { path: '/spatial', title: 'Spatial', testId: 'spatial-page', readySelector: '[data-testid="splat-gate-pill"]' },
+  { path: '/studio', title: 'Studio', testId: 'studio-page', readySelector: '[data-testid="studio-c2pa-pill"]' },
   {
     path: '/verify',
+    title: 'Verify',
     testId: 'verify-page',
     readySelector: '[data-testid="verify-claim-list"] li',
   },
   {
     path: '/reflex',
+    title: 'Reflex',
     testId: 'reflex-page',
     readySelector: '[data-testid="reflex-safety-pill"]',
   },
-  { path: '/edge', testId: 'edge-page', readySelector: '[data-testid="sensor-tta-pill"]' },
-  { path: '/shield', testId: 'shield-page', readySelector: '[data-testid="shield-verdict-pill"]' },
-  { path: '/atlas', testId: 'atlas-page', readySelector: '[data-testid="atlas-gate-pill"]' },
+  { path: '/edge', title: 'Edge', testId: 'edge-page', readySelector: '[data-testid="sensor-tta-pill"]' },
+  { path: '/shield', title: 'Shield', testId: 'shield-page', readySelector: '[data-testid="shield-verdict-pill"]' },
+  { path: '/atlas', title: 'Atlas', testId: 'atlas-page', readySelector: '[data-testid="atlas-gate-pill"]' },
   {
     path: '/flywheel',
+    title: 'Flywheel',
     testId: 'flywheel-page',
     readySelector: '[data-testid="flywheel-stage-verify"]',
   },
@@ -106,6 +109,9 @@ test.describe('Sightline Vision OS — Route, Viewport, and Theme Matrix', () =>
             await expect(page).toHaveURL(new RegExp(`${route.path}$`));
             await expect(page.getByTestId(route.testId)).toBeVisible();
             await expect(page.locator(route.readySelector).first()).toBeVisible();
+            await expect(
+              page.getByRole('heading', { level: 2, name: route.title }),
+            ).toHaveCount(1);
 
             const activeTheme = await page.evaluate(
               () => document.documentElement.dataset.theme ?? '',
@@ -170,6 +176,7 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
     await page.goto('/spatial', { waitUntil: 'domcontentloaded' });
 
     await expect(page.getByTestId('splat-gate-pill')).toContainText('METRIC VERIFIED');
+    await expect(page.getByRole('switch', { name: 'SAM 2 3D Segments' })).toBeAttached();
 
     await page.getByTestId('spatial-sparse-preset').click();
     await expect(page.getByTestId('splat-gate-pill')).toContainText('CALIBRATION REQUIRED');
@@ -185,6 +192,8 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
     await page.goto('/studio', { waitUntil: 'domcontentloaded' });
 
     await expect(page.getByTestId('studio-c2pa-pill')).toHaveText('C2PA SIGNED');
+    await expect(page.getByLabel('Control Graph Prompt')).toBeVisible();
+    await expect(page.getByTestId('studio-steps-4')).toHaveAttribute('aria-pressed', 'true');
 
     const guideGroup = page.getByRole('group', { name: 'Spatial Control Guide Locks' });
     const firstGuideBtn = guideGroup.locator('button').first();
@@ -198,22 +207,45 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
     guards.assertClean();
   });
 
-  test('/verify: live POST /v1/verify/query SSE renders both SWAP-TEST PASS and BLOCKED: PRIOR HALLUCINATION claims', async ({
+  test('/verify: live POST /v1/verify/query SSE keeps grounded candidates draft-only pending human review', async ({
     page,
   }) => {
     const guards = attachRuntimeGuards(page);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/verify', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByLabel('Coordinate-Grounded Verification Query (POST SSE)')).toBeVisible();
 
     const canvas = page.getByRole('region', {
       name: 'CoordEvidenceCanvas Pixel Grounding Inspector',
     });
-    await expect(canvas).toContainText(/SWAP-TEST PASS/i);
-    await expect(canvas).toContainText(/BLOCKED: PRIOR HALLUCINATION/i);
+    await expect(canvas).toContainText(/Meaning-Approved Claims/i);
+    await expect(canvas).toContainText(/Draft or Gate-Breached/i);
 
     const claimList = page.getByTestId('verify-claim-list');
-    await expect(claimList).toContainText('SWAP-TEST PASS');
+    await expect(claimList).toContainText('GROUNDED CANDIDATE · REVIEW REQUIRED');
     await expect(claimList).toContainText('BLOCKED: PRIOR HALLUCINATION');
+    await expect(page.locator('.sl-status-banner').first()).toContainText('authenticated human meaning review');
+    await expect(page.getByText('Grounded Candidates')).toBeVisible();
+
+    const reviewPanel = page.getByTestId('meaning-review-panel');
+    await expect(reviewPanel.getByLabel('Reviewer Credential')).toBeVisible();
+    await expect(reviewPanel.getByLabel('Decision')).toHaveValue('approve');
+    const reviewerToken = process.env.SIGHTLINE_MEANING_REVIEW_TOKEN;
+    const reviewerId = process.env.SIGHTLINE_MEANING_REVIEWER_ID;
+    if (reviewerToken && reviewerId) {
+      await reviewPanel.getByLabel('Reviewer Credential').fill(reviewerToken);
+      await reviewPanel.getByLabel('Rationale').fill('The claim matches the cited region and units.');
+      await expect(reviewPanel.getByTestId('meaning-review-submit')).toBeEnabled();
+      await reviewPanel.getByTestId('meaning-review-submit').click();
+      const receipt = reviewPanel.getByTestId('meaning-review-receipt');
+      await expect(receipt).toContainText(reviewerId);
+      await expect(receipt).toContainText('claims allowed: yes');
+      await expect(receipt).toContainText('Source bundle remains draft_awaiting_meaning_review');
+    } else {
+      await expect(reviewPanel.getByTestId('meaning-review-unavailable')).toBeVisible();
+      await expect(reviewPanel.getByTestId('meaning-review-submit')).toBeDisabled();
+      await expect(reviewPanel.getByTestId('meaning-review-receipt')).toHaveCount(0);
+    }
 
     guards.assertClean();
   });
@@ -249,6 +281,8 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
     await page.goto('/edge', { waitUntil: 'domcontentloaded' });
 
     await expect(page.getByTestId('sensor-tta-pill')).toHaveText('TTA DRIFT BOUNDED');
+    await expect(page.getByLabel('Sensor Modality')).toHaveValue('sar_backscatter');
+    await expect(page.getByLabel('Quantization')).toHaveValue('INT4');
 
     const channelMixer = page.getByRole('group', { name: 'Sensor Channel Mixer' });
     const firstChannelBtn = channelMixer.locator('button').first();
@@ -295,6 +329,8 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
     await page.goto('/shield', { waitUntil: 'domcontentloaded' });
 
     await expect(page.getByTestId('shield-verdict-pill')).toHaveText('CLEAN');
+    await expect(page.getByLabel('Policy Profile')).toHaveValue('strict');
+    await expect(page.getByRole('checkbox', { name: 'Verify C2PA Manifest' })).toBeChecked();
     await expect(page.getByTestId('topbar-gate-status')).toContainText('PASS');
 
     // Trigger Prompt-Injection / Tamper scenario (Invariant 7 fail-closed)
@@ -332,6 +368,7 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
     await page.goto('/atlas', { waitUntil: 'domcontentloaded' });
 
     await expect(page.getByTestId('atlas-gate-pill')).toHaveText('PASS');
+    await expect(page.getByLabel('Instrument Modality')).toHaveValue('multispectral_earth');
     await expect(page.getByTestId('sensor-tta-pill')).toHaveText('CALIBRATION PASS');
     await expect(page.getByTestId('atlas-change-list')).toContainText('regions');
 

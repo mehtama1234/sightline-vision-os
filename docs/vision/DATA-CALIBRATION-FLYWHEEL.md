@@ -1,5 +1,7 @@
 # Sightline Vision OS — Cross-Product Visual Data & Calibration Flywheel
 
+> **Implementation status:** Target architecture; admission, redaction, DP descriptor extraction, tenant consent registry, versioned dataset storage, evaluation, and unlearning are **not implemented**. Current `FlywheelOrchestrator` writes evidence-chain bundles and provenance-only `flywheel_links`; those links do not add artifacts to any calibration or training dataset. No training export path is enabled.
+
 > **Pinned Research Upstream:** `mehtama1234/cv-conference-analysis` (commit `8e5fe24`, `inspection_scope: complete_source_read`)
 > - `analysis/ecosystem/trends_radar.json` (`source_sha256`: `c74950fb0ed410385a16723e417f36b343436114a7801877ba4153ead8eddb74`)
 > - `analysis/ecosystem/subtheme_intelligence.json` (`source_sha256`: `04e8c36da2d380d01477af573403b9dbc9aec335436109eed499626b3e015902`)
@@ -13,7 +15,7 @@
 
 | Rung | Cross-Product Visual Calibration Flywheel |
 |---|---|
-| **1. `what_changed`** | Instead of discarding verified 3D scans, rejected VLM hallucination crops, and edge drift alarms after a single API response, Sightline routes **tenant-redacted, SHA-256-pinned geometric priors and failure descriptors** across products: **Spatial 3DGS worlds → Reflex sim rollouts** and **Verify swap-test hard negatives → Edge domain-shift detectors**. |
+| **1. `what_changed`** | The target design routes **tenant-redacted, SHA-256-pinned geometric priors and failure descriptors** across products: **Spatial 3DGS worlds → Reflex sim rollouts** and **Verify swap-test hard negatives → Edge domain-shift detectors**. This transfer path is not currently implemented. |
 | **2. `why_it_helps`** | Every failed swap test or metric-calibrated 3D scan exposes the exact visual boundary where a model's prior diverges from physical reality; feeding those exact failure coordinates and metric meshes into downstream simulation and drift detectors eliminates blind spots before physical robots move or edge sensors encounter uncalibrated shifts. |
 | **3. `why_that_matters` + `fundamental_limit`** | **`sample_support`** and **`information`** — Static training sets never cover every warehouse layout, lighting shift, or misleading chart crop. Continuous closed-loop calibration replaces guesswork with measured physical geometry and real failure distributions (`lab02`: 46.8× depth MAE cut from 2.338 m to 0.05 m; `lab04`: hallucination cut from 28.4% to 0.4%; `lab07`: TTA lifted shifted-domain accuracy from 81.3% to 98.7%). |
 | **4. `simple_picture`** | Think of a pilot training center where every near-miss recorded by radar automatically updates the flight simulator's weather scenarios and recalibrates cockpit instruments—using anonymous flight coordinates rather than passenger names or photos. |
@@ -86,7 +88,11 @@ Raw tenant documents, medical slides, or factory frames MUST NEVER leave the ten
 
 ## 5. Flywheel Governance Rules (Non-Negotiable)
 
-1. **Invariant 1 Pinning:** Every flywheel artifact carries `source_bundle_sha256`, `redaction_policy_version`, and `artifact_sha256`. Unpinned records are rejected at ingestion (`422`).
-2. **Default-Private Tenant Isolation:** Cross-tenant flywheel sharing is **opt-in only** (`opt_in_tier = federated_dp_aggregate`). By default, a tenant's Spatial scenes and Verify hard negatives calibrate only that tenant's Reflex and Edge deployments.
-3. **No Silent Gate Relaxation:** Flywheel updates MUST NEVER loosen any threshold in `AGENTS.md` (`reprojection_error_px <= 2.5`, `metric_scale_variance_pct <= 5.0`, `system1_latency_ms <= 20.0`, `system2_latency_ms <= 200.0`, `accuracy_delta_pct <= 2.0`).
-4. **Zero-GPU Offline Verification:** Every flywheel redaction and admission rule MUST run deterministically on CPU in `MockVisionWorker` mode (Invariant 6).
+1. **Invariant 1 Pinning:** Every future dataset record must carry `source_bundle_sha256`, `review_receipt_sha256`, `parent_lineage`, `redaction_policy_version`, and `artifact_sha256`. Unpinned records must be rejected at ingestion (`422`).
+2. **Human Review and Lineage Admission:** Only an authenticated `approve` receipt for the exact source bundle may be admitted. Recompute the bundle and receipt digests, follow every parent to a valid root, and require all relevant upstream gates to pass. Rejected, revised, draft, missing-parent, cyclic, or digest-invalid evidence is never eligible.
+3. **Consent and Tenant Policy:** Require a trusted, revocable consent/policy record bound to tenant, purpose, source digest, retention tier, and policy version. Default to tenant-private use; cross-tenant aggregation requires explicit separately recorded opt-in. A client-supplied boolean is not proof of consent.
+4. **Versioned and Reversible Learning:** Each admission records dataset ID/version, parent dataset version, model/asset target, evaluation suite/version and result, consent/policy state, admission/revocation timestamps, and rollback target. Revocation must prevent future reads and produce a verifiable removal receipt from every derived dataset version.
+5. **No Silent Gate Relaxation:** Dataset updates MUST NEVER loosen any threshold in `AGENTS.md` (`reprojection_error_px <= 2.5`, `metric_scale_variance_pct <= 5.0`, `system1_latency_ms <= 20.0`, `system2_latency_ms <= 200.0`, `accuracy_delta_pct <= 2.0`). New model/asset versions must pass every existing independent gate before rollout.
+6. **Zero-GPU Offline Verification:** Every future redaction and admission rule MUST run deterministically on CPU in `MockVisionWorker` mode (Invariant 6).
+
+**Current fail-closed boundary:** There is no dataset admission endpoint or dataset registry. The only current learning-flywheel metadata records are `flywheel_links`, which describe evidence lineage and must not be interpreted as consent, review approval, or training eligibility.

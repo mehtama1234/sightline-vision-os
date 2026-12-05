@@ -12,10 +12,71 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from packages.core.crypto import compute_params_hash
 from packages.core.models import AssetRecord, C2PAManifest, StorageBackend
 from packages.storage.schema import POSTGRES_SCHEMA_SQL, SQLITE_SCHEMA_SQL
 
+DEFAULT_TENANT_PRINCIPAL_ID = "sightline-local-default"
+
 DEFAULT_DATABASE_URL = "sqlite:///data/sightline.db"
+_SCOPED_IDEMPOTENCY_PREFIX = "__tenant_scoped_v1__:"
+_MEANING_REVIEW_SEMANTIC_FIELDS = (
+    "run_id",
+    "claim_id",
+    "parent_bundle_sha256",
+    "reviewer_id",
+    "decision",
+    "review_status",
+    "claims_allowed",
+    "rationale",
+)
+
+
+def _scoped_idempotency_key(tenant_principal_id: str, idempotency_key: str) -> str:
+    """Encode tenant identity into the stored key without changing receipt contracts."""
+    payload = json.dumps([tenant_principal_id, idempotency_key], separators=(",", ":"))
+    return f"{_SCOPED_IDEMPOTENCY_PREFIX}{payload}"
+
+
+def _public_idempotency_key(stored_key: str, tenant_principal_id: str) -> str:
+    """Decode new tenant-scoped keys while preserving legacy unscoped rows."""
+    if stored_key.startswith(_SCOPED_IDEMPOTENCY_PREFIX):
+        try:
+            tenant, key = json.loads(stored_key[len(_SCOPED_IDEMPOTENCY_PREFIX) :])
+        except (TypeError, ValueError):
+            return stored_key
+        if tenant == tenant_principal_id and isinstance(key, str):
+            return key
+    return stored_key
+
+
+def _meaning_review_from_row(row: Any) -> dict[str, Any]:
+    tenant_principal_id = str(row["tenant_principal_id"])
+    receipt = {
+        "schema_version": str(row["schema_version"]),
+        "review_id": str(row["review_id"]),
+        "run_id": str(row["run_id"]),
+        "claim_id": str(row["claim_id"]),
+        "parent_bundle_sha256": str(row["bundle_sha256"]),
+        "idempotency_key": _public_idempotency_key(
+            str(row["idempotency_key"]), tenant_principal_id
+        ),
+        "reviewer_id": str(row["reviewer_id"]),
+        "decision": str(row["decision"]),
+        "review_status": str(row["review_status"]),
+        "claims_allowed": bool(row["claims_allowed"]),
+        "rationale": str(row["rationale"]),
+        "receipt_sha256": str(row["receipt_sha256"]),
+        "created_at": row["created_at"].isoformat()
+        if isinstance(row["created_at"], datetime)
+        else str(row["created_at"]),
+    }
+    expected = compute_params_hash(
+        {key: value for key, value in receipt.items() if key != "receipt_sha256"}
+    )
+    if receipt["receipt_sha256"] != expected:
+        raise ValueError(f"Meaning Review receipt {receipt['review_id']} failed digest verification")
+    return receipt
 
 
 def resolve_database_url(explicit_url: str | None = None) -> str:
@@ -54,6 +115,7 @@ class StorageRepository(ABC):
         self,
         record: AssetRecord,
         *,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
         filename: str | None = None,
         content_type: str | None = None,
         byte_size: int | None = None,
@@ -61,7 +123,12 @@ class StorageRepository(ABC):
         """Persist or return an existing SHA-256 pinned media asset."""
 
     @abstractmethod
-    def get_asset(self, payload_sha256: str) -> AssetRecord | None:
+    def get_asset(
+        self,
+        payload_sha256: str,
+        *,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
+    ) -> AssetRecord | None:
         """Retrieve a media asset by payload_sha256."""
 
     @abstractmethod
@@ -78,8 +145,9 @@ class StorageRepository(ABC):
         bundle: dict[str, Any],
         response_payload: dict[str, Any],
         grounded_claims: list[dict[str, Any]] | None = None,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
     ) -> dict[str, Any]:
-        """Atomically persist pipeline_runs, evidence_bundles, and grounded_claims."""
+        """Atomically persist a tenant-owned run, bundle, and grounded claims."""
 
     @abstractmethod
     def list_runs(
@@ -88,12 +156,34 @@ class StorageRepository(ABC):
         product: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
     ) -> tuple[list[dict[str, Any]], int]:
-        """Return `(run_summaries, total_matching)` ordered newest first."""
+        """Return this tenant's `(run_summaries, total_matching)`."""
 
     @abstractmethod
-    def get_run(self, run_id: str) -> dict[str, Any] | None:
+    def get_run(
+        self, run_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> dict[str, Any] | None:
         """Return full run details including evidence_bundle, grounded_claims, and flywheel_links."""
+
+    @abstractmethod
+    def get_evidence_bundle(
+        self, bundle_sha256: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> dict[str, Any] | None:
+        """Retrieve immutable Evidence Bundle JSON by its digest."""
+
+    @abstractmethod
+    def save_meaning_review(
+        self, review: dict[str, Any], *, idempotency_key: str,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> tuple[dict[str, Any], bool]:
+        """Append one reviewer receipt; return `(receipt, replayed)` for idempotent retries."""
+
+    @abstractmethod
+    def list_meaning_reviews(
+        self, run_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> list[dict[str, Any]]:
+        """Return append-only meaning-review receipts for a run, oldest first."""
 
     @abstractmethod
     def save_flywheel_link(
@@ -108,11 +198,12 @@ class StorageRepository(ABC):
         source_run_id: str,
         target_run_id: str,
         redaction_policy_version: str,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
     ) -> dict[str, Any]:
-        """Persist a cross-product flywheel lineage link."""
+        """Persist a tenant-owned cross-product flywheel lineage link."""
 
     @abstractmethod
-    def list_flywheel_links(self, chain_id: str | None = None) -> list[dict[str, Any]]:
+    def list_flywheel_links(self, chain_id: str | None = None, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID) -> list[dict[str, Any]]:
         """List flywheel lineage links, optionally filtered by chain_id."""
 
     @abstractmethod
@@ -138,6 +229,65 @@ class SqliteRepository(StorageRepository):
             if not is_memory:
                 self._conn.execute("PRAGMA journal_mode = WAL;")
             self._conn.executescript(SQLITE_SCHEMA_SQL)
+            asset_columns = {
+                str(row["name"])
+                for row in self._conn.execute("PRAGMA table_info(media_assets)").fetchall()
+            }
+            if "tenant_principal_id" not in asset_columns:
+                self._conn.execute("BEGIN")
+                self._conn.execute("ALTER TABLE media_assets RENAME TO media_assets_legacy")
+                self._conn.execute(
+                    """CREATE TABLE media_assets (
+                        tenant_principal_id TEXT NOT NULL,
+                        asset_id TEXT NOT NULL,
+                        payload_sha256 TEXT NOT NULL,
+                        media_type TEXT NOT NULL,
+                        storage_uri TEXT NOT NULL,
+                        filename TEXT,
+                        content_type TEXT,
+                        byte_size INTEGER NOT NULL DEFAULT 0,
+                        c2pa_verified INTEGER NOT NULL,
+                        c2pa_manifest_json TEXT NOT NULL,
+                        registered_at TEXT NOT NULL,
+                        PRIMARY KEY (tenant_principal_id, payload_sha256),
+                        UNIQUE (tenant_principal_id, asset_id)
+                    )"""
+                )
+                self._conn.execute(
+                    """INSERT INTO media_assets (
+                        tenant_principal_id, asset_id, payload_sha256, media_type,
+                        storage_uri, filename, content_type, byte_size, c2pa_verified,
+                        c2pa_manifest_json, registered_at
+                    ) SELECT ?, asset_id, payload_sha256, media_type, storage_uri,
+                        filename, content_type, byte_size, c2pa_verified,
+                        c2pa_manifest_json, registered_at FROM media_assets_legacy""",
+                    (DEFAULT_TENANT_PRINCIPAL_ID,),
+                )
+                self._conn.execute("DROP TABLE media_assets_legacy")
+                self._conn.commit()
+            for table in ("pipeline_runs", "evidence_bundles", "meaning_reviews", "flywheel_links"):
+                columns = {str(row["name"]) for row in self._conn.execute(f"PRAGMA table_info({table})").fetchall()}
+                if "tenant_principal_id" not in columns:
+                    self._conn.execute(
+                        f"ALTER TABLE {table} ADD COLUMN tenant_principal_id TEXT NOT NULL DEFAULT '{DEFAULT_TENANT_PRINCIPAL_ID}'"
+                    )
+            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_pipeline_runs_tenant_created ON pipeline_runs (tenant_principal_id, created_at DESC)")
+            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_evidence_bundles_tenant_sha ON evidence_bundles (tenant_principal_id, bundle_sha256)")
+            self._conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_media_assets_tenant_asset "
+                "ON media_assets (tenant_principal_id, asset_id)"
+            )
+            # Additive migration for local databases created before receipts
+            # were explicitly versioned. Existing rows remain immutable.
+            review_columns = {
+                str(row["name"])
+                for row in self._conn.execute("PRAGMA table_info(meaning_reviews)").fetchall()
+            }
+            if "schema_version" not in review_columns:
+                self._conn.execute(
+                    "ALTER TABLE meaning_reviews ADD COLUMN schema_version TEXT NOT NULL "
+                    "DEFAULT 'meaning-review-v1'"
+                )
             self._conn.commit()
 
     @property
@@ -163,6 +313,7 @@ class SqliteRepository(StorageRepository):
         self,
         record: AssetRecord,
         *,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
         filename: str | None = None,
         content_type: str | None = None,
         byte_size: int | None = None,
@@ -171,18 +322,22 @@ class SqliteRepository(StorageRepository):
         eff_content_type = content_type if content_type is not None else record.content_type
         eff_byte_size = byte_size if byte_size is not None else (record.byte_size or 0)
         with self._lock:
-            existing = self.get_asset(record.payload_sha256)
+            existing = self.get_asset(
+                record.payload_sha256,
+                tenant_principal_id=tenant_principal_id,
+            )
             if existing is not None:
                 return existing
             self._conn.execute(
                 """
                 INSERT INTO media_assets (
-                    asset_id, payload_sha256, media_type, storage_uri,
+                    tenant_principal_id, asset_id, payload_sha256, media_type, storage_uri,
                     filename, content_type, byte_size, c2pa_verified,
                     c2pa_manifest_json, registered_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    tenant_principal_id,
                     record.asset_id,
                     record.payload_sha256,
                     record.media_type,
@@ -204,11 +359,16 @@ class SqliteRepository(StorageRepository):
             }
         )
 
-    def get_asset(self, payload_sha256: str) -> AssetRecord | None:
+    def get_asset(
+        self,
+        payload_sha256: str,
+        *,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
+    ) -> AssetRecord | None:
         with self._lock:
             row = self._conn.execute(
-                "SELECT * FROM media_assets WHERE payload_sha256 = ?",
-                (payload_sha256,),
+                "SELECT * FROM media_assets WHERE tenant_principal_id = ? AND payload_sha256 = ?",
+                (tenant_principal_id, payload_sha256),
             ).fetchone()
         if row is None:
             return None
@@ -228,6 +388,7 @@ class SqliteRepository(StorageRepository):
         bundle: dict[str, Any],
         response_payload: dict[str, Any],
         grounded_claims: list[dict[str, Any]] | None = None,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
     ) -> dict[str, Any]:
         created_at = datetime.now(UTC).isoformat()
         bundle_sha = str(bundle["bundle_sha256"])
@@ -244,15 +405,39 @@ class SqliteRepository(StorageRepository):
         )
 
         with self._lock:
-            self._conn.execute(
+            prior_run = self._conn.execute(
+                "SELECT tenant_principal_id FROM pipeline_runs WHERE run_id = ?", (run_id,)
+            ).fetchone()
+            prior_bundle = self._conn.execute(
+                "SELECT tenant_principal_id FROM evidence_bundles WHERE bundle_sha256 = ?", (bundle_sha,)
+            ).fetchone()
+            if prior_run is not None and prior_run["tenant_principal_id"] != tenant_principal_id:
+                raise ValueError("run identifier is already owned by another tenant")
+            if prior_bundle is not None and prior_bundle["tenant_principal_id"] != tenant_principal_id:
+                raise ValueError("evidence bundle digest is already owned by another tenant")
+            run_write = self._conn.execute(
                 """
-                INSERT OR REPLACE INTO pipeline_runs (
-                    run_id, product, input_sha256, model_id, params_hash,
+                INSERT INTO pipeline_runs (
+                    tenant_principal_id, run_id, product, input_sha256, model_id, params_hash,
                     worker_mode, gate_status, review_status, claims_allowed,
                     bundle_sha256, response_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (run_id) DO UPDATE SET
+                    product = excluded.product,
+                    input_sha256 = excluded.input_sha256,
+                    model_id = excluded.model_id,
+                    params_hash = excluded.params_hash,
+                    worker_mode = excluded.worker_mode,
+                    gate_status = excluded.gate_status,
+                    review_status = excluded.review_status,
+                    claims_allowed = excluded.claims_allowed,
+                    bundle_sha256 = excluded.bundle_sha256,
+                    response_json = excluded.response_json,
+                    created_at = excluded.created_at
+                WHERE pipeline_runs.tenant_principal_id = excluded.tenant_principal_id
                 """,
                 (
+                    tenant_principal_id,
                     run_id,
                     product,
                     input_sha,
@@ -267,14 +452,26 @@ class SqliteRepository(StorageRepository):
                     created_at,
                 ),
             )
-            self._conn.execute(
+            if run_write.rowcount == 0:
+                self._conn.rollback()
+                raise ValueError("run identifier is already owned by another tenant")
+            bundle_write = self._conn.execute(
                 """
-                INSERT OR REPLACE INTO evidence_bundles (
-                    bundle_sha256, run_id, product, input_sha256,
+                INSERT INTO evidence_bundles (
+                    tenant_principal_id, bundle_sha256, run_id, product, input_sha256,
                     gate_status, bundle_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (bundle_sha256) DO UPDATE SET
+                    run_id = excluded.run_id,
+                    product = excluded.product,
+                    input_sha256 = excluded.input_sha256,
+                    gate_status = excluded.gate_status,
+                    bundle_json = excluded.bundle_json,
+                    created_at = excluded.created_at
+                WHERE evidence_bundles.tenant_principal_id = excluded.tenant_principal_id
                 """,
                 (
+                    tenant_principal_id,
                     bundle_sha,
                     run_id,
                     product,
@@ -284,6 +481,9 @@ class SqliteRepository(StorageRepository):
                     created_at,
                 ),
             )
+            if bundle_write.rowcount == 0:
+                self._conn.rollback()
+                raise ValueError("evidence bundle digest is already owned by another tenant")
             self._conn.execute("DELETE FROM grounded_claims WHERE run_id = ?", (run_id,))
             for claim in claims_list:
                 self._conn.execute(
@@ -325,14 +525,15 @@ class SqliteRepository(StorageRepository):
         product: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
     ) -> tuple[list[dict[str, Any]], int]:
         clamped_limit = max(1, min(200, int(limit)))
         clamped_offset = max(0, int(offset))
         with self._lock:
             if product:
                 total_row = self._conn.execute(
-                    "SELECT COUNT(*) AS cnt FROM pipeline_runs WHERE product = ?",
-                    (product,),
+                    "SELECT COUNT(*) AS cnt FROM pipeline_runs WHERE tenant_principal_id = ? AND product = ?",
+                    (tenant_principal_id, product),
                 ).fetchone()
                 rows = self._conn.execute(
                     """
@@ -340,15 +541,15 @@ class SqliteRepository(StorageRepository):
                            worker_mode, gate_status, review_status, claims_allowed,
                            bundle_sha256, created_at
                     FROM pipeline_runs
-                    WHERE product = ?
+                    WHERE tenant_principal_id = ? AND product = ?
                     ORDER BY created_at DESC, rowid DESC
                     LIMIT ? OFFSET ?
                     """,
-                    (product, clamped_limit, clamped_offset),
+                    (tenant_principal_id, product, clamped_limit, clamped_offset),
                 ).fetchall()
             else:
                 total_row = self._conn.execute(
-                    "SELECT COUNT(*) AS cnt FROM pipeline_runs"
+                    "SELECT COUNT(*) AS cnt FROM pipeline_runs WHERE tenant_principal_id = ?", (tenant_principal_id,)
                 ).fetchone()
                 rows = self._conn.execute(
                     """
@@ -356,10 +557,11 @@ class SqliteRepository(StorageRepository):
                            worker_mode, gate_status, review_status, claims_allowed,
                            bundle_sha256, created_at
                     FROM pipeline_runs
+                    WHERE tenant_principal_id = ?
                     ORDER BY created_at DESC, rowid DESC
                     LIMIT ? OFFSET ?
                     """,
-                    (clamped_limit, clamped_offset),
+                    (tenant_principal_id, clamped_limit, clamped_offset),
                 ).fetchall()
 
         total = int(total_row["cnt"]) if total_row is not None else 0
@@ -381,17 +583,17 @@ class SqliteRepository(StorageRepository):
         ]
         return items, total
 
-    def get_run(self, run_id: str) -> dict[str, Any] | None:
+    def get_run(self, run_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID) -> dict[str, Any] | None:
         with self._lock:
             row = self._conn.execute(
-                "SELECT * FROM pipeline_runs WHERE run_id = ?",
-                (run_id,),
+                "SELECT * FROM pipeline_runs WHERE run_id = ? AND tenant_principal_id = ?",
+                (run_id, tenant_principal_id),
             ).fetchone()
             if row is None:
                 return None
             bundle_row = self._conn.execute(
-                "SELECT bundle_json FROM evidence_bundles WHERE bundle_sha256 = ?",
-                (str(row["bundle_sha256"]),),
+                "SELECT bundle_json FROM evidence_bundles WHERE bundle_sha256 = ? AND tenant_principal_id = ?",
+                (str(row["bundle_sha256"]), tenant_principal_id),
             ).fetchone()
             claim_rows = self._conn.execute(
                 """
@@ -409,10 +611,13 @@ class SqliteRepository(StorageRepository):
                        parent_bundle_sha256, child_bundle_sha256, source_run_id,
                        target_run_id, redaction_policy_version, created_at
                 FROM flywheel_links
-                WHERE source_run_id = ? OR target_run_id = ?
+                WHERE (source_run_id = ? OR target_run_id = ?)
+                  AND tenant_principal_id = ?
+                  AND source_run_id IN (SELECT run_id FROM pipeline_runs WHERE tenant_principal_id = ?)
+                  AND target_run_id IN (SELECT run_id FROM pipeline_runs WHERE tenant_principal_id = ?)
                 ORDER BY step_index ASC
                 """,
-                (run_id, run_id),
+                (run_id, run_id, tenant_principal_id, tenant_principal_id, tenant_principal_id),
             ).fetchall()
 
         response_payload = json.loads(str(row["response_json"]))
@@ -433,6 +638,7 @@ class SqliteRepository(StorageRepository):
             for c in claim_rows
         ]
         flywheel_links = [dict(link) for link in link_rows]
+        reviews = self.list_meaning_reviews(run_id, tenant_principal_id=tenant_principal_id)
 
         return {
             "run_id": str(row["run_id"]),
@@ -449,8 +655,98 @@ class SqliteRepository(StorageRepository):
             "evidence_bundle": evidence_bundle,
             "grounded_claims": grounded_claims,
             "flywheel_links": flywheel_links,
+            "meaning_reviews": reviews,
             "response": response_payload,
         }
+
+    def get_evidence_bundle(self, bundle_sha256: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT bundle_json FROM evidence_bundles WHERE bundle_sha256 = ? AND tenant_principal_id = ?",
+                (bundle_sha256, tenant_principal_id),
+            ).fetchone()
+        return json.loads(str(row["bundle_json"])) if row is not None else None
+
+    def save_meaning_review(
+        self, review: dict[str, Any], *, idempotency_key: str,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> tuple[dict[str, Any], bool]:
+        stored_idempotency_key = _scoped_idempotency_key(tenant_principal_id, idempotency_key)
+        columns = (
+            "tenant_principal_id",
+            "schema_version",
+            "review_id",
+            "run_id",
+            "claim_id",
+            "bundle_sha256",
+            "idempotency_key",
+            "reviewer_id",
+            "decision",
+            "review_status",
+            "claims_allowed",
+            "rationale",
+            "receipt_sha256",
+            "created_at",
+        )
+        values = tuple(
+            tenant_principal_id
+            if name == "tenant_principal_id"
+            else stored_idempotency_key
+            if name == "idempotency_key"
+            else review["parent_bundle_sha256"]
+            if name == "bundle_sha256"
+            else review[name]
+            for name in columns
+        )
+        with self._lock:
+            existing = self._conn.execute(
+                "SELECT * FROM meaning_reviews WHERE idempotency_key = ? AND tenant_principal_id = ?",
+                (stored_idempotency_key, tenant_principal_id),
+            ).fetchone()
+            if existing is None:
+                # Rows written before tenant partitioning stored the raw public key.
+                existing = self._conn.execute(
+                    "SELECT * FROM meaning_reviews WHERE idempotency_key = ? AND tenant_principal_id = ?",
+                    (idempotency_key, tenant_principal_id),
+                ).fetchone()
+            if existing is not None:
+                record = _meaning_review_from_row(existing)
+                if any(record[name] != review[name] for name in _MEANING_REVIEW_SEMANTIC_FIELDS):
+                    raise ValueError("idempotency key was already used for a different review")
+                return record, True
+            placeholders = ", ".join("?" for _ in columns)
+            try:
+                inserted = self._conn.execute(
+                    f"INSERT INTO meaning_reviews ({', '.join(columns)}) VALUES ({placeholders}) "
+                    "ON CONFLICT (idempotency_key) DO NOTHING",
+                    values,
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("meaning review identifier or receipt key is already in use") from exc
+            if inserted.rowcount == 0:
+                # Another repository connection committed this tenant's key after our read.
+                existing = self._conn.execute(
+                    "SELECT * FROM meaning_reviews WHERE idempotency_key = ? AND tenant_principal_id = ?",
+                    (stored_idempotency_key, tenant_principal_id),
+                ).fetchone()
+                if existing is None:
+                    self._conn.rollback()
+                    raise ValueError("meaning review idempotency key is already in use")
+                self._conn.commit()
+                record = _meaning_review_from_row(existing)
+                if any(record[name] != review[name] for name in _MEANING_REVIEW_SEMANTIC_FIELDS):
+                    raise ValueError("idempotency key was already used for a different review")
+                return record, True
+            self._conn.commit()
+        return {**review, "idempotency_key": idempotency_key}, False
+
+    def list_meaning_reviews(self, run_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM meaning_reviews WHERE run_id = ? AND tenant_principal_id = ? ORDER BY created_at ASC, review_id ASC",
+                (run_id, tenant_principal_id),
+            ).fetchall()
+        return [_meaning_review_from_row(row) for row in rows]
 
     def save_flywheel_link(
         self,
@@ -464,6 +760,7 @@ class SqliteRepository(StorageRepository):
         source_run_id: str,
         target_run_id: str,
         redaction_policy_version: str,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
     ) -> dict[str, Any]:
         link_id = f"flk-{uuid.uuid4().hex[:12]}"
         created_at = datetime.now(UTC).isoformat()
@@ -471,12 +768,13 @@ class SqliteRepository(StorageRepository):
             self._conn.execute(
                 """
                 INSERT INTO flywheel_links (
-                    link_id, chain_id, step_index, source_product, target_product,
+                    tenant_principal_id, link_id, chain_id, step_index, source_product, target_product,
                     parent_bundle_sha256, child_bundle_sha256, source_run_id,
                     target_run_id, redaction_policy_version, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    tenant_principal_id,
                     link_id,
                     chain_id,
                     int(step_index),
@@ -505,7 +803,7 @@ class SqliteRepository(StorageRepository):
             "created_at": created_at,
         }
 
-    def list_flywheel_links(self, chain_id: str | None = None) -> list[dict[str, Any]]:
+    def list_flywheel_links(self, chain_id: str | None = None, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID) -> list[dict[str, Any]]:
         with self._lock:
             if chain_id:
                 rows = self._conn.execute(
@@ -514,10 +812,10 @@ class SqliteRepository(StorageRepository):
                            parent_bundle_sha256, child_bundle_sha256, source_run_id,
                            target_run_id, redaction_policy_version, created_at
                     FROM flywheel_links
-                    WHERE chain_id = ?
+                    WHERE tenant_principal_id = ? AND chain_id = ?
                     ORDER BY step_index ASC
                     """,
-                    (chain_id,),
+                    (tenant_principal_id, chain_id),
                 ).fetchall()
             else:
                 rows = self._conn.execute(
@@ -526,8 +824,10 @@ class SqliteRepository(StorageRepository):
                            parent_bundle_sha256, child_bundle_sha256, source_run_id,
                            target_run_id, redaction_policy_version, created_at
                     FROM flywheel_links
+                    WHERE tenant_principal_id = ?
                     ORDER BY created_at DESC, step_index ASC
-                    """
+                    """,
+                    (tenant_principal_id,),
                 ).fetchall()
         return [dict(r) for r in rows]
 
@@ -573,6 +873,40 @@ class PostgresRepository(StorageRepository):
         conn = psycopg.connect(self._database_url, row_factory=dict_row)
         with conn.cursor() as cur:
             cur.execute(POSTGRES_SCHEMA_SQL)
+            cur.execute(
+                "ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS tenant_principal_id TEXT"
+            )
+            for table in ("pipeline_runs", "evidence_bundles", "meaning_reviews", "flywheel_links"):
+                cur.execute(
+                    f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS tenant_principal_id TEXT NOT NULL DEFAULT '{DEFAULT_TENANT_PRINCIPAL_ID}'"
+                )
+                cur.execute(
+                    f"ALTER TABLE {table} ALTER COLUMN tenant_principal_id SET DEFAULT '{DEFAULT_TENANT_PRINCIPAL_ID}'"
+                )
+                cur.execute(f"ALTER TABLE {table} ALTER COLUMN tenant_principal_id SET NOT NULL")
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_pipeline_runs_tenant_created ON pipeline_runs (tenant_principal_id, created_at DESC)")
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_evidence_bundles_tenant_sha ON evidence_bundles (tenant_principal_id, bundle_sha256)")
+            cur.execute(
+                "UPDATE media_assets SET tenant_principal_id = %s "
+                "WHERE tenant_principal_id IS NULL",
+                (DEFAULT_TENANT_PRINCIPAL_ID,),
+            )
+            cur.execute(
+                "ALTER TABLE media_assets ALTER COLUMN tenant_principal_id "
+                "SET DEFAULT 'sightline-local-default'"
+            )
+            cur.execute("ALTER TABLE media_assets ALTER COLUMN tenant_principal_id SET NOT NULL")
+            cur.execute(
+                "ALTER TABLE media_assets DROP CONSTRAINT IF EXISTS media_assets_payload_sha256_key"
+            )
+            cur.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_media_assets_tenant_payload "
+                "ON media_assets (tenant_principal_id, payload_sha256)"
+            )
+            cur.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_media_assets_tenant_asset "
+                "ON media_assets (tenant_principal_id, asset_id)"
+            )
         conn.commit()
         self._conn = conn
         return self._conn
@@ -581,12 +915,16 @@ class PostgresRepository(StorageRepository):
         self,
         record: AssetRecord,
         *,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
         filename: str | None = None,
         content_type: str | None = None,
         byte_size: int | None = None,
     ) -> AssetRecord:
         conn = self._ensure_connection()
-        existing = self.get_asset(record.payload_sha256)
+        existing = self.get_asset(
+            record.payload_sha256,
+            tenant_principal_id=tenant_principal_id,
+        )
         if existing is not None:
             return existing
         eff_filename = filename if filename is not None else record.filename
@@ -596,14 +934,15 @@ class PostgresRepository(StorageRepository):
             cur.execute(
                 """
                 INSERT INTO media_assets (
-                    asset_id, payload_sha256, media_type, storage_uri,
+                    asset_id, tenant_principal_id, payload_sha256, media_type, storage_uri,
                     filename, content_type, byte_size, c2pa_verified,
                     c2pa_manifest_json, registered_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s)
-                ON CONFLICT (payload_sha256) DO NOTHING
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s)
+                ON CONFLICT (tenant_principal_id, payload_sha256) DO NOTHING
                 """,
                 (
                     record.asset_id,
+                    tenant_principal_id,
                     record.payload_sha256,
                     record.media_type,
                     record.storage_uri,
@@ -624,12 +963,18 @@ class PostgresRepository(StorageRepository):
             }
         )
 
-    def get_asset(self, payload_sha256: str) -> AssetRecord | None:
+    def get_asset(
+        self,
+        payload_sha256: str,
+        *,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
+    ) -> AssetRecord | None:
         conn = self._ensure_connection()
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT * FROM media_assets WHERE payload_sha256 = %s",
-                (payload_sha256,),
+                "SELECT * FROM media_assets "
+                "WHERE tenant_principal_id = %s AND payload_sha256 = %s",
+                (tenant_principal_id, payload_sha256),
             )
             row = cur.fetchone()
         if row is None:
@@ -665,6 +1010,7 @@ class PostgresRepository(StorageRepository):
         bundle: dict[str, Any],
         response_payload: dict[str, Any],
         grounded_claims: list[dict[str, Any]] | None = None,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
     ) -> dict[str, Any]:
         conn = self._ensure_connection()
         created_at = datetime.now(UTC).isoformat()
@@ -684,10 +1030,10 @@ class PostgresRepository(StorageRepository):
             cur.execute(
                 """
                 INSERT INTO pipeline_runs (
-                    run_id, product, input_sha256, model_id, params_hash,
+                    tenant_principal_id, run_id, product, input_sha256, model_id, params_hash,
                     worker_mode, gate_status, review_status, claims_allowed,
                     bundle_sha256, response_json, created_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s)
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s)
                 ON CONFLICT (run_id) DO UPDATE SET
                     gate_status = EXCLUDED.gate_status,
                     review_status = EXCLUDED.review_status,
@@ -695,8 +1041,10 @@ class PostgresRepository(StorageRepository):
                     bundle_sha256 = EXCLUDED.bundle_sha256,
                     response_json = EXCLUDED.response_json,
                     created_at = EXCLUDED.created_at
+                WHERE pipeline_runs.tenant_principal_id = EXCLUDED.tenant_principal_id
                 """,
                 (
+                    tenant_principal_id,
                     run_id,
                     product,
                     input_sha,
@@ -711,15 +1059,19 @@ class PostgresRepository(StorageRepository):
                     created_at,
                 ),
             )
+            if cur.rowcount == 0:
+                conn.rollback()
+                raise ValueError("run identifier is already owned by another tenant")
             cur.execute(
                 """
                 INSERT INTO evidence_bundles (
-                    bundle_sha256, run_id, product, input_sha256,
+                    tenant_principal_id, bundle_sha256, run_id, product, input_sha256,
                     gate_status, bundle_json, created_at
-                ) VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s)
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s)
                 ON CONFLICT (bundle_sha256) DO NOTHING
                 """,
                 (
+                    tenant_principal_id,
                     bundle_sha,
                     run_id,
                     product,
@@ -729,6 +1081,14 @@ class PostgresRepository(StorageRepository):
                     created_at,
                 ),
             )
+            cur.execute(
+                "SELECT tenant_principal_id FROM evidence_bundles WHERE bundle_sha256 = %s",
+                (bundle_sha,),
+            )
+            bundle_owner = cur.fetchone()
+            if bundle_owner is None or bundle_owner["tenant_principal_id"] != tenant_principal_id:
+                conn.rollback()
+                raise ValueError("evidence bundle digest is already owned by another tenant")
             cur.execute("DELETE FROM grounded_claims WHERE run_id = %s", (run_id,))
             for claim in claims_list:
                 cur.execute(
@@ -769,13 +1129,14 @@ class PostgresRepository(StorageRepository):
         product: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
     ) -> tuple[list[dict[str, Any]], int]:
         conn = self._ensure_connection()
         clamped_limit = max(1, min(200, int(limit)))
         clamped_offset = max(0, int(offset))
         with conn.cursor() as cur:
             if product:
-                cur.execute("SELECT COUNT(*) AS cnt FROM pipeline_runs WHERE product = %s", (product,))
+                cur.execute("SELECT COUNT(*) AS cnt FROM pipeline_runs WHERE tenant_principal_id = %s AND product = %s", (tenant_principal_id, product))
                 total = int(cur.fetchone()["cnt"])
                 cur.execute(
                     """
@@ -783,15 +1144,15 @@ class PostgresRepository(StorageRepository):
                            worker_mode, gate_status, review_status, claims_allowed,
                            bundle_sha256, created_at
                     FROM pipeline_runs
-                    WHERE product = %s
+                    WHERE tenant_principal_id = %s AND product = %s
                     ORDER BY created_at DESC
                     LIMIT %s OFFSET %s
                     """,
-                    (product, clamped_limit, clamped_offset),
+                    (tenant_principal_id, product, clamped_limit, clamped_offset),
                 )
                 rows = cur.fetchall()
             else:
-                cur.execute("SELECT COUNT(*) AS cnt FROM pipeline_runs")
+                cur.execute("SELECT COUNT(*) AS cnt FROM pipeline_runs WHERE tenant_principal_id = %s", (tenant_principal_id,))
                 total = int(cur.fetchone()["cnt"])
                 cur.execute(
                     """
@@ -799,10 +1160,11 @@ class PostgresRepository(StorageRepository):
                            worker_mode, gate_status, review_status, claims_allowed,
                            bundle_sha256, created_at
                     FROM pipeline_runs
+                    WHERE tenant_principal_id = %s
                     ORDER BY created_at DESC
                     LIMIT %s OFFSET %s
                     """,
-                    (clamped_limit, clamped_offset),
+                    (tenant_principal_id, clamped_limit, clamped_offset),
                 )
                 rows = cur.fetchall()
         items = [
@@ -815,16 +1177,16 @@ class PostgresRepository(StorageRepository):
         ]
         return items, total
 
-    def get_run(self, run_id: str) -> dict[str, Any] | None:
+    def get_run(self, run_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID) -> dict[str, Any] | None:
         conn = self._ensure_connection()
         with conn.cursor() as cur:
-            cur.execute("SELECT * FROM pipeline_runs WHERE run_id = %s", (run_id,))
+            cur.execute("SELECT * FROM pipeline_runs WHERE run_id = %s AND tenant_principal_id = %s", (run_id, tenant_principal_id))
             row = cur.fetchone()
             if row is None:
                 return None
             cur.execute(
-                "SELECT bundle_json FROM evidence_bundles WHERE bundle_sha256 = %s",
-                (str(row["bundle_sha256"]),),
+                "SELECT bundle_json FROM evidence_bundles WHERE bundle_sha256 = %s AND tenant_principal_id = %s",
+                (str(row["bundle_sha256"]), tenant_principal_id),
             )
             bundle_row = cur.fetchone()
             cur.execute(
@@ -844,10 +1206,13 @@ class PostgresRepository(StorageRepository):
                        parent_bundle_sha256, child_bundle_sha256, source_run_id,
                        target_run_id, redaction_policy_version, created_at
                 FROM flywheel_links
-                WHERE source_run_id = %s OR target_run_id = %s
+                WHERE (source_run_id = %s OR target_run_id = %s)
+                  AND tenant_principal_id = %s
+                  AND source_run_id IN (SELECT run_id FROM pipeline_runs WHERE tenant_principal_id = %s)
+                  AND target_run_id IN (SELECT run_id FROM pipeline_runs WHERE tenant_principal_id = %s)
                 ORDER BY step_index ASC
                 """,
-                (run_id, run_id),
+                (run_id, run_id, tenant_principal_id, tenant_principal_id, tenant_principal_id),
             )
             link_rows = cur.fetchall()
         raw_resp = row["response_json"]
@@ -868,6 +1233,7 @@ class PostgresRepository(StorageRepository):
             for c in claim_rows
         ]
         flywheel_links = [{**dict(link), "created_at": str(link["created_at"])} for link in link_rows]
+        reviews = self.list_meaning_reviews(run_id, tenant_principal_id=tenant_principal_id)
         return {
             "run_id": str(row["run_id"]),
             "product": str(row["product"]),
@@ -883,8 +1249,100 @@ class PostgresRepository(StorageRepository):
             "evidence_bundle": evidence_bundle,
             "grounded_claims": grounded_claims,
             "flywheel_links": flywheel_links,
+            "meaning_reviews": reviews,
             "response": response_payload,
         }
+
+    def get_evidence_bundle(self, bundle_sha256: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID) -> dict[str, Any] | None:
+        conn = self._ensure_connection()
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT bundle_json FROM evidence_bundles WHERE bundle_sha256 = %s AND tenant_principal_id = %s",
+                (bundle_sha256, tenant_principal_id),
+            )
+            row = cur.fetchone()
+        if row is None:
+            return None
+        raw = row["bundle_json"]
+        if isinstance(raw, dict):
+            return raw
+        if isinstance(raw, str):
+            bundle = json.loads(raw)
+            return bundle if isinstance(bundle, dict) else None
+        return None
+
+    def save_meaning_review(
+        self, review: dict[str, Any], *, idempotency_key: str,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> tuple[dict[str, Any], bool]:
+        conn = self._ensure_connection()
+        stored_idempotency_key = _scoped_idempotency_key(tenant_principal_id, idempotency_key)
+        columns = (
+            "tenant_principal_id",
+            "schema_version",
+            "review_id",
+            "run_id",
+            "claim_id",
+            "bundle_sha256",
+            "idempotency_key",
+            "reviewer_id",
+            "decision",
+            "review_status",
+            "claims_allowed",
+            "rationale",
+            "receipt_sha256",
+            "created_at",
+        )
+        values = tuple(
+            tenant_principal_id
+            if name == "tenant_principal_id"
+            else stored_idempotency_key
+            if name == "idempotency_key"
+            else review["parent_bundle_sha256"]
+            if name == "bundle_sha256"
+            else review[name]
+            for name in columns
+        )
+        placeholders = ", ".join("%s" for _ in columns)
+        with conn.cursor() as cur:
+            cur.execute(
+                f"INSERT INTO meaning_reviews ({', '.join(columns)}) VALUES ({placeholders}) "
+                "ON CONFLICT (idempotency_key) DO NOTHING RETURNING *",
+                values,
+            )
+            inserted = cur.fetchone()
+            if inserted is not None:
+                conn.commit()
+                return _meaning_review_from_row(inserted), False
+            conn.rollback()
+            cur.execute(
+                "SELECT * FROM meaning_reviews WHERE idempotency_key = %s AND tenant_principal_id = %s",
+                (stored_idempotency_key, tenant_principal_id),
+            )
+            existing = cur.fetchone()
+            if existing is None:
+                # Rows written before tenant partitioning stored the raw public key.
+                cur.execute(
+                    "SELECT * FROM meaning_reviews WHERE idempotency_key = %s AND tenant_principal_id = %s",
+                    (idempotency_key, tenant_principal_id),
+                )
+                existing = cur.fetchone()
+        if existing is None:
+            raise ValueError("meaning review identifier or receipt key is already in use")
+        record = _meaning_review_from_row(existing)
+        if any(record[name] != review[name] for name in _MEANING_REVIEW_SEMANTIC_FIELDS):
+            raise ValueError("idempotency key was already used for a different review")
+        return record, True
+
+    def list_meaning_reviews(self, run_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID) -> list[dict[str, Any]]:
+        conn = self._ensure_connection()
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM meaning_reviews WHERE run_id = %s AND tenant_principal_id = %s ORDER BY created_at ASC, review_id ASC",
+                (run_id, tenant_principal_id),
+            )
+            rows = cur.fetchall()
+        return [_meaning_review_from_row(row) for row in rows]
 
     def save_flywheel_link(
         self,
@@ -898,6 +1356,7 @@ class PostgresRepository(StorageRepository):
         source_run_id: str,
         target_run_id: str,
         redaction_policy_version: str,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
     ) -> dict[str, Any]:
         conn = self._ensure_connection()
         link_id = f"flk-{uuid.uuid4().hex[:12]}"
@@ -906,12 +1365,13 @@ class PostgresRepository(StorageRepository):
             cur.execute(
                 """
                 INSERT INTO flywheel_links (
-                    link_id, chain_id, step_index, source_product, target_product,
+                    tenant_principal_id, link_id, chain_id, step_index, source_product, target_product,
                     parent_bundle_sha256, child_bundle_sha256, source_run_id,
                     target_run_id, redaction_policy_version, created_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
+                    tenant_principal_id,
                     link_id,
                     chain_id,
                     int(step_index),
@@ -940,7 +1400,7 @@ class PostgresRepository(StorageRepository):
             "created_at": created_at,
         }
 
-    def list_flywheel_links(self, chain_id: str | None = None) -> list[dict[str, Any]]:
+    def list_flywheel_links(self, chain_id: str | None = None, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID) -> list[dict[str, Any]]:
         conn = self._ensure_connection()
         with conn.cursor() as cur:
             if chain_id:
@@ -950,10 +1410,10 @@ class PostgresRepository(StorageRepository):
                            parent_bundle_sha256, child_bundle_sha256, source_run_id,
                            target_run_id, redaction_policy_version, created_at
                     FROM flywheel_links
-                    WHERE chain_id = %s
+                    WHERE tenant_principal_id = %s AND chain_id = %s
                     ORDER BY step_index ASC
                     """,
-                    (chain_id,),
+                    (tenant_principal_id, chain_id),
                 )
             else:
                 cur.execute(
@@ -962,8 +1422,10 @@ class PostgresRepository(StorageRepository):
                            parent_bundle_sha256, child_bundle_sha256, source_run_id,
                            target_run_id, redaction_policy_version, created_at
                     FROM flywheel_links
+                    WHERE tenant_principal_id = %s
                     ORDER BY created_at DESC, step_index ASC
-                    """
+                    """,
+                    (tenant_principal_id,),
                 )
             rows = cur.fetchall()
         return [{**dict(r), "created_at": str(r["created_at"])} for r in rows]

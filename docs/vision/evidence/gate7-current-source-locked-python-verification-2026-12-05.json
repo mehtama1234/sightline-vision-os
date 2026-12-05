@@ -1,0 +1,43 @@
+{
+  "gate": 7,
+  "slice": "Fresh locked Python environment verification of current source",
+  "recorded_at": "2026-12-05T11:53:48Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+  "source_tree_dirty": true,
+  "lockfile": {
+    "path": "uv.lock",
+    "sha256": "54e941f25cbf28e73c26a579f57799cf5a405e67e40c269ac4ff27f898c85c70"
+  },
+  "environment": {
+    "creation": "UV_PROJECT_ENVIRONMENT=/dev/shm/sightline-goal-verify-venv uv sync --locked --all-extras",
+    "python": "CPython 3.12.14",
+    "installed_package_count": 64,
+    "workspace": "Disposable environment under /dev/shm; repository .venv was not modified."
+  },
+  "checks": {
+    "pytest": {
+      "command": "/dev/shm/sightline-goal-verify-venv/bin/pytest -q",
+      "result": "182 passed, 3 skipped",
+      "warning": "Starlette deprecates the httpx test-client backend and recommends httpx2; the locked test run still passes."
+    },
+    "ruff": {
+      "command": "/dev/shm/sightline-goal-verify-venv/bin/ruff check apps packages scripts tests specs/acceptance",
+      "result": "Passed."
+    },
+    "mypy": {
+      "command": "/dev/shm/sightline-goal-verify-venv/bin/mypy --explicit-package-bases apps packages",
+      "result": "Passed: 51 source files."
+    },
+    "format": {
+      "command": "/dev/shm/sightline-goal-verify-venv/bin/ruff format --check scripts/fleet-postgres-s3-recovery-drill.py tests/unit/test_recovery_manifest_contract.py",
+      "result": "Passed: 2 files already formatted."
+    },
+    "diff": "git diff --check passed."
+  },
+  "limits": [
+    "This verifies the current dirty source tree and lockfile, not a clean clone from a published commit.",
+    "Three opt-in tests were skipped because their external PostgreSQL configuration is not enabled in this local run.",
+    "The hosted fleet CI job has not run."
+  ]
+}

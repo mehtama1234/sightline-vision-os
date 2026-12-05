@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Select } from '@mehtama1234/signal-desk-ui';
 import { SensorSpectrumViewer } from '@mehtama1234/signal-desk-ui/vision';
 import { sendEdgeHeartbeat } from '../api/client';
 import { adaptEdgeChannels, adaptEdgeQuantization } from '../api/adapters';
@@ -62,43 +63,23 @@ export const EdgePage: React.FC = () => {
   return (
     <section className="sl-stage" aria-label="Sightline Edge Workspace" data-testid="edge-page">
       <div className="sl-controls-bar">
-        <div className="sl-field">
-          <label className="sl-field-label" htmlFor="edge-modality-select">
-            Sensor Modality
-          </label>
-          <select
-            id="edge-modality-select"
-            className="sl-select"
-            value={modality}
-            onChange={(e) => setModality(e.target.value as EdgeModality)}
-            data-testid="edge-modality-select"
-          >
-            {MODALITIES.map((m) => (
-              <option key={m.value} value={m.value}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Select
+          label="Sensor Modality"
+          id="edge-modality-select"
+          options={MODALITIES}
+          value={modality}
+          onChange={(e) => setModality(e.target.value as EdgeModality)}
+          data-testid="edge-modality-select"
+        />
 
-        <div className="sl-field">
-          <label className="sl-field-label" htmlFor="edge-precision-select">
-            Quantization
-          </label>
-          <select
-            id="edge-precision-select"
-            className="sl-select"
-            value={precision}
-            onChange={(e) => setPrecision(e.target.value as QuantizationPrecision)}
-            data-testid="edge-precision-select"
-          >
-            {PRECISIONS.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Select
+          label="Quantization"
+          id="edge-precision-select"
+          options={PRECISIONS.map((value) => ({ value, label: value }))}
+          value={precision}
+          onChange={(e) => setPrecision(e.target.value as QuantizationPrecision)}
+          data-testid="edge-precision-select"
+        />
 
         <div className="sl-field">
           <label className="sl-field-label" htmlFor="edge-drift-range">

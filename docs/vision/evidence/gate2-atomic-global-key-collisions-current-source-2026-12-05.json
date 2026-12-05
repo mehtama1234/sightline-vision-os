@@ -1,0 +1,35 @@
+{
+  "gate": 2,
+  "slice": "Atomic tenant ownership checks for SQLite run and bundle writes",
+  "recorded_at": "2026-12-05T11:12:57Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+  "source_tree_dirty": true,
+  "implementation": {
+    "run_write": "SQLite pipeline_runs uses ON CONFLICT(run_id) DO UPDATE with a tenant ownership predicate; a conflicting owner produces zero affected rows and a fail-closed error.",
+    "bundle_write": "SQLite evidence_bundles uses ON CONFLICT(bundle_sha256) DO UPDATE with a tenant ownership predicate; a conflicting owner produces zero affected rows and a fail-closed error.",
+    "transaction_safety": "Both writes and grounded-claim replacement use the same SQLite transaction. A late bundle ownership conflict rolls back the earlier run upsert, preventing partial ownership changes.",
+    "scope": "This closes a cross-process read-check/INSERT OR REPLACE race for SQLite run and bundle writes. It does not remove globally unique identifiers or cross-tenant denial-of-service risk from intentionally colliding keys."
+  },
+  "verification": {
+    "collision_regression": {
+      "command": "PYTHONPATH=/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages .venv/bin/pytest -q tests/unit/test_v2_storage_and_invariants.py -k run_identifier_and_review_idempotency_collisions_fail_closed",
+      "result": "1 passed, 14 deselected",
+      "coverage": "A second tenant cannot overwrite a globally colliding run ID or bundle digest; the original tenant's run and bundle remain readable and the rejected tenant has no run row."
+    },
+    "storage_invariants": {
+      "command": "PYTHONPATH=/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages .venv/bin/pytest -q tests/unit/test_v2_storage_and_invariants.py",
+      "result": "15 passed, 1 dependency deprecation warning"
+    },
+    "lint": {
+      "command": ".venv/bin/ruff check packages/storage/repository.py tests/unit/test_v2_storage_and_invariants.py",
+      "result": "Passed"
+    },
+    "diff": "git diff --check passed"
+  },
+  "limits": [
+    "The focused test proves collision rejection and preservation in SQLite; it is not a deterministic multi-process race stress test.",
+    "Global run IDs, bundle digests, and Meaning Review idempotency keys remain globally unique and can still be abused for denial of service by a tenant that knows another tenant's key.",
+    "Production identity remains opt-in and shared-database authorization boundaries still require deployed IAM and operational controls."
+  ]
+}

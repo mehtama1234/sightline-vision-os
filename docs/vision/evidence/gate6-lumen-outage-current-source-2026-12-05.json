@@ -1,0 +1,58 @@
+{
+  "schema_version": "gate6-outage-evidence-v1",
+  "recorded_at_utc": "2026-12-05T09:16:50Z",
+  "gate": "6-independent-composability",
+  "scope": "isolated local six-service Compose project built from current Sightline and Lumen workspaces",
+  "source": {
+    "sightline": {
+      "repository": "mehtama1234/sightline-vision-os",
+      "head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+      "working_tree_dirty": true
+    },
+    "lumen": {
+      "repository": "mehtama1234/lumen-graphics-os",
+      "head": "3d48a2d81c992d34fe869361601931e43ef1ec88",
+      "working_tree_dirty": true
+    }
+  },
+  "compose": {
+    "project": "fleet-northstar-source-20261205",
+    "images": {
+      "sightline-api": "sha256:ecff2c0a3d856725fe162d4d69c65e81699ca2f85cf1a2a70c6df019813eeed8",
+      "lumen-api": "sha256:3c70bc39b58ab1b2257771ae6f0d65024076af97a14efddd312b48b1dc69921a",
+      "sightline-web": "sha256:4a2b00f495f304c33d7da6feea533348535670c046ec0f5e5368bf0547b4a1ed",
+      "lumen-web": "sha256:66cca3184fa659725453599ee54996897c9924f7c3c9a1e38428e601c4dbafb2",
+      "studio": "sha256:fb3a3f60f4a78806dad42a574b99b8dd82dcb00e5ead5a5e0ed6e3d96df516a1"
+    },
+    "health_before_fault": "all six services healthy",
+    "seed_sha256": "acdea9ca9bbefba194e1dd8cfc89aa8177c6db4b6cc180c591cd608c613f17fe"
+  },
+  "procedure": [
+    "Start isolated Compose services and seed the deterministic capture.",
+    "Stop only the isolated lumen-api service.",
+    "Run python scripts/live_graphics_chain_smoke.py --base-url http://127.0.0.1:13000/sightline-api --expect-lumen-outage.",
+    "Restart lumen-api and run fleet-demo.sh smoke.",
+    "Remove only the isolated project containers, volumes, and network."
+  ],
+  "result": {
+    "sightline_health_before": "ok",
+    "lumen_handoff_status": 502,
+    "error_sanitized": true,
+    "sightline_health_after": "ok",
+    "lumen_restored": true,
+    "post_restore_smoke": "pass"
+  },
+  "limits": [
+    "Local mock-mode fault isolation does not prove deployed ingress behavior, TLS/mTLS, version skew compatibility, production availability, or independent release cadence.",
+    "Both source worktrees were dirty; HEADs are base revisions and image digests identify the built artifacts.",
+    "Hosted CI has not yet executed the new outage step."
+  ],
+  "preserved_state": {
+    "shared_fleet_services_running": 6,
+    "shared_fleet_api_and_database_healthchecks_healthy": 3,
+    "shared_fleet_volumes_touched": false,
+    "isolated_project_containers_volumes_network_removed": true,
+    "source_images_retained": true,
+    "free_space_after_cleanup_gb": 5.7
+  }
+}

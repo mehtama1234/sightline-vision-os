@@ -84,8 +84,8 @@ class ShieldPipeline:
             "params_hash": params_hash,
             "c2pa_verified": effective_c2pa_verified,
             "gate_status": inv7_gate.gate_status,
-            "review_status": "approved" if inv7_gate.passed else "draft_awaiting_meaning_review",
-            "claims_allowed": bool(inv7_gate.passed),
+            "review_status": "draft_awaiting_meaning_review",
+            "claims_allowed": False,
             "cvpr_trace": {
                 "pillar": "08-frontier-sensors-trust",
                 "subtheme": "learning-sub-04-adversarial-prompt-firewall",

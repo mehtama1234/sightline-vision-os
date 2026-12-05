@@ -1,0 +1,35 @@
+"""Route capability classification defaults new API paths to closed access."""
+
+from packages.core.route_security import required_route_capability
+
+
+def test_public_routes_and_preflight_are_explicit_exceptions() -> None:
+    assert required_route_capability("GET", "/v1/health") is None
+    assert required_route_capability("GET", "/v1/research/trace/spatial") is None
+    assert required_route_capability("OPTIONS", "/v1/runs") is None
+    assert required_route_capability("POST", "/v1/health") == "api:unclassified"
+
+
+def test_sensitive_routes_map_to_narrow_capabilities() -> None:
+    assert required_route_capability("POST", "/v1/assets/upload") == "assets:write"
+    assert required_route_capability("GET", "/v1/runs/run-123") == "runs:read"
+    assert (
+        required_route_capability("POST", "/v1/runs/run-123/meaning-review")
+        == "meaning_review:decide"
+    )
+    assert (
+        required_route_capability("POST", "/v1/internal/gpu/jobs/claim")
+        == "gpu:jobs:claim"
+    )
+    assert (
+        required_route_capability("GET", "/v1/internal/gpu/jobs/claim")
+        == "gpu:jobs:unclassified"
+    )
+    assert (
+        required_route_capability("", "/v1/reflex/stream", scope_type="websocket")
+        == "reflex:stream"
+    )
+
+
+def test_unknown_api_route_fails_closed() -> None:
+    assert required_route_capability("POST", "/v1/new-product/execute") == "api:unclassified"

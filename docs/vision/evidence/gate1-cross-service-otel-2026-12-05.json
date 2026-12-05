@@ -1,0 +1,296 @@
+{
+  "evidence_version": 1,
+  "collector_protocol": "OTLP/HTTP protobuf",
+  "collector_endpoint_path": "/v1/traces",
+  "source_revisions": {
+    "sightline": "bcb60a1",
+    "lumen": "3d48a2d"
+  },
+  "cases": [
+    {
+      "case": "nominal",
+      "chain_gate": "PASS",
+      "bundle_count": 9,
+      "lineage_verified": true,
+      "failed_lumen_products": [],
+      "trace_id": "03248c98190364561027a517239c2ef8",
+      "same_trace_span_count": 12,
+      "sightline_root": {
+        "service": "sightline-vision-os",
+        "name": "POST /v1/flywheel/graphics-chain",
+        "span_id": "6b9db2cb3af811fa",
+        "parent_span_id": "",
+        "attributes": {
+          "http.request.method": "POST",
+          "http.response.status_code": 200,
+          "http.route": "/v1/flywheel/graphics-chain"
+        }
+      },
+      "sightline_lumen_stage": {
+        "span_id": "8338ed502a6ddfab",
+        "parent_span_id": "6b9db2cb3af811fa",
+        "attributes": {
+          "fleet.stage": "lumen",
+          "fleet.gate.status": "PASS",
+          "fleet.outcome": "completed"
+        }
+      },
+      "lumen_child_request": {
+        "service": "lumen-graphics-os",
+        "name": "POST /v1/interop/sightline-graphics-chain",
+        "span_id": "18af59c5a04ebf31",
+        "parent_span_id": "8338ed502a6ddfab",
+        "attributes": {
+          "http.request.method": "POST",
+          "http.response.status_code": 200,
+          "http.route": "/v1/interop/sightline-graphics-chain"
+        }
+      },
+      "trace_services": [
+        "lumen-graphics-os",
+        "sightline-vision-os"
+      ]
+    },
+    {
+      "case": "surface",
+      "chain_gate": "SAFE_HOLD",
+      "bundle_count": 9,
+      "lineage_verified": true,
+      "failed_lumen_products": [
+        "surface"
+      ],
+      "trace_id": "9bbfae3d976a572d6724dd21742c8ffa",
+      "same_trace_span_count": 12,
+      "sightline_root": {
+        "service": "sightline-vision-os",
+        "name": "POST /v1/flywheel/graphics-chain",
+        "span_id": "0adbd76b3ed739e3",
+        "parent_span_id": "",
+        "attributes": {
+          "http.request.method": "POST",
+          "http.response.status_code": 200,
+          "http.route": "/v1/flywheel/graphics-chain"
+        }
+      },
+      "sightline_lumen_stage": {
+        "span_id": "ec92b8ec34f3f1d7",
+        "parent_span_id": "0adbd76b3ed739e3",
+        "attributes": {
+          "fleet.stage": "lumen",
+          "fleet.gate.status": "SAFE_HOLD",
+          "fleet.outcome": "completed"
+        }
+      },
+      "lumen_child_request": {
+        "service": "lumen-graphics-os",
+        "name": "POST /v1/interop/sightline-graphics-chain",
+        "span_id": "84d941013e7264ef",
+        "parent_span_id": "ec92b8ec34f3f1d7",
+        "attributes": {
+          "http.request.method": "POST",
+          "http.response.status_code": 200,
+          "http.route": "/v1/interop/sightline-graphics-chain"
+        }
+      },
+      "trace_services": [
+        "lumen-graphics-os",
+        "sightline-vision-os"
+      ]
+    },
+    {
+      "case": "contact",
+      "chain_gate": "SAFE_HOLD",
+      "bundle_count": 9,
+      "lineage_verified": true,
+      "failed_lumen_products": [
+        "contact"
+      ],
+      "trace_id": "1fa73aa88f3a0490a4e72aae6e1445aa",
+      "same_trace_span_count": 12,
+      "sightline_root": {
+        "service": "sightline-vision-os",
+        "name": "POST /v1/flywheel/graphics-chain",
+        "span_id": "f3d606a40c35e1af",
+        "parent_span_id": "",
+        "attributes": {
+          "http.request.method": "POST",
+          "http.response.status_code": 200,
+          "http.route": "/v1/flywheel/graphics-chain"
+        }
+      },
+      "sightline_lumen_stage": {
+        "span_id": "11bf8a3e8e4d60c9",
+        "parent_span_id": "f3d606a40c35e1af",
+        "attributes": {
+          "fleet.stage": "lumen",
+          "fleet.gate.status": "SAFE_HOLD",
+          "fleet.outcome": "completed"
+        }
+      },
+      "lumen_child_request": {
+        "service": "lumen-graphics-os",
+        "name": "POST /v1/interop/sightline-graphics-chain",
+        "span_id": "c73ec48199ec092d",
+        "parent_span_id": "11bf8a3e8e4d60c9",
+        "attributes": {
+          "http.request.method": "POST",
+          "http.response.status_code": 200,
+          "http.route": "/v1/interop/sightline-graphics-chain"
+        }
+      },
+      "trace_services": [
+        "lumen-graphics-os",
+        "sightline-vision-os"
+      ]
+    },
+    {
+      "case": "shader",
+      "chain_gate": "SAFE_HOLD",
+      "bundle_count": 9,
+      "lineage_verified": true,
+      "failed_lumen_products": [
+        "shader"
+      ],
+      "trace_id": "80f023357619f5b9a8ba1a8745afc3b4",
+      "same_trace_span_count": 12,
+      "sightline_root": {
+        "service": "sightline-vision-os",
+        "name": "POST /v1/flywheel/graphics-chain",
+        "span_id": "99c687fcde9ac6f5",
+        "parent_span_id": "",
+        "attributes": {
+          "http.request.method": "POST",
+          "http.response.status_code": 200,
+          "http.route": "/v1/flywheel/graphics-chain"
+        }
+      },
+      "sightline_lumen_stage": {
+        "span_id": "e903d1693b970d97",
+        "parent_span_id": "99c687fcde9ac6f5",
+        "attributes": {
+          "fleet.stage": "lumen",
+          "fleet.gate.status": "SAFE_HOLD",
+          "fleet.outcome": "completed"
+        }
+      },
+      "lumen_child_request": {
+        "service": "lumen-graphics-os",
+        "name": "POST /v1/interop/sightline-graphics-chain",
+        "span_id": "7bfea43a1d1a5f21",
+        "parent_span_id": "e903d1693b970d97",
+        "attributes": {
+          "http.request.method": "POST",
+          "http.response.status_code": 200,
+          "http.route": "/v1/interop/sightline-graphics-chain"
+        }
+      },
+      "trace_services": [
+        "lumen-graphics-os",
+        "sightline-vision-os"
+      ]
+    },
+    {
+      "case": "motion",
+      "chain_gate": "SAFE_HOLD",
+      "bundle_count": 9,
+      "lineage_verified": true,
+      "failed_lumen_products": [
+        "motion"
+      ],
+      "trace_id": "eb3c16f86631a679f5b59149dd8c61ab",
+      "same_trace_span_count": 12,
+      "sightline_root": {
+        "service": "sightline-vision-os",
+        "name": "POST /v1/flywheel/graphics-chain",
+        "span_id": "45c925a1b5d23cd5",
+        "parent_span_id": "",
+        "attributes": {
+          "http.request.method": "POST",
+          "http.response.status_code": 200,
+          "http.route": "/v1/flywheel/graphics-chain"
+        }
+      },
+      "sightline_lumen_stage": {
+        "span_id": "e6d9a9c043c6b204",
+        "parent_span_id": "45c925a1b5d23cd5",
+        "attributes": {
+          "fleet.stage": "lumen",
+          "fleet.gate.status": "SAFE_HOLD",
+          "fleet.outcome": "completed"
+        }
+      },
+      "lumen_child_request": {
+        "service": "lumen-graphics-os",
+        "name": "POST /v1/interop/sightline-graphics-chain",
+        "span_id": "d96beee4cd9d59d0",
+        "parent_span_id": "e6d9a9c043c6b204",
+        "attributes": {
+          "http.request.method": "POST",
+          "http.response.status_code": 200,
+          "http.route": "/v1/interop/sightline-graphics-chain"
+        }
+      },
+      "trace_services": [
+        "lumen-graphics-os",
+        "sightline-vision-os"
+      ]
+    },
+    {
+      "case": "twin",
+      "chain_gate": "SAFE_HOLD",
+      "bundle_count": 9,
+      "lineage_verified": true,
+      "failed_lumen_products": [
+        "twin"
+      ],
+      "trace_id": "6ac097650aed6ba001e671f0df3fc6f1",
+      "same_trace_span_count": 12,
+      "sightline_root": {
+        "service": "sightline-vision-os",
+        "name": "POST /v1/flywheel/graphics-chain",
+        "span_id": "22ae78939fb4073c",
+        "parent_span_id": "",
+        "attributes": {
+          "http.request.method": "POST",
+          "http.response.status_code": 200,
+          "http.route": "/v1/flywheel/graphics-chain"
+        }
+      },
+      "sightline_lumen_stage": {
+        "span_id": "6e1448b3105a7b33",
+        "parent_span_id": "22ae78939fb4073c",
+        "attributes": {
+          "fleet.stage": "lumen",
+          "fleet.gate.status": "SAFE_HOLD",
+          "fleet.outcome": "completed"
+        }
+      },
+      "lumen_child_request": {
+        "service": "lumen-graphics-os",
+        "name": "POST /v1/interop/sightline-graphics-chain",
+        "span_id": "d2adf66b97d8eab9",
+        "parent_span_id": "6e1448b3105a7b33",
+        "attributes": {
+          "http.request.method": "POST",
+          "http.response.status_code": 200,
+          "http.route": "/v1/interop/sightline-graphics-chain"
+        }
+      },
+      "trace_services": [
+        "lumen-graphics-os",
+        "sightline-vision-os"
+      ]
+    }
+  ],
+  "limits": "Local mock workers, isolated SQLite/CAS, and temporary collector; not Compose, production collector availability, or production latency/load evidence.",
+  "execution": {
+    "date": "2026-12-05",
+    "sightline_revision": "bcb60a1 with existing uncommitted worktree changes",
+    "lumen_revision": "3d48a2d with existing uncommitted worktree changes",
+    "worker_mode": "mock",
+    "databases": "separate temporary SQLite files per run",
+    "cas": "separate temporary CAS directories per run",
+    "collector": "local temporary OTLP/HTTP protobuf receiver",
+    "collector_payload_policy": "retained evidence contains only resource service names, span IDs/parent IDs, fixed route templates, status, and bounded fleet stage/outcome attributes; no request body, headers, prompts, query values, or media digests"
+  }
+}

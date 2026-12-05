@@ -1,0 +1,50 @@
+{
+  "gate": 3,
+  "slice": "Isolated PostgreSQL and S3-compatible evidence restore drill",
+  "recorded_at": "2026-12-05T11:49:35Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+  "source_tree_dirty": true,
+  "reproducible_harness": "scripts/fleet-postgres-s3-recovery-drill.py",
+  "execution": {
+    "command": "PYTHONPATH=/workspace/sightline-vision-os:/dev/shm/sightline-recovery-deps:/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages .venv/bin/python scripts/fleet-postgres-s3-recovery-drill.py",
+    "result": "Passed with the signed manifest, artifact digest checks, and tamper checks enabled.",
+    "postgres_image": "pgvector/pgvector@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f",
+    "postgres_version": "16.x pgvector image",
+    "s3_compatibility_service": "Moto 5.2.6 in-process HTTP server",
+    "python_adapters": {
+      "boto3": "1.44.19",
+      "psycopg": "3.3.9"
+    },
+    "snapshot_procedure": "After uploading one asset, creating a Verify bundle and grounded claims, and appending an authenticated Meaning Review receipt, the API writer was stopped. The harness pg_dumped the database and copied the S3 CAS object with metadata into a separate bucket. It restored the dump into a second database and pointed a new API app at the restore database and bucket.",
+    "signed_manifest": {
+      "algorithm": "Ed25519",
+      "trust_scope": "Ephemeral key generated in process and held separately from the manifest only for this local rehearsal; not a production trust root or independent audit signature.",
+      "payload": "Canonical manifest binds UTC creation time, repository HEAD and dirty bit, pgvector image digest, PostgreSQL dump filename and SHA-256, backup bucket, all object keys/sizes/SHA-256 values, and Evidence Bundle SHA-256 anchor.",
+      "manifest_sha256": "34ee7efc58815383df8e8e3b2fe512dc42ca7e8e100f5d58ffb02d2fc7c0285c",
+      "database_dump_sha256": "a82cb1b1879b97eda662d37125c108de149dc4f6592706294c7e14254eb102d2",
+      "postgres_schema_ddl_sha256": "e08d1e2168724d2d93390a4d3550f16ec6772e540dd23f53a152bd28ebad937a",
+      "tamper_checks": "Valid signature and database/object digests verified before restore. Changing a signed manifest field invalidated Ed25519 verification; changing the database dump invalidated its recorded digest."
+    },
+    "restored_result": "The restored app returned the asset bytes, the original Evidence Bundle digest, grounded claim rows, and the append-only review receipt through run-detail retrieval.",
+    "corruption_check": "A separate bucket containing mismatched bytes for the same object key was rejected by the CAS SHA-256 check.",
+    "manifest_contract": {
+      "path": "specs/contracts/backup-manifest.schema.json",
+      "schema_sha256": "0dd758d5f68a3d70a98c0baa3291aaa3df9bf375d005c7d398ababb28f13c527",
+      "test": "tests/unit/test_recovery_manifest_contract.py",
+      "result": "6 passed, 1 dependency deprecation warning",
+      "coverage": "Checks the draft 2020-12 schema, accepts a full canonical envelope with RFC 3339 timestamp shape, and rejects missing signature, malformed dump digest, unknown manifest version, malformed revision, and malformed timestamp. The recovery harness validates generated manifests against the same contract before verifying signatures and artifact hashes."
+    },
+    "cleanup": "The script removed its tmpfs-backed PostgreSQL container and dump directory. The temporary Moto dependency target was removed after execution. All six shared fleet containers remained running and healthy."
+  },
+  "quality_checks": {
+    "ruff": "Passed for scripts/fleet-postgres-s3-recovery-drill.py.",
+    "format": "Ruff format check passed.",
+    "diff": "git diff --check passed."
+  },
+  "limits": [
+    "Moto exercises the S3 API contract but is not evidence from AWS, R2, or a managed object store.",
+    "The harness captures after writes stop; it does not demonstrate provider-native atomic snapshots or simultaneous snapshot tokens across Postgres and object storage.",
+    "Object versioning, retention/legal hold, production IAM, encryption-key recovery, independent manifest signing/retention, and measured RTO/RPO remain open."
+  ]
+}

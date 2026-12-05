@@ -16,7 +16,8 @@
     "lab_receipt": "labs/lab06_embodied_vision_action.py"
   },
   "metrics": {
-    "loop_hz": 50.0,
+    "target_loop_hz": 50.0,
+    "telemetry_timing": "deterministic_model_steps",
     "budget_system1_ms": 20.0,
     "budget_system2_ms": 200.0,
     "safe_hold_triggered": true
@@ -53,5 +54,5 @@
       "interlock_reason": "system2_latency_exceeded_200ms"
     }
   ],
-  "bundle_sha256": "7ffe9f1838fbcbbe10be41ccc95349ee7a68ba711dab07dcf95e20d473794507"
+  "bundle_sha256": "bdffd692db9a658be9811adae8a9e5b19609cffc8f394620724786ce58de99c8"
 }

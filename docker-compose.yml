@@ -25,8 +25,28 @@ services:
       SIGHTLINE_WORKER_MODE: mock
       SIGHTLINE_DATABASE_URL: postgresql://fleet:local-dev-only@postgres:5432/sightline
       SIGHTLINE_CAS_DIR: /data/cas
+      SIGHTLINE_CAS_BACKEND: ${SIGHTLINE_CAS_BACKEND:-local}
+      SIGHTLINE_S3_BUCKET: ${SIGHTLINE_S3_BUCKET:-}
+      SIGHTLINE_S3_PREFIX: ${SIGHTLINE_S3_PREFIX:-sightline-cas}
+      SIGHTLINE_S3_ENDPOINT_URL: ${SIGHTLINE_S3_ENDPOINT_URL:-}
+      SIGHTLINE_S3_REGION: ${SIGHTLINE_S3_REGION:-}
       LUMEN_GRAPHICS_API_URL: http://lumen-api:8000
-      LUMEN_INTEROP_TOKEN: ${LUMEN_INTEROP_TOKEN:-local-fleet-demo-token-change-before-deploy}
+      SIGHTLINE_TO_LUMEN_INTEROP_TOKEN: ${SIGHTLINE_TO_LUMEN_INTEROP_TOKEN:-${LUMEN_INTEROP_TOKEN:-local-fleet-demo-token-change-before-deploy}}
+      SIGHTLINE_IMAGE_ADAPTER_TOKEN: ${SIGHTLINE_IMAGE_ADAPTER_TOKEN:-}
+      SIGHTLINE_IMAGE_ADAPTER_PREVIOUS_TOKENS: ${SIGHTLINE_IMAGE_ADAPTER_PREVIOUS_TOKENS:-}
+      SIGHTLINE_ENFORCE_SCOPED_CREDENTIALS: ${SIGHTLINE_ENFORCE_SCOPED_CREDENTIALS:-false}
+      SIGHTLINE_ENFORCE_ROUTE_AUTH: ${SIGHTLINE_ENFORCE_ROUTE_AUTH:-false}
+      SIGHTLINE_API_ACCESS_TOKEN: ${SIGHTLINE_API_ACCESS_TOKEN:-}
+      SIGHTLINE_API_SERVICE_PRINCIPALS: "${SIGHTLINE_API_SERVICE_PRINCIPALS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: sightline-vision-os
+      SIGHTLINE_MEANING_REVIEW_TOKEN: ${SIGHTLINE_MEANING_REVIEW_TOKEN:-}
+      SIGHTLINE_MEANING_REVIEW_PREVIOUS_TOKENS: ${SIGHTLINE_MEANING_REVIEW_PREVIOUS_TOKENS:-}
+      SIGHTLINE_MEANING_REVIEWER_ID: ${SIGHTLINE_MEANING_REVIEWER_ID:-}
+      SIGHTLINE_MEANING_REVIEW_CREDENTIALS: ${SIGHTLINE_MEANING_REVIEW_CREDENTIALS:-}
+      SIGHTLINE_GPU_SERVICE_CREDENTIALS: ${SIGHTLINE_GPU_SERVICE_CREDENTIALS:-}
+      SIGHTLINE_GPU_TENANT_BUDGETS: ${SIGHTLINE_GPU_TENANT_BUDGETS:-}
+      SIGHTLINE_GPU_RATE_CARD: ${SIGHTLINE_GPU_RATE_CARD:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -47,10 +67,28 @@ services:
     environment:
       LUMEN_WORKER_MODE: mock
       LUMEN_INTEROP_TOKEN: ${LUMEN_INTEROP_TOKEN:-local-fleet-demo-token-change-before-deploy}
+      LUMEN_INTEROP_PREVIOUS_TOKENS: ${LUMEN_INTEROP_PREVIOUS_TOKENS:-}
+      LUMEN_INTEROP_PRINCIPAL_ID: ${LUMEN_INTEROP_PRINCIPAL_ID:-sightline-graphics-service}
+      LUMEN_EVIDENCE_READ_TOKEN: ${LUMEN_EVIDENCE_READ_TOKEN:-}
+      LUMEN_EVIDENCE_READ_PREVIOUS_TOKENS: ${LUMEN_EVIDENCE_READ_PREVIOUS_TOKENS:-}
+      LUMEN_ASSET_READ_TOKEN: ${LUMEN_ASSET_READ_TOKEN:-}
+      LUMEN_ASSET_READ_PREVIOUS_TOKENS: ${LUMEN_ASSET_READ_PREVIOUS_TOKENS:-}
+      LUMEN_ENFORCE_SCOPED_CREDENTIALS: ${LUMEN_ENFORCE_SCOPED_CREDENTIALS:-false}
+      LUMEN_TEST_GATE_FAULT: ${LUMEN_TEST_GATE_FAULT:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: lumen-graphics-os
       LUMEN_DATABASE_URL: postgresql://fleet:local-dev-only@postgres:5432/sightline
+      LUMEN_CAS_DIR: /data/cas
+      LUMEN_CAS_BACKEND: ${LUMEN_CAS_BACKEND:-local}
+      LUMEN_S3_BUCKET: ${LUMEN_S3_BUCKET:-}
+      LUMEN_S3_PREFIX: ${LUMEN_S3_PREFIX:-lumen-cas}
+      LUMEN_S3_ENDPOINT_URL: ${LUMEN_S3_ENDPOINT_URL:-}
+      LUMEN_S3_REGION: ${LUMEN_S3_REGION:-}
     depends_on:
       postgres:
         condition: service_healthy
+    volumes:
+      - lumen-cas:/data/cas
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=2)"]
       interval: 5s
@@ -86,7 +124,7 @@ services:
       context: .
       dockerfile: docker/studio.Dockerfile
     ports:
-      - "3000:80"
+      - "${FLEET_STUDIO_PORT:-3000}:80"
     depends_on:
       sightline-web:
         condition: service_started
@@ -105,6 +143,7 @@ services:
 volumes:
   postgres-data:
   sightline-cas:
+  lumen-cas:
 
 secrets:
   proxy_ca:

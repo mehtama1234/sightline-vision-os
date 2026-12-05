@@ -71,6 +71,13 @@ class SpatialPipeline:
             contract_errors.append(
                 "calibration_expired: recalibration is required before metric certification"
             )
+        elif contract.contract_version == "fleet-spatial-v2":
+            if contract.pixel_grid_provenance is None:
+                contract_errors.append("pixel_grid_provenance_missing")
+            elif contract.pixel_grid_provenance.grid_asset_sha256 != request.asset_sha256:
+                contract_errors.append("pixel_grid_asset_digest_mismatch")
+        elif contract.source_asset_sha256 != request.asset_sha256:
+            contract_errors.append("source_asset_digest_mismatch")
         gate_details = {
             **metric_gate.details,
             "coordinate_contract_present": contract is not None,
@@ -79,6 +86,14 @@ class SpatialPipeline:
             "task_frame_id": contract.task_frame_id if contract else None,
             "meters_per_unit": contract.meters_per_unit if contract else None,
             "calibration_id": contract.calibration_id if contract else None,
+            "calibration_evidence_sha256": (
+                contract.calibration_evidence_sha256 if contract else None
+            ),
+            "pixel_grid_transform_sha256": (
+                contract.pixel_grid_provenance.grid_to_capture_pixel.sha256
+                if contract and contract.pixel_grid_provenance
+                else None
+            ),
         }
         if contract_errors:
             spatial_gate = GateEvaluation(
@@ -124,7 +139,7 @@ class SpatialPipeline:
             "segments": perc_out["segments"],
         }
         if contract is not None:
-            bundle_doc["spatial_contract"] = contract.model_dump(mode="json")
+            bundle_doc["spatial_contract"] = contract.model_dump(mode="json", exclude_none=True)
         evidence_bundle = build_evidence_bundle(bundle_doc)
         inv1_gate = evaluate_invariant_1(evidence_bundle)
 

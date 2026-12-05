@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Button, TextField } from '@mehtama1234/signal-desk-ui';
 import { ControlGraphStage } from '@mehtama1234/signal-desk-ui/vision';
 import { generateStudio } from '../api/client';
 import type { AttentionMode } from '../api/types';
@@ -54,57 +55,56 @@ export const StudioPage: React.FC = () => {
         <div className="sl-field">
           <span className="sl-field-label">Sampling Steps</span>
           <div className="sl-btn-group">
-            <button
+            <Button
               type="button"
-              className={`sd-btn ${steps === 4 ? 'sl-btn-active' : ''}`}
+              variant={steps === 4 ? 'primary' : 'secondary'}
+              aria-pressed={steps === 4}
               onClick={() => setSteps(4)}
               data-testid="studio-steps-4"
             >
               4-Step Rectified Flow
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className={`sd-btn ${steps === 50 ? 'sl-btn-active' : ''}`}
+              variant={steps === 50 ? 'primary' : 'secondary'}
+              aria-pressed={steps === 50}
               onClick={() => setSteps(50)}
               data-testid="studio-steps-50"
             >
               50-Step Legacy DDPM
-            </button>
+            </Button>
           </div>
         </div>
 
         <div className="sl-field">
           <span className="sl-field-label">Attention Architecture</span>
           <div className="sl-btn-group">
-            <button
+            <Button
               type="button"
-              className={`sd-btn ${
-                attentionMode === 'attention_surgery_hybrid' ? 'sl-btn-active' : ''
-              }`}
+              variant={attentionMode === 'attention_surgery_hybrid' ? 'primary' : 'secondary'}
+              aria-pressed={attentionMode === 'attention_surgery_hybrid'}
               onClick={() => setAttentionMode('attention_surgery_hybrid')}
               data-testid="studio-attn-hybrid"
             >
               Attention Surgery Hybrid
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className={`sd-btn ${attentionMode === 'full_quadratic' ? 'sl-btn-active' : ''}`}
+              variant={attentionMode === 'full_quadratic' ? 'primary' : 'secondary'}
+              aria-pressed={attentionMode === 'full_quadratic'}
               onClick={() => setAttentionMode('full_quadratic')}
               data-testid="studio-attn-quadratic"
             >
               Full Quadratic
-            </button>
+            </Button>
           </div>
         </div>
 
         <div className="sl-field sl-field--grow">
-          <label className="sl-field-label" htmlFor="studio-prompt-input">
-            Control Graph Prompt
-          </label>
-          <input
+          <TextField
+            label="Control Graph Prompt"
             id="studio-prompt-input"
             type="text"
-            className="sl-input"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             data-testid="studio-prompt-input"
