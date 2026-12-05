@@ -277,6 +277,20 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     assert (
         event["review_receipt_sha256"] == review_response.json()["review_receipt"]["receipt_sha256"]
     )
+    conflicting_policy_revision = client.post(
+        "/v2/learning/consents",
+        json={
+            **grant_request,
+            "consent_id": "api-policy-revision-conflict-001",
+            "data_handling_policy": {
+                **grant_request["data_handling_policy"],
+                "retention_days": 180,
+            },
+        },
+        headers={**grant_headers, "Idempotency-Key": "policy-revision-conflict-0001"},
+    )
+    assert conflicting_policy_revision.status_code == 409
+    assert "policy revision was reused" in conflicting_policy_revision.json()["detail"]
 
     with monkeypatch.context() as stale_source:
         stale_source.setattr(application.state.asset_store, "get", stale_asset_record)

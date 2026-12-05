@@ -108,6 +108,26 @@ BEGIN
     SELECT RAISE(ABORT, 'learning_consent_events is append-only');
 END;
 
+CREATE TABLE IF NOT EXISTS learning_data_handling_policies (
+    tenant_principal_id TEXT NOT NULL,
+    policy_revision TEXT NOT NULL,
+    policy_sha256 TEXT NOT NULL,
+    policy_json TEXT NOT NULL,
+    PRIMARY KEY (tenant_principal_id, policy_revision)
+);
+
+CREATE TRIGGER IF NOT EXISTS learning_data_handling_policies_reject_update
+BEFORE UPDATE ON learning_data_handling_policies
+BEGIN
+    SELECT RAISE(ABORT, 'learning_data_handling_policies is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS learning_data_handling_policies_reject_delete
+BEFORE DELETE ON learning_data_handling_policies
+BEGIN
+    SELECT RAISE(ABORT, 'learning_data_handling_policies is append-only');
+END;
+
 CREATE TABLE IF NOT EXISTS learning_dataset_revisions (
     tenant_principal_id TEXT NOT NULL,
     dataset_id TEXT NOT NULL,
@@ -349,6 +369,26 @@ DROP TRIGGER IF EXISTS learning_consent_events_reject_mutation ON learning_conse
 CREATE TRIGGER learning_consent_events_reject_mutation
 BEFORE UPDATE OR DELETE ON learning_consent_events
 FOR EACH ROW EXECUTE FUNCTION reject_learning_consent_event_mutation();
+
+CREATE TABLE IF NOT EXISTS learning_data_handling_policies (
+    tenant_principal_id TEXT NOT NULL,
+    policy_revision TEXT NOT NULL,
+    policy_sha256 CHAR(64) NOT NULL,
+    policy_json JSONB NOT NULL,
+    PRIMARY KEY (tenant_principal_id, policy_revision)
+);
+
+CREATE OR REPLACE FUNCTION reject_learning_data_handling_policy_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'learning_data_handling_policies is append-only';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS learning_data_handling_policies_reject_mutation ON learning_data_handling_policies;
+CREATE TRIGGER learning_data_handling_policies_reject_mutation
+BEFORE UPDATE OR DELETE ON learning_data_handling_policies
+FOR EACH ROW EXECUTE FUNCTION reject_learning_data_handling_policy_mutation();
 
 CREATE TABLE IF NOT EXISTS learning_dataset_revisions (
     tenant_principal_id TEXT NOT NULL,

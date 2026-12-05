@@ -1,0 +1,26 @@
+{
+  "gate": 5,
+  "slice": "Tenant-scoped immutable learning policy revision registry",
+  "recorded_at": "2026-12-05T14:36:19Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "469a9fd22a343359bb029f4642ec7a19647ef2f5",
+  "source_tree_dirty": true,
+  "verification": {
+    "registry": "SQLite and PostgreSQL now store canonical policy snapshots under (tenant_principal_id, policy_revision); exact replays are idempotent, cross-tenant revision strings are independent, and altered content under an existing tenant revision returns a conflict.",
+    "immutability": "Both schemas reject policy row UPDATE and DELETE. Existing consent/dataset/evidence rows are not rewritten.",
+    "v2_grants": "Validated v2 grant policy snapshots are registered before grant persistence; idempotent grant replay also ensures the prior policy snapshot is registered. Registry conflicts return HTTP 409.",
+    "focused_tests": "Consent storage and v2 API integration tests: 6 passed, including idempotency, tenant scope, immutable row trigger, and changed-policy revision conflict.",
+    "full_tests": "tests/ and specs/acceptance/: 218 passed, 6 skipped.",
+    "ruff": "Ruff check on all changed Python files passed.",
+    "mypy": "Mypy on packages/storage/repository.py and apps/api/main.py passed.",
+    "recovery": "PostgreSQL 16 + Moto S3 recovery drill passed after registry wiring; restored one object, bundle, review, consent tip, dataset revision, and evaluation. Corrupt object failed closed and modified signed-manifest payload was rejected.",
+    "shared_fleet": "All six pre-existing Compose containers remained up; the three API/Postgres services reported healthy.",
+    "evidence_catalog": "Before adding this artifact, the evidence catalog validated 38 artifacts across all seven release gates.",
+    "postgres_regression": "Added an opt-in PostgreSQL integration assertion for idempotent registration, changed-content rejection, and the append-only trigger. The existing integration suite skips when SIGHTLINE_TEST_POSTGRES_URL is unset; the recovery drill independently exercised the v2 grant against PostgreSQL."
+  },
+  "limits": [
+    "This evidence describes dirty local source based on the stated repository head; the new source has not yet passed a clean-clone or hosted CI run.",
+    "The registry makes policy declarations immutable but does not prove that redaction or differential privacy ran.",
+    "Expiry scheduling, deletion and legal hold, trusted training runner, model promotion/rollback, forgetting, and managed-provider retention remain open."
+  ]
+}

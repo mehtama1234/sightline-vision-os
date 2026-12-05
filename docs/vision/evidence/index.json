@@ -122,6 +122,11 @@
       "sha256": "431fe6612b3a45599a97407fa943b0bf2abcd36c160448582029134db8c56208"
     },
     {
+      "path": "docs/vision/evidence/gate5-immutable-policy-revision-registry-2026-12-05.json",
+      "gate": 5,
+      "sha256": "7e951e3287634c6940175e9d832ae60202e8f0649a2ae3024d1cfb102dcf446a"
+    },
+    {
       "path": "docs/vision/evidence/gate5-learning-consent-contract-current-source-2026-12-05.json",
       "gate": 5,
       "sha256": "a6392b2c1cfea16d480238603f473d401e9ec2e3ed0fb779d9a8f8b800018318"

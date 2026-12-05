@@ -10,6 +10,7 @@ import pytest
 
 from packages.core.learning_consent import (
     learning_consent_event_sha256,
+    learning_data_handling_policy_sha256,
     verify_learning_consent_history,
 )
 from packages.core.learning_dataset import (
@@ -83,6 +84,38 @@ def test_postgres_consent_events_are_tenant_scoped_and_append_only() -> None:
             == []
         )
 
+        policy: dict[str, object] = {
+            "schema_version": "learning-data-handling-policy.v1",
+            "tenant_principal_id": "tenant-postgres-consent",
+            "controller_principal_id": "tenant-data-controller",
+            "policy_revision": "policy-postgres-v1",
+            "legal_basis_reference": "controller-record:postgres-test",
+            "allowed_use_scopes": ["calibration"],
+            "source_categories": ["source_image", "grounded_claim"],
+            "retention_anchor": "asset_registered_at",
+            "retention_days": 90,
+            "expiry_action": "block_future_learning_use",
+            "redaction_profile_sha256": "c" * 64,
+            "differential_privacy_profile_sha256": "d" * 64,
+            "policy_sha256": "0" * 64,
+        }
+        policy["policy_sha256"] = learning_data_handling_policy_sha256(policy)
+        assert repository.register_learning_data_handling_policy(
+            policy, tenant_principal_id="tenant-postgres-consent"
+        ) == (policy, False)
+        assert repository.register_learning_data_handling_policy(
+            policy, tenant_principal_id="tenant-postgres-consent"
+        ) == (policy, True)
+        conflicting_policy = {**policy, "retention_days": 180, "policy_sha256": "0" * 64}
+        conflicting_policy["policy_sha256"] = learning_data_handling_policy_sha256(
+            conflicting_policy
+        )
+        with pytest.raises(ValueError, match="reused with different content"):
+            repository.register_learning_data_handling_policy(
+                conflicting_policy,
+                tenant_principal_id="tenant-postgres-consent",
+            )
+
         revoke = _event(consent_id, "event-revoke", 2, "revoke", str(grant["event_sha256"]))
         repository.append_learning_consent_event(
             revoke, tenant_principal_id="tenant-postgres-consent"
@@ -97,6 +130,12 @@ def test_postgres_consent_events_are_tenant_scoped_and_append_only() -> None:
             repository._ensure_connection().execute(
                 "UPDATE learning_consent_events SET event_json = '{}'::jsonb WHERE consent_id = %s",
                 (consent_id,),
+            )
+        repository._ensure_connection().rollback()
+        with pytest.raises(psycopg.errors.RaiseException, match="append-only"):
+            repository._ensure_connection().execute(
+                "DELETE FROM learning_data_handling_policies WHERE tenant_principal_id = %s",
+                ("tenant-postgres-consent",),
             )
         repository._ensure_connection().rollback()
     finally:

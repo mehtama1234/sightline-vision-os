@@ -16,6 +16,7 @@ from packages.core.crypto import compute_params_hash
 from packages.core.learning_consent import (
     learning_consent_history_state,
     validate_learning_consent_append,
+    verify_learning_data_handling_policy,
 )
 from packages.core.learning_dataset import (
     validate_learning_dataset_append,
@@ -112,6 +113,30 @@ def _learning_evaluation_result_from_row(row: Any) -> dict[str, Any]:
     if not verify_learning_evaluation_result(result):
         raise ValueError("Stored learning evaluation result failed verification.")
     return result
+
+
+def _validate_learning_policy_registration(
+    policy: dict[str, Any], *, tenant_principal_id: str
+) -> None:
+    if policy.get("tenant_principal_id") != tenant_principal_id:
+        raise ValueError("Learning policy tenant does not match the authenticated tenant.")
+    scopes = policy.get("allowed_use_scopes")
+    controller = policy.get("controller_principal_id")
+    revision = policy.get("policy_revision")
+    if (
+        not isinstance(scopes, list)
+        or not scopes
+        or not isinstance(controller, str)
+        or not isinstance(revision, str)
+        or not verify_learning_data_handling_policy(
+            policy,
+            tenant_principal_id=tenant_principal_id,
+            controller_principal_id=controller,
+            policy_revision=revision,
+            use_scope=str(scopes[0]),
+        )
+    ):
+        raise ValueError("Learning data-handling policy failed validation.")
 
 
 def resolve_database_url(explicit_url: str | None = None) -> str:
@@ -234,6 +259,15 @@ class StorageRepository(ABC):
         self, consent_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
     ) -> list[dict[str, Any]]:
         """Return and verify one tenant's grant/revocation chain."""
+
+    @abstractmethod
+    def register_learning_data_handling_policy(
+        self,
+        policy: dict[str, Any],
+        *,
+        tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID,
+    ) -> tuple[dict[str, Any], bool]:
+        """Register an immutable tenant policy revision and return `(policy, replayed)`."""
 
     @abstractmethod
     def append_learning_dataset_revision(
@@ -870,6 +904,35 @@ class SqliteRepository(StorageRepository):
                 )
                 self._conn.commit()
                 return event, False
+            except Exception:
+                self._conn.rollback()
+                raise
+
+    def register_learning_data_handling_policy(
+        self, policy: dict[str, Any], *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> tuple[dict[str, Any], bool]:
+        _validate_learning_policy_registration(policy, tenant_principal_id=tenant_principal_id)
+        revision = str(policy["policy_revision"])
+        digest = str(policy["policy_sha256"])
+        encoded = json.dumps(policy, sort_keys=True, separators=(",", ":"))
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._conn.execute(
+                    "SELECT policy_sha256, policy_json FROM learning_data_handling_policies WHERE tenant_principal_id = ? AND policy_revision = ?",
+                    (tenant_principal_id, revision),
+                ).fetchone()
+                if row is not None:
+                    if row["policy_sha256"] != digest or json.loads(row["policy_json"]) != policy:
+                        raise ValueError("Learning policy revision was reused with different content.")
+                    self._conn.commit()
+                    return policy, True
+                self._conn.execute(
+                    "INSERT INTO learning_data_handling_policies (tenant_principal_id, policy_revision, policy_sha256, policy_json) VALUES (?, ?, ?, ?)",
+                    (tenant_principal_id, revision, digest, encoded),
+                )
+                self._conn.commit()
+                return policy, False
             except Exception:
                 self._conn.rollback()
                 raise
@@ -1642,6 +1705,41 @@ class PostgresRepository(StorageRepository):
                         raise ValueError("Learning consent event conflicts with an existing sequence entry.")
                     conn.commit()
                     return event, False
+            except Exception:
+                conn.rollback()
+                raise
+
+    def register_learning_data_handling_policy(
+        self, policy: dict[str, Any], *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> tuple[dict[str, Any], bool]:
+        _validate_learning_policy_registration(policy, tenant_principal_id=tenant_principal_id)
+        revision = str(policy["policy_revision"])
+        digest = str(policy["policy_sha256"])
+        conn = self._ensure_connection()
+        encoded = json.dumps(policy, sort_keys=True, separators=(",", ":"))
+        with self._lock:
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                        (f"learning-policy:{tenant_principal_id}:{revision}",),
+                    )
+                    cur.execute(
+                        "SELECT policy_sha256, policy_json FROM learning_data_handling_policies WHERE tenant_principal_id = %s AND policy_revision = %s",
+                        (tenant_principal_id, revision),
+                    )
+                    row = cur.fetchone()
+                    if row is not None:
+                        if row["policy_sha256"] != digest or row["policy_json"] != policy:
+                            raise ValueError("Learning policy revision was reused with different content.")
+                        conn.commit()
+                        return policy, True
+                    cur.execute(
+                        "INSERT INTO learning_data_handling_policies (tenant_principal_id, policy_revision, policy_sha256, policy_json) VALUES (%s, %s, %s, %s)",
+                        (tenant_principal_id, revision, digest, encoded),
+                    )
+                    conn.commit()
+                    return policy, False
             except Exception:
                 conn.rollback()
                 raise

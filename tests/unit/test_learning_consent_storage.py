@@ -11,6 +11,7 @@ import pytest
 
 from packages.core.learning_consent import (
     learning_consent_event_sha256,
+    learning_data_handling_policy_sha256,
     verify_learning_consent_history,
 )
 from packages.storage.repository import SqliteRepository
@@ -41,6 +42,51 @@ def _event(index: int, event_type: str, previous_digest: str | None = None) -> d
 
 def _repository(tmp_path: Path) -> SqliteRepository:
     return SqliteRepository(f"sqlite:///{tmp_path / 'learning-consent.sqlite'}")
+
+
+def _policy(tenant: str, *, revision: str = "policy-1", retention_days: int = 90) -> dict[str, Any]:
+    policy: dict[str, Any] = {
+        "schema_version": "learning-data-handling-policy.v1",
+        "tenant_principal_id": tenant,
+        "controller_principal_id": f"{tenant}-controller",
+        "policy_revision": revision,
+        "legal_basis_reference": "controller-record:unit-test",
+        "allowed_use_scopes": ["calibration"],
+        "source_categories": ["source_image", "grounded_claim"],
+        "retention_anchor": "asset_registered_at",
+        "retention_days": retention_days,
+        "expiry_action": "block_future_learning_use",
+        "redaction_profile_sha256": "c" * 64,
+        "differential_privacy_profile_sha256": "d" * 64,
+        "policy_sha256": "0" * 64,
+    }
+    policy["policy_sha256"] = learning_data_handling_policy_sha256(policy)
+    return policy
+
+
+def test_sqlite_policy_revision_registry_is_immutable_idempotent_and_tenant_scoped(tmp_path: Path) -> None:
+    repository = _repository(tmp_path)
+    first = _policy("tenant-storage-a")
+    assert repository.register_learning_data_handling_policy(
+        first, tenant_principal_id="tenant-storage-a"
+    ) == (first, False)
+    assert repository.register_learning_data_handling_policy(
+        first, tenant_principal_id="tenant-storage-a"
+    ) == (first, True)
+    assert repository.register_learning_data_handling_policy(
+        _policy("tenant-storage-b"), tenant_principal_id="tenant-storage-b"
+    ) == (_policy("tenant-storage-b"), False)
+    with pytest.raises(ValueError, match="reused with different content"):
+        repository.register_learning_data_handling_policy(
+            _policy("tenant-storage-a", retention_days=180),
+            tenant_principal_id="tenant-storage-a",
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        repository._conn.execute(
+            "UPDATE learning_data_handling_policies SET policy_sha256 = ? WHERE tenant_principal_id = ?",
+            ("0" * 64, "tenant-storage-a"),
+        )
+    repository.close()
 
 
 def test_sqlite_persists_grant_revoke_and_tenant_scoped_reads(tmp_path: Path) -> None:

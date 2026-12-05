@@ -1455,6 +1455,12 @@ def create_app(
             if replay is not None and all(
                 replay.get(key) == value for key, value in expected_grant.items()
             ):
+                try:
+                    storage.register_learning_data_handling_policy(
+                        policy, tenant_principal_id=tenant_principal_id
+                    )
+                except ValueError as exc:
+                    raise HTTPException(status_code=409, detail=str(exc)) from exc
                 return {"event": replay, "idempotent_replay": True}
             raise HTTPException(status_code=409, detail="Consent ID already has a different event history.")
 
@@ -1490,6 +1496,12 @@ def create_app(
                 status_code=422,
                 detail="Data handling policy does not cover the source media and grounded claim.",
             )
+        try:
+            storage.register_learning_data_handling_policy(
+                policy, tenant_principal_id=tenant_principal_id
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         event: dict[str, Any] = {
             "schema_version": "learning-consent-event.v2",
             "consent_id": request.consent_id,
