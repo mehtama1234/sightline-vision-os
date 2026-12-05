@@ -290,6 +290,34 @@ class LearningDatasetAdmissionRequest(BaseModel):
     )
 
 
+class LearningEvaluationGateResult(BaseModel):
+    """One immutable hard-gate result in a learning evaluation receipt."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    invariant_id: int = Field(ge=1, le=8)
+    passed: bool
+    gate_status: Literal["PASS", "GATED_BLOCKED", "CALIBRATION_REQUIRED", "SAFE_HOLD"]
+    metric_digest: SHA256Str
+
+
+class LearningEvaluationSubmission(BaseModel):
+    """Evaluation receipt fields supplied by an authorized evaluation runner."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    evaluation_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+    dataset_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+    dataset_revision_sha256: SHA256Str
+    candidate_model_sha256: SHA256Str
+    baseline_model_sha256: SHA256Str
+    suite_revision: str = Field(min_length=1, max_length=128)
+    runner_image_sha256: SHA256Str
+    gate_results: list[LearningEvaluationGateResult] = Field(min_length=8, max_length=8)
+    decision: Literal["PASS", "FAIL"]
+    created_at: str = Field(json_schema_extra={"format": "date-time"})
+
+
 class RunSummary(BaseModel):
     """Stable index fields for product runs and internal flywheel stages."""
 

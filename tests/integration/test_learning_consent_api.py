@@ -46,6 +46,8 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
                         "learning:consent",
                         "learning:dataset:admit",
                         "learning:dataset:read",
+                        "learning:evaluation:record",
+                        "learning:evaluation:read",
                         "product:verify:execute",
                         "meaning_review:decide",
                     ],
@@ -54,7 +56,7 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
                 {
                     "principal_id": "tenant-b-reader",
                     "tenant_principal_id": "tenant-b",
-                    "capabilities": ["runs:read"],
+                    "capabilities": ["runs:read", "learning:evaluation:read"],
                     "tokens": [reader_token],
                 },
             ]
@@ -81,6 +83,10 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     runtime_admission = application.openapi()["components"]["schemas"]["LearningDatasetAdmissionRequest"]
     assert documented_admission["required"] == runtime_admission["required"]
     assert set(documented_admission["properties"]) == set(runtime_admission["properties"])
+    documented_evaluation = contract["components"]["schemas"]["LearningEvaluationSubmission"]
+    runtime_evaluation = application.openapi()["components"]["schemas"]["LearningEvaluationSubmission"]
+    assert documented_evaluation["required"] == runtime_evaluation["required"]
+    assert set(documented_evaluation["properties"]) == set(runtime_evaluation["properties"])
     api_headers = {"Authorization": f"Bearer {controller_token}"}
     review_headers = {
         **api_headers,
@@ -181,6 +187,50 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     assert dataset_history.status_code == 200
     assert dataset_history.json()["revisions"] == [revision]
 
+    evaluation_request = {
+        "evaluation_id": "evaluation-api-001",
+        "dataset_id": "chart-calibration",
+        "dataset_revision_sha256": revision["manifest_sha256"],
+        "candidate_model_sha256": "d" * 64,
+        "baseline_model_sha256": "e" * 64,
+        "suite_revision": "suite-v1",
+        "runner_image_sha256": "f" * 64,
+        "gate_results": [
+            {
+                "invariant_id": invariant_id,
+                "passed": True,
+                "gate_status": "PASS",
+                "metric_digest": "a" * 64,
+            }
+            for invariant_id in range(1, 9)
+        ],
+        "decision": "PASS",
+        "created_at": "2026-12-05T13:00:00Z",
+    }
+    recorded = client.post(
+        "/v1/learning/evaluations", json=evaluation_request, headers=perimeter_headers
+    )
+    assert recorded.status_code == 200, recorded.text
+    evaluation = recorded.json()["evaluation"]
+    assert evaluation["tenant_principal_id"] == "tenant-a"
+    assert evaluation["recorded_by_principal_id"] == "tenant-a-data-controller"
+    assert recorded.json()["idempotent_replay"] is False
+    evaluation_replay = client.post(
+        "/v1/learning/evaluations", json=evaluation_request, headers=perimeter_headers
+    )
+    assert evaluation_replay.status_code == 200
+    assert evaluation_replay.json() == {"evaluation": evaluation, "idempotent_replay": True}
+    evaluation_read = client.get(
+        "/v1/learning/evaluations/evaluation-api-001", headers=perimeter_headers
+    )
+    assert evaluation_read.status_code == 200
+    assert evaluation_read.json() == {"evaluation": evaluation}
+    other_tenant_evaluation = client.get(
+        "/v1/learning/evaluations/evaluation-api-001",
+        headers={"Authorization": f"Bearer {reader_token}"},
+    )
+    assert other_tenant_evaluation.status_code == 404
+
     replay = client.post("/v1/learning/consents", json=grant_request, headers=grant_headers)
     assert replay.status_code == 200
     assert replay.json() == {"event": event, "idempotent_replay": True}
@@ -213,6 +263,12 @@ def test_consent_api_requires_tenant_controller_and_binds_approved_lineage(monke
     assert history.status_code == 200
     assert history.json()["active"] is False
     assert [item["event_type"] for item in history.json()["events"]] == ["grant", "revoke"]
+    blocked_evaluation = client.post(
+        "/v1/learning/evaluations",
+        json={**evaluation_request, "evaluation_id": "evaluation-after-revoke"},
+        headers=perimeter_headers,
+    )
+    assert blocked_evaluation.status_code == 409
     blocked_admission = client.post(
         "/v1/learning/datasets/chart-calibration/revisions",
         json={"consent_id": "api-consent-001"},

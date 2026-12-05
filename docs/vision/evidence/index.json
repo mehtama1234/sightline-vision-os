@@ -97,6 +97,11 @@
       "sha256": "9d33c60e1b614a870491513d00b70b7d653b13ae2860a8a37ff033f44669fd80"
     },
     {
+      "path": "docs/vision/evidence/gate5-evaluation-api-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "11249d1755db64eff599419e992350a5c171a101285835f6bd4b00aeab2291ad"
+    },
+    {
       "path": "docs/vision/evidence/gate5-evaluation-eligibility-current-source-2026-12-05.json",
       "gate": 5,
       "sha256": "40c21af9b2e21979e62f70f19c02cd849e4042dc050004181f6455d9d6c4235e"

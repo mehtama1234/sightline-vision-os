@@ -16,6 +16,7 @@ from packages.core.learning_dataset import (
     learning_dataset_revision_sha256,
     verify_learning_dataset_history,
 )
+from packages.core.learning_evaluation import learning_evaluation_result_sha256
 from packages.storage.repository import PostgresRepository
 
 POSTGRES_URL = os.environ.get("SIGHTLINE_TEST_POSTGRES_URL", "").strip()
@@ -166,6 +167,74 @@ def test_postgres_dataset_revisions_are_tenant_scoped_and_append_only() -> None:
             repository._ensure_connection().execute(
                 "UPDATE learning_dataset_revisions SET manifest_json = '{}'::jsonb WHERE revision_id = %s",
                 (first["revision_id"],),
+            )
+        repository._ensure_connection().rollback()
+    finally:
+        if repository is not None:
+            repository.close()
+        with psycopg.connect(POSTGRES_URL) as connection:
+            connection.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema)))
+
+
+@pytest.mark.skipif(
+    not POSTGRES_URL, reason="Set SIGHTLINE_TEST_POSTGRES_URL for Postgres integration."
+)
+def test_postgres_learning_evaluations_are_tenant_scoped_and_append_only() -> None:
+    psycopg = pytest.importorskip("psycopg")
+    from psycopg import sql
+
+    schema = "learning_evaluation_" + uuid4().hex[:16]
+    parts = urlsplit(POSTGRES_URL)
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    query["options"] = f"-c search_path={schema},public"
+    scoped_url = urlunsplit(
+        (parts.scheme, parts.netloc, parts.path, urlencode(query, quote_via=quote), parts.fragment)
+    )
+    repository: PostgresRepository | None = None
+    try:
+        with psycopg.connect(POSTGRES_URL) as connection:
+            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+            connection.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        repository = PostgresRepository(scoped_url)
+        digest = "a" * 64
+        result: dict[str, object] = {
+            "schema_version": "learning-evaluation-result.v1",
+            "evaluation_id": "evaluation-postgres-01",
+            "tenant_principal_id": "tenant-postgres-eval",
+            "recorded_by_principal_id": "evaluation-runner",
+            "dataset_id": "dataset-postgres-01",
+            "dataset_revision_sha256": digest,
+            "candidate_model_sha256": "b" * 64,
+            "baseline_model_sha256": "c" * 64,
+            "suite_revision": "suite-postgres-v1",
+            "runner_image_sha256": "d" * 64,
+            "gate_results": [
+                {"invariant_id": invariant_id, "passed": True, "gate_status": "PASS", "metric_digest": digest}
+                for invariant_id in range(1, 9)
+            ],
+            "decision": "PASS",
+            "created_at": "2026-12-05T13:00:00Z",
+            "result_sha256": "0" * 64,
+        }
+        result["result_sha256"] = learning_evaluation_result_sha256(result)
+        assert repository.append_learning_evaluation_result(
+            result, tenant_principal_id="tenant-postgres-eval"
+        ) == (result, False)
+        assert repository.append_learning_evaluation_result(
+            result, tenant_principal_id="tenant-postgres-eval"
+        ) == (result, True)
+        assert repository.get_learning_evaluation_result(
+            "evaluation-postgres-01", tenant_principal_id="tenant-postgres-eval"
+        ) == result
+        assert repository.get_learning_evaluation_result(
+            "evaluation-postgres-01", tenant_principal_id="tenant-other"
+        ) is None
+        with pytest.raises(ValueError, match="another tenant"):
+            repository.append_learning_evaluation_result(result, tenant_principal_id="tenant-other")
+        with pytest.raises(psycopg.errors.RaiseException, match="append-only"):
+            repository._ensure_connection().execute(
+                "UPDATE learning_evaluation_results SET result_json = '{}'::jsonb WHERE evaluation_id = %s",
+                ("evaluation-postgres-01",),
             )
         repository._ensure_connection().rollback()
     finally:

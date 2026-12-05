@@ -21,6 +21,7 @@ from packages.core.learning_dataset import (
     validate_learning_dataset_append,
     verify_learning_dataset_history,
 )
+from packages.core.learning_evaluation import verify_learning_evaluation_result
 from packages.core.models import AssetRecord, C2PAManifest, StorageBackend
 from packages.storage.schema import POSTGRES_SCHEMA_SQL, SQLITE_SCHEMA_SQL
 
@@ -101,6 +102,16 @@ def _learning_dataset_manifest_from_row(row: Any) -> dict[str, Any]:
     if manifest.get("manifest_sha256") != str(row["manifest_sha256"]):
         raise ValueError("Stored learning dataset manifest digest does not match its index.")
     return manifest
+
+
+def _learning_evaluation_result_from_row(row: Any) -> dict[str, Any]:
+    raw_result = row["result_json"]
+    result = json.loads(str(raw_result)) if isinstance(raw_result, str) else dict(raw_result)
+    if result.get("result_sha256") != str(row["result_sha256"]):
+        raise ValueError("Stored learning evaluation digest does not match its index.")
+    if not verify_learning_evaluation_result(result):
+        raise ValueError("Stored learning evaluation result failed verification.")
+    return result
 
 
 def resolve_database_url(explicit_url: str | None = None) -> str:
@@ -235,6 +246,18 @@ class StorageRepository(ABC):
         self, dataset_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
     ) -> list[dict[str, Any]]:
         """Return and verify one tenant's dataset revision chain."""
+
+    @abstractmethod
+    def append_learning_evaluation_result(
+        self, result: dict[str, Any], *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> tuple[dict[str, Any], bool]:
+        """Persist a verified tenant-bound evaluation receipt immutably."""
+
+    @abstractmethod
+    def get_learning_evaluation_result(
+        self, evaluation_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> dict[str, Any] | None:
+        """Read one verified evaluation receipt for its owning tenant."""
 
     @abstractmethod
     def save_flywheel_link(
@@ -850,6 +873,49 @@ class SqliteRepository(StorageRepository):
             except Exception:
                 self._conn.rollback()
                 raise
+
+    def append_learning_evaluation_result(
+        self, result: dict[str, Any], *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> tuple[dict[str, Any], bool]:
+        if result.get("tenant_principal_id") != tenant_principal_id or not verify_learning_evaluation_result(result):
+            raise ValueError("Learning evaluation result is invalid or belongs to another tenant.")
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._conn.execute(
+                    "SELECT * FROM learning_evaluation_results WHERE tenant_principal_id = ? AND evaluation_id = ?",
+                    (tenant_principal_id, result["evaluation_id"]),
+                ).fetchone()
+                if row is not None:
+                    existing = _learning_evaluation_result_from_row(row)
+                    if existing != result:
+                        raise ValueError("Learning evaluation ID was reused with different content.")
+                    self._conn.commit()
+                    return existing, True
+                self._conn.execute(
+                    "INSERT INTO learning_evaluation_results (tenant_principal_id, evaluation_id, result_sha256, result_json) VALUES (?, ?, ?, ?)",
+                    (
+                        tenant_principal_id,
+                        result["evaluation_id"],
+                        result["result_sha256"],
+                        json.dumps(result, sort_keys=True, separators=(",", ":")),
+                    ),
+                )
+                self._conn.commit()
+                return result, False
+            except Exception:
+                self._conn.rollback()
+                raise
+
+    def get_learning_evaluation_result(
+        self, evaluation_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM learning_evaluation_results WHERE tenant_principal_id = ? AND evaluation_id = ?",
+                (tenant_principal_id, evaluation_id),
+            ).fetchone()
+        return _learning_evaluation_result_from_row(row) if row is not None else None
 
     def list_learning_dataset_revisions(
         self, dataset_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
@@ -1668,6 +1734,57 @@ class PostgresRepository(StorageRepository):
             except Exception:
                 conn.rollback()
                 raise
+
+    def append_learning_evaluation_result(
+        self, result: dict[str, Any], *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> tuple[dict[str, Any], bool]:
+        if result.get("tenant_principal_id") != tenant_principal_id or not verify_learning_evaluation_result(result):
+            raise ValueError("Learning evaluation result is invalid or belongs to another tenant.")
+        conn = self._ensure_connection()
+        with self._lock:
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                        (f"learning-evaluation:{tenant_principal_id}:{result['evaluation_id']}",),
+                    )
+                    cur.execute(
+                        "SELECT * FROM learning_evaluation_results WHERE tenant_principal_id = %s AND evaluation_id = %s",
+                        (tenant_principal_id, result["evaluation_id"]),
+                    )
+                    row = cur.fetchone()
+                    if row is not None:
+                        existing = _learning_evaluation_result_from_row(row)
+                        if existing != result:
+                            raise ValueError("Learning evaluation ID was reused with different content.")
+                        conn.commit()
+                        return existing, True
+                    cur.execute(
+                        "INSERT INTO learning_evaluation_results (tenant_principal_id, evaluation_id, result_sha256, result_json) VALUES (%s, %s, %s, %s)",
+                        (
+                            tenant_principal_id,
+                            result["evaluation_id"],
+                            result["result_sha256"],
+                            json.dumps(result, sort_keys=True, separators=(",", ":")),
+                        ),
+                    )
+                    conn.commit()
+                    return result, False
+            except Exception:
+                conn.rollback()
+                raise
+
+    def get_learning_evaluation_result(
+        self, evaluation_id: str, *, tenant_principal_id: str = DEFAULT_TENANT_PRINCIPAL_ID
+    ) -> dict[str, Any] | None:
+        conn = self._ensure_connection()
+        with self._lock, conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM learning_evaluation_results WHERE tenant_principal_id = %s AND evaluation_id = %s",
+                (tenant_principal_id, evaluation_id),
+            )
+            row = cur.fetchone()
+        return _learning_evaluation_result_from_row(row) if row is not None else None
 
     def save_flywheel_link(
         self,

@@ -131,6 +131,26 @@ BEGIN
     SELECT RAISE(ABORT, 'learning_dataset_revisions is append-only');
 END;
 
+CREATE TABLE IF NOT EXISTS learning_evaluation_results (
+    tenant_principal_id TEXT NOT NULL,
+    evaluation_id TEXT NOT NULL,
+    result_sha256 TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    PRIMARY KEY (tenant_principal_id, evaluation_id)
+);
+
+CREATE TRIGGER IF NOT EXISTS learning_evaluation_results_reject_update
+BEFORE UPDATE ON learning_evaluation_results
+BEGIN
+    SELECT RAISE(ABORT, 'learning_evaluation_results is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS learning_evaluation_results_reject_delete
+BEFORE DELETE ON learning_evaluation_results
+BEGIN
+    SELECT RAISE(ABORT, 'learning_evaluation_results is append-only');
+END;
+
 CREATE TABLE IF NOT EXISTS evidence_bundles (
     tenant_principal_id TEXT NOT NULL DEFAULT 'sightline-local-default',
     bundle_sha256 TEXT PRIMARY KEY,
@@ -352,6 +372,26 @@ DROP TRIGGER IF EXISTS learning_dataset_revisions_reject_mutation ON learning_da
 CREATE TRIGGER learning_dataset_revisions_reject_mutation
 BEFORE UPDATE OR DELETE ON learning_dataset_revisions
 FOR EACH ROW EXECUTE FUNCTION reject_learning_dataset_revision_mutation();
+
+CREATE TABLE IF NOT EXISTS learning_evaluation_results (
+    tenant_principal_id TEXT NOT NULL,
+    evaluation_id TEXT NOT NULL,
+    result_sha256 CHAR(64) NOT NULL,
+    result_json JSONB NOT NULL,
+    PRIMARY KEY (tenant_principal_id, evaluation_id)
+);
+
+CREATE OR REPLACE FUNCTION reject_learning_evaluation_result_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'learning_evaluation_results is append-only';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS learning_evaluation_results_reject_mutation ON learning_evaluation_results;
+CREATE TRIGGER learning_evaluation_results_reject_mutation
+BEFORE UPDATE OR DELETE ON learning_evaluation_results
+FOR EACH ROW EXECUTE FUNCTION reject_learning_evaluation_result_mutation();
 
 CREATE TABLE IF NOT EXISTS evidence_bundles (
     tenant_principal_id TEXT NOT NULL DEFAULT 'sightline-local-default',

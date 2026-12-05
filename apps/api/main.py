@@ -60,7 +60,14 @@ from packages.core.learning_consent import (
     learning_consent_event_sha256,
     learning_consent_history_state,
 )
-from packages.core.learning_dataset import learning_dataset_revision_sha256
+from packages.core.learning_dataset import (
+    learning_dataset_revision_sha256,
+    verify_learning_dataset_evaluation_eligibility,
+)
+from packages.core.learning_evaluation import (
+    learning_evaluation_result_sha256,
+    verify_learning_evaluation_result,
+)
 from packages.core.models import (
     AssetCreateRequest,
     AssetRecord,
@@ -70,6 +77,7 @@ from packages.core.models import (
     HealthResponse,
     LearningConsentGrantRequest,
     LearningDatasetAdmissionRequest,
+    LearningEvaluationSubmission,
     MeaningReviewReceipt,
     MeaningReviewRequest,
     MeaningReviewResponse,
@@ -1496,6 +1504,87 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"revision": stored, "idempotent_replay": replayed}
+
+    @application.post("/v1/learning/evaluations")
+    async def record_learning_evaluation(
+        request: LearningEvaluationSubmission,
+        http_request: Request,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        actor_principal_id = require_learning_controller(
+            http_request, tenant_principal_id, "learning:evaluation:record"
+        )
+        result: dict[str, Any] = {
+            "schema_version": "learning-evaluation-result.v1",
+            **request.model_dump(mode="json"),
+            "tenant_principal_id": tenant_principal_id,
+            "recorded_by_principal_id": actor_principal_id,
+            "result_sha256": "0" * 64,
+        }
+        result["result_sha256"] = learning_evaluation_result_sha256(result)
+        if not verify_learning_evaluation_result(result):
+            raise HTTPException(status_code=422, detail="Evaluation receipt failed contract verification.")
+
+        existing = storage.get_learning_evaluation_result(
+            request.evaluation_id, tenant_principal_id=tenant_principal_id
+        )
+        if existing is not None:
+            if existing != result:
+                raise HTTPException(status_code=409, detail="Evaluation ID was reused with different content.")
+            return {"evaluation": existing, "idempotent_replay": True}
+
+        history = load_learning_dataset_history(
+            request.dataset_id, tenant_principal_id=tenant_principal_id
+        )
+        if not any(item.get("manifest_sha256") == request.dataset_revision_sha256 for item in history):
+            raise HTTPException(status_code=409, detail="Evaluation dataset revision is not in the tenant's dataset history.")
+        consent_histories: dict[str, list[dict[str, Any]]] = {}
+        current_reviews: dict[str, str] = {}
+        for manifest in history:
+            source = manifest["source"]
+            consent_id = str(source["consent_id"])
+            if consent_id in consent_histories:
+                continue
+            consent_history = load_learning_consent_history(
+                consent_id, tenant_principal_id=tenant_principal_id
+            )
+            if not consent_history:
+                raise HTTPException(status_code=409, detail="Dataset source consent history is missing.")
+            grant = consent_history[0]
+            _bundle, current_review_sha256 = approved_consent_lineage(
+                str(grant["bundle_sha256"]), str(grant["claim_id"]),
+                tenant_principal_id=tenant_principal_id,
+            )
+            consent_histories[consent_id] = consent_history
+            current_reviews[consent_id] = current_review_sha256
+        if not verify_learning_dataset_evaluation_eligibility(
+            history,
+            consent_histories,
+            current_reviews,
+            tenant_principal_id=tenant_principal_id,
+        ):
+            raise HTTPException(status_code=409, detail="Dataset is not eligible for evaluation under current consent and review state.")
+        try:
+            stored, replayed = storage.append_learning_evaluation_result(
+                result, tenant_principal_id=tenant_principal_id
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"evaluation": stored, "idempotent_replay": replayed}
+
+    @application.get("/v1/learning/evaluations/{evaluation_id}")
+    async def get_learning_evaluation(
+        evaluation_id: str,
+        http_request: Request,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        require_learning_controller(http_request, tenant_principal_id, "learning:evaluation:read")
+        result = storage.get_learning_evaluation_result(
+            evaluation_id, tenant_principal_id=tenant_principal_id
+        )
+        if result is None:
+            raise HTTPException(status_code=404, detail="Learning evaluation was not found.")
+        return {"evaluation": result}
 
     @application.get("/v1/learning/datasets/{dataset_id}/revisions")
     async def get_learning_dataset_revisions(

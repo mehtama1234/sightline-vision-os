@@ -478,6 +478,45 @@ paths:
               schema: { $ref: '#/components/schemas/LearningDatasetHistoryResponse' }
         '401': { description: Missing or invalid service principal credential }
         '403': { description: Principal lacks dataset read capability }
+  /v1/learning/evaluations:
+    post:
+      summary: Record a tenant-scoped evaluation receipt for an eligible dataset
+      description: Requires learning:evaluation:record. The server resolves active source consent and current approved review lineage before storing; recorded results are evidence only and do not promote models.
+      security:
+        - RouteServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LearningEvaluationSubmission' }
+      responses:
+        '200':
+          description: Immutable evaluation receipt and replay indicator
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningEvaluationResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal lacks evaluation record capability }
+        '409': { description: Dataset, consent, review lineage, or evaluation ID conflict }
+  /v1/learning/evaluations/{evaluation_id}:
+    get:
+      summary: Read a verified tenant-scoped evaluation receipt
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: evaluation_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Verified immutable evaluation receipt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningEvaluationReadResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal lacks evaluation read capability }
+        '404': { description: Evaluation was not found for this tenant }
   /v1/spatial/derive-pixel-grid:
     post:
       summary: Derive and store a coordinate-pinned image grid from explicit preprocessing operations
@@ -936,6 +975,48 @@ components:
         revisions:
           type: array
           items: { $ref: '#/components/schemas/LearningDatasetRevision' }
+    LearningEvaluationSubmission:
+      type: object
+      additionalProperties: false
+      required: [evaluation_id, dataset_id, dataset_revision_sha256, candidate_model_sha256, baseline_model_sha256, suite_revision, runner_image_sha256, gate_results, decision, created_at]
+      properties:
+        evaluation_id: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+        dataset_id: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+        dataset_revision_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        candidate_model_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        baseline_model_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        suite_revision: { type: string, minLength: 1, maxLength: 128 }
+        runner_image_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        gate_results:
+          type: array
+          minItems: 8
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [invariant_id, passed, gate_status, metric_digest]
+            properties:
+              invariant_id: { type: integer, minimum: 1, maximum: 8 }
+              passed: { type: boolean }
+              gate_status: { type: string, enum: [PASS, GATED_BLOCKED, CALIBRATION_REQUIRED, SAFE_HOLD] }
+              metric_digest: { type: string, pattern: '^[a-f0-9]{64}$' }
+        decision: { type: string, enum: [PASS, FAIL] }
+        created_at: { type: string, format: date-time }
+    LearningEvaluationResult:
+      $ref: './learning-evaluation-result.schema.json'
+    LearningEvaluationResponse:
+      type: object
+      additionalProperties: false
+      required: [evaluation, idempotent_replay]
+      properties:
+        evaluation: { $ref: '#/components/schemas/LearningEvaluationResult' }
+        idempotent_replay: { type: boolean }
+    LearningEvaluationReadResponse:
+      type: object
+      additionalProperties: false
+      required: [evaluation]
+      properties:
+        evaluation: { $ref: '#/components/schemas/LearningEvaluationResult' }
     AgenticSpatialSearchRequest:
       type: object
       required: [asset_sha256, script_source, reprojection_error_px, metric_scale_variance_pct]
