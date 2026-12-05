@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sightline.local/specs/contracts/acceptance-conformance-attestation.v1.schema.json",
+  "title": "Fixture-only Acceptance Conformance Attestation v1",
+  "description": "Deterministic report of the baseline fixture acceptance suite. This is not a model-performance evaluation or a network-isolated runner attestation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "suite_id", "suite_sha256", "source_commit", "python_version", "pytest_version", "execution_profile", "cases", "counts", "attestation_sha256"],
+  "properties": {
+    "schema_version": { "const": "acceptance-conformance-attestation.v1" },
+    "suite_id": { "const": "sightline-baseline-invariants-1-through-6" },
+    "suite_sha256": { "$ref": "#/$defs/digest" },
+    "source_commit": { "$ref": "#/$defs/commit" },
+    "python_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "pytest_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "execution_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["worker_mode", "cuda_visible_devices", "transformers_offline", "credential_environment_filtered", "network_isolation_enforced"],
+      "properties": {
+        "worker_mode": { "const": "fixture-only" },
+        "cuda_visible_devices": { "const": "" },
+        "transformers_offline": { "const": "1" },
+        "credential_environment_filtered": { "const": true },
+        "network_isolation_enforced": { "const": false }
+      }
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["case_id", "status"],
+        "properties": {
+          "case_id": { "type": "string", "minLength": 1 },
+          "status": { "enum": ["passed", "failed", "skipped"] }
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "passed", "failed", "skipped"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 1 },
+        "passed": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 },
+        "skipped": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "attestation_sha256": { "$ref": "#/$defs/digest" }
+  },
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "commit": { "type": "string", "pattern": "^[a-f0-9]{40}$" }
+  }
+}
