@@ -151,6 +151,12 @@ def test_strict_route_auth_perimeter_covers_api_except_explicit_public_metadata(
 def test_production_profile_defaults_to_tenant_principal_route_auth(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    invalid_runtime_db = tmp_path / "invalid-runtime-must-not-initialize.sqlite"
+    monkeypatch.setenv("SIGHTLINE_RUNTIME_ENVIRONMENT", "production-ish")
+    with pytest.raises(RuntimeError, match="must be development, test, or production"):
+        create_app("mock", database_url=f"sqlite:///{invalid_runtime_db}")
+    assert not invalid_runtime_db.exists()
+
     monkeypatch.setenv("SIGHTLINE_RUNTIME_ENVIRONMENT", "production")
     monkeypatch.delenv("SIGHTLINE_ENFORCE_ROUTE_AUTH", raising=False)
     monkeypatch.delenv("SIGHTLINE_API_ACCESS_TOKEN", raising=False)
