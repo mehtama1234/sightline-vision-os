@@ -1,19 +1,19 @@
 {
   "gate": 7,
-  "slice": "Clean clone and locked verification of published Gate 5 source",
-  "recorded_at": "2026-12-05T13:07:00Z",
+  "slice": "Clean clone, Gate 5 recovery, and hosted verification status",
+  "recorded_at": "2026-12-05T13:19:00Z",
   "repository": "sightline-vision-os",
-  "repository_head": "a89fbbb8b65e199e459358a19ec67828f477bcaa",
+  "repository_head": "230dcbac670d45209a9ef2ab7f6ef84ed67c1f5b",
   "source_tree_dirty": false,
   "verification": {
-    "checkout": "Cloned branch feat/unified-fleet-bridge-ui from the published origin and verified its HEAD exactly matched a89fbbb8b65e199e459358a19ec67828f477bcaa. The Git worktree was clean before and after verification.",
+    "checkout": "Cloned branch feat/unified-fleet-bridge-ui from the published origin and verified its HEAD exactly matched 230dcbac670d45209a9ef2ab7f6ef84ed67c1f5b. The Git worktree was clean before and after verification.",
     "python_environment": "uv sync --locked --all-extras installed the locked CPython 3.12 environment from a fresh checkout.",
-    "tests": "Full suite passed: 205 passed, 5 opt-in skips.",
+    "tests": "Full suite passed: 206 passed, 5 opt-in skips.",
     "ruff": "ruff check apps packages scripts tests passed.",
     "mypy": "Passed across 55 app/package source files.",
-    "release_catalog": "Validated 28 evidence artifacts covering gates 1 through 7.",
-    "postgres_dataset_storage": "Separately passed the consent and dataset PostgreSQL integration tests (2/2) on a disposable PostgreSQL 16 container backed by tmpfs; the full clean-clone suite skips opt-in Postgres tests unless SIGHTLINE_TEST_POSTGRES_URL is set.",
-    "hosted_ci": "Run 47523480111 passed Backend & Acceptance Invariants after adding the observability extra. It verified the Lumen baseline was fetchable after restoring commit 3d48a2d81c992d34fe869361601931e43ef1ec88 on the public branch ci/fleet-interop-baseline. Frontend and fleet jobs failed installing the private signal-desk-ui Git dependency. Follow-up run 47523722471 passed Backend & Acceptance Invariants; frontend and fleet jobs failed fast at the explicit credential guard because SIGNAL_DESK_READ_TOKEN is not configured. The fine-grained read-only token is required to continue hosted build and Playwright verification."
+    "release_catalog": "Validated 30 evidence artifacts covering gates 1 through 7.",
+    "postgres_dataset_storage": "The consent and dataset PostgreSQL integration tests passed 2/2 on a disposable PostgreSQL 16 container backed by tmpfs. The Gate 5 Postgres/S3 recovery drill separately passed and restored consent and dataset chains with tip hashes bound into its signed manifest.",
+    "hosted_ci": "GitHub Actions run 47524549674 passed Backend & Acceptance Invariants including Postgres integration, catalog, Ruff, and Mypy steps. Frontend & Playwright E2E and Source Compose Build & Fleet E2E both stopped at the explicit credential guard because SIGNAL_DESK_READ_TOKEN is not configured. The Lumen baseline checkout succeeded."
   },
   "limits": [
     "This is a clean clone of the published feature branch and current-source locked verification; frontend and source fleet hosted jobs are blocked.",
