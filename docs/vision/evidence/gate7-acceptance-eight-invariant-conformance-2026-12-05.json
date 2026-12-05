@@ -1,0 +1,136 @@
+{
+  "evidence_id": "gate7-acceptance-eight-invariant-conformance-2026-12-05",
+  "evidence_type": "mock_local_cpu_acceptance_conformance",
+  "gate": 7,
+  "date_utc": "2026-12-05",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "branch": "feat/unified-fleet-bridge-ui",
+    "commit": "b6ef31b2ad38b14c80f39d73051b1fa7762cfbc0",
+    "working_tree_clean_before_and_after": true
+  },
+  "command": "uv run --locked --extra dev python scripts/run-acceptance-conformance.py --output /tmp/sightline-conformance-b6ef31b.json",
+  "attestation": {
+    "schema_version": "acceptance-conformance-attestation.v1",
+    "suite_id": "sightline-acceptance-invariants-1-through-8-and-v2-extensions",
+    "suite_sha256": "5225e6dfd022ce12da5c33e868d9c0dd3e45b0fd5995022a1b6302f228426ad6",
+    "source_commit": "b6ef31b2ad38b14c80f39d73051b1fa7762cfbc0",
+    "python_version": "3.12.14",
+    "pytest_version": "9.2.0",
+    "execution_profile": {
+      "worker_mode": "mock-and-local-cpu",
+      "cuda_visible_devices": "",
+      "rocr_visible_devices": "",
+      "hip_visible_devices": "",
+      "transformers_offline": "1",
+      "credential_environment_filtered": true,
+      "network_isolation_enforced": false
+    },
+    "cases": [
+      {
+        "case_id": "specs.acceptance.test_invariants::test_all_five_products_covered_by_fixtures",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_invariants::test_contracts_and_vision_docs_exist",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_invariants::test_invariant_1_zero_unpinned_pixels_and_sha256_integrity",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_invariants::test_invariant_2_no_coordinate_no_claim",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_invariants::test_invariant_3_non_compensatory_50hz_reflex_and_safe_hold",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_invariants::test_invariant_4_spatial_metric_scale_and_reprojection_gate",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_invariants::test_invariant_5_edge_bounded_tta_and_quantization_guard",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_invariants::test_invariant_6_signal_desk_ui_vision_extension_contract",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_v2_extensions::test_p1_cas_path_traversal_blocked_and_postgres_seam",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_v2_extensions::test_p1_cas_upload_and_sqlite_persistence_across_restart",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_v2_extensions::test_p2_local_cpu_edge_numpy_int4_quantization_snr_and_tta_drift",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_v2_extensions::test_p2_local_cpu_shield_perturbation_and_hidden_text_detection",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_v2_extensions::test_p2_local_cpu_verify_counterfactual_swap_on_real_pngs",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_v2_extensions::test_p3_shield_atlas_endpoints_and_research_traces",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_v2_extensions::test_p3_v2_golden_fixtures_canonical_sha256_and_schema",
+        "status": "passed"
+      },
+      {
+        "case_id": "specs.acceptance.test_v2_extensions::test_p4_flywheel_chain_merkle_lineage_and_fail_closed_shield",
+        "status": "passed"
+      }
+    ],
+    "counts": {
+      "total": 16,
+      "passed": 16,
+      "failed": 0,
+      "skipped": 0
+    },
+    "attestation_sha256": "dd71a9c04a702c6f7d64374413c61025d2ef8f8b433f7b632145bf01a386308c"
+  },
+  "verification": {
+    "commands": [
+      "uv run --locked --extra dev pytest specs/acceptance/test_invariants.py specs/acceptance/test_v2_extensions.py -q",
+      "uv run --locked --extra dev pytest tests/unit/test_acceptance_conformance.py -q",
+      "uv run --locked --extra dev ruff check scripts/run-acceptance-conformance.py tests/unit/test_acceptance_conformance.py",
+      "uv run --locked --extra dev mypy scripts/run-acceptance-conformance.py",
+      "python -c import jsonschema; Draft202012Validator.check_schema(acceptance-conformance-attestation.v1.schema.json)",
+      ".venv/bin/python scripts/validate-release-evidence.py",
+      "git diff --check"
+    ],
+    "results": {
+      "acceptance_suites": "16 passed in 1.08s across invariants 1-8, local CPU product paths, persistence and flywheel mock integration",
+      "attestation_unit_tests": "2 passed in 0.09s",
+      "ruff": "All checks passed",
+      "mypy": "Success: no issues found in 1 script source file",
+      "schema": "Draft 2020-12 schema valid"
+    }
+  },
+  "limitations": [
+    "Fixtures and local CPU/mock paths only; not a learned-model performance benchmark.",
+    "Environment hides CUDA/HIP and filters credential variables but does not enforce OS-level network isolation.",
+    "The report is content-hashed but not signed by an independently enrolled runner."
+  ],
+  "hosted_ci": [
+    {
+      "run_id": "47583565152",
+      "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47583565152",
+      "source_commit": "b6ef31b2ad38b14c80f39d73051b1fa7762cfbc0",
+      "backend_and_acceptance": "passed, including acceptance suites, backend unit/integration, PostgreSQL/S3 recovery, catalog, Ruff, and Mypy",
+      "frontend": "stopped at SIGNAL_DESK_READ_TOKEN before dependency install, build, or Playwright",
+      "source_compose": "shared Evidence Bundle contract parity passed; stopped at SIGNAL_DESK_READ_TOKEN before Compose and joined-fleet E2E"
+    }
+  ]
+}

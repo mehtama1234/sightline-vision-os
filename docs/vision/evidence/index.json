@@ -187,6 +187,11 @@
       "sha256": "07f9457d23229e85ae9626e2354822ba10ff0699a1d66a18fd28e3ab2b3ea97c"
     },
     {
+      "path": "docs/vision/evidence/gate7-acceptance-eight-invariant-conformance-2026-12-05.json",
+      "gate": 7,
+      "sha256": "12cc7e7fc14764423b2ba99dce0f62cf5f45e204fb95e40c29e6c3ff584ad498"
+    },
+    {
       "path": "docs/vision/evidence/gate7-attested-learning-evaluation-runner-v2-2026-12-05.json",
       "gate": 7,
       "sha256": "1a8ef89ef322bb158d6cbfbeacafda8cccf498adbb47f74476937d01ef563123"
