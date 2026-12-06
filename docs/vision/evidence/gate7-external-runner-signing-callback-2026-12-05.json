@@ -1,0 +1,58 @@
+{
+  "evidence_id": "gate7-external-runner-signing-callback-2026-12-05",
+  "evidence_type": "external_runner_signing_adapter_compatibility",
+  "gate": 7,
+  "date_utc": "2026-12-05",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "branch": "feat/unified-fleet-bridge-ui",
+    "commit": "2dc17053fcd4a88fa7972aa09d9953288d651c6b",
+    "working_tree_clean_before_verification": true
+  },
+  "implementation": [
+    "Runner signing accepts the enrolled raw Ed25519 public key and a byte-signing callback, so a local key or external HSM/KMS adapter uses the same canonical statement.",
+    "The helper locally verifies the callback signature against the supplied public key and rejects invalid signature lengths, mismatched signers, server-owned receipt fields, and non-canonical public keys.",
+    "No private signing key is required by the helper; API verification still independently validates trust, tenant binding, image and suite enrollment."
+  ],
+  "local_verification": {
+    "commands": [
+      "uv run --locked --extra dev pytest tests/unit/test_learning_evaluation.py tests/integration/test_learning_consent_api.py -q",
+      "uv run --locked --extra dev --extra observability pytest tests/unit tests/integration -q",
+      "uv run --locked --extra dev pytest specs/acceptance/test_invariants.py -q",
+      "uv run --locked --extra dev ruff check",
+      "uv run --locked --extra dev mypy apps packages",
+      "python -c 'import yaml; yaml.safe_load(open(\"specs/contracts/openapi.yaml\")); print(\"OpenAPI YAML parsed\")'",
+      ".venv/bin/python scripts/validate-release-evidence.py",
+      "git diff --check"
+    ],
+    "results": {
+      "targeted_signer_api": "9 passed in 1.44s",
+      "unit_and_integration": "218 passed, 6 skipped in 7.89s; skips are opt-in PostgreSQL tests",
+      "acceptance_invariants": "8 passed in 0.01s",
+      "ruff": "All checks passed",
+      "mypy": "Success: no issues found in 57 source files",
+      "openapi": "YAML parsed successfully",
+      "evidence_catalog": "Validated 61 release evidence artifacts across gates [1, 2, 3, 4, 5, 6, 7]."
+    },
+    "warnings": [
+      "pytest-asyncio reports asyncio_default_fixture_loop_scope is not explicitly set"
+    ]
+  },
+  "hosted_ci": [
+    {
+      "run_id": "47582558823",
+      "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47582558823",
+      "source_commit": "2dc17053fcd4a88fa7972aa09d9953288d651c6b",
+      "backend_and_acceptance": "passed, including PostgreSQL/S3 recovery, evidence catalog, Ruff, and Mypy",
+      "frontend": "stopped at SIGNAL_DESK_READ_TOKEN before dependency install, build, or Playwright",
+      "source_compose": "Evidence Bundle contract parity passed; stopped at SIGNAL_DESK_READ_TOKEN before Compose and joined-fleet E2E"
+    }
+  ],
+  "remaining_gates": [
+    "A signing callback does not attest runner isolation or actual image execution.",
+    "Production HSM/KMS integration and controlled key enrollment remain unconfigured.",
+    "Truthful metric derivation from an executable evaluation suite and eligible payload remains unimplemented.",
+    "SIGNAL_DESK_READ_TOKEN remains necessary for hosted frontend and joined-fleet CI."
+  ],
+  "release_status": "canonical Ed25519 producer supports external signing callbacks and verifies signatures locally; hosted backend gates passed; measured runner isolation, executable suite metrics, production key operations, and token-gated UI/fleet checks remain open"
+}

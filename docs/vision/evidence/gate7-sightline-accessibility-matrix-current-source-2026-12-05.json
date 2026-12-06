@@ -1,0 +1,45 @@
+{
+  "gate": 7,
+  "schema_version": "gate7-sightline-accessibility-matrix-evidence-v1",
+  "slice": "Sightline cross-route axe accessibility matrix",
+  "recorded_at_utc": "2026-12-05T15:46:28Z",
+  "repository": "mehtama1234/sightline-vision-os",
+  "source": {
+    "head": "5b650257346ccb442012119c258dd30a4dbb45ec",
+    "working_tree_dirty": true,
+    "signal_desk_package_commit": "a97f406ef01e0673250a5acba4173e90f5427058"
+  },
+  "implementation": {
+    "tool": "@axe-core/playwright 4.14.0",
+    "suite": "e2e/accessibility.spec.ts is included in the default pnpm test:e2e Playwright suite.",
+    "coverage": "Eight routes across 1280x800 and 390x844 viewports and research-light/research-dark themes, plus the mobile inspector open in both themes: 34 axe scans in four browser tests.",
+    "allowlist": [
+      {
+        "rule": "scrollable-region-focusable",
+        "target": "pre",
+        "html_fingerprint": "data-testid=provenance-json-preview",
+        "issue": "Pinned Signal Desk Evidence Bundle JSON scroll region is not keyboard focusable."
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "target": "button[aria-label=\"Reset zoom\"]",
+        "html_fingerprint": "aria-label=\"Reset zoom\" and visible text 100%",
+        "issue": "Pinned Signal Desk reset control's accessible name omits its visible 100% label."
+      }
+    ],
+    "failure_behavior": "Any axe violation outside those exact rule/target/markup fingerprints fails the consumer matrix. The known upstream findings remain visible and are not described as fixes."
+  },
+  "verification": {
+    "accessibility_matrix": "4 passed; 34 scans across all declared routes, themes, viewports, and mobile-inspector states.",
+    "full_sightline_playwright": "18 passed, including the accessibility matrix and existing route/API/Reflex/Flywheel flows.",
+    "typecheck": "pnpm --filter @mehtama1234/sightline-web typecheck passed.",
+    "production_build": "Passed; initial JavaScript 145.61 kB gzip (150 kB budget), CSS 7.15 kB gzip (48 kB budget).",
+    "size_gate": "pnpm --filter @mehtama1234/sightline-web size passed.",
+    "lockfile": "pnpm install --frozen-lockfile --ignore-scripts passed with pnpm 11.25.0; exact CI-pinned pnpm 12.21.0 was not run in this environment."
+  },
+  "limits": [
+    "Both remaining findings are in pinned shared Signal Desk components. This consumer test does not modify or claim to fix the upstream components; the kit owner must review and release those corrections through the design workflow.",
+    "Axe automation is not a manual screen-reader, keyboard usability, or assistive-technology sign-off.",
+    "This is current-source local evidence, not a clean-clone or hosted frontend/fleet CI run. Hosted jobs still require the missing private Signal Desk read token."
+  ]
+}

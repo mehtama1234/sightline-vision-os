@@ -1,0 +1,38 @@
+{
+  "gate": 7,
+  "schema_version": "gate7-published-sightline-frontend-a11y-local-v1",
+  "slice": "Published Sightline consumer verification on the corrected shared Signal Desk accessibility commit",
+  "recorded_at_utc": "2026-12-05T22:20:15Z",
+  "repository": "mehtama1234/sightline-vision-os",
+  "source": {
+    "branch": "feat/unified-fleet-bridge-ui",
+    "commit": "c44740ff5ffab60c5331859d619660d49a018d6b",
+    "checkout": "Published detached checkout; clean before and after verification.",
+    "signal_desk_pin": "04e787c1383f41e1ade454ce5d35043139e50336",
+    "signal_desk_branch": "codex/fix-vision-accessibility",
+    "local_git_rewrite": "https://github.com/mehtama1234/signal-desk-ui.git -> file:///workspace/signal-desk-ui-git-package; configured only in this checkout's .git/config"
+  },
+  "verification": {
+    "package_manager": "pnpm 11.25.0; repository pins pnpm 12.21.0",
+    "frozen_install_attempt": "pnpm install --frozen-lockfile --offline stopped during supply-chain metadata verification with ERR_PNPM_NO_OFFLINE_META for @tanstack/query-core.",
+    "frozen_install": "pnpm install --frozen-lockfile --offline --trust-lockfile passed against the published lockfile; all 84 required workspace packages reused from cache and 0 downloaded. Installed Signal Desk path resolved to the 04e787c commit, whose compiled bundle contains Reset zoom, 100% and tabIndex: 0 on the Evidence Bundle preview.",
+    "frontend_typecheck": "pnpm typecheck passed.",
+    "frontend_production_build": "pnpm build passed; initial JavaScript 145.62 kB gzip and CSS 7.15 kB gzip.",
+    "bundle_size": "pnpm size passed against 150 kB JavaScript and 48 kB CSS budgets.",
+    "playwright": "pnpm test:e2e passed 18/18. This includes four axe tests scanning 34 states (eight routes x desktop/mobile x light/dark plus the mobile inspector in both themes) with no allowlisted findings, and existing API-backed route, Reflex, Flywheel, and asset-pinning flows.",
+    "integrity": "git diff --check passed; git status remained clean after generated build and browser outputs."
+  },
+  "hosted_ci": {
+    "run_id": "47575928752",
+    "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47575928752",
+    "source_commit": "c44740ff5ffab60c5331859d619660d49a018d6b",
+    "backend_job": "passed",
+    "frontend_and_compose_jobs": "stopped before dependency installation at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable"
+  },
+  "limits": [
+    "The offline install reused a cached package store and used --trust-lockfile after an offline registry-metadata lookup failed. This verifies the published frontend lock and package pin locally, not a cold-cache installation.",
+    "Hosted frontend and joined Compose jobs still require SIGNAL_DESK_READ_TOKEN.",
+    "Axe automation does not replace manual keyboard, screen-reader, or assistive-technology review.",
+    "This is frontend and consumer evidence, not a full backend/PostgreSQL clean-clone run or hosted joined-fleet proof."
+  ]
+}

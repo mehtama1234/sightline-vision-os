@@ -1,0 +1,65 @@
+{
+  "gate": 2,
+  "slice": "Verified tenant ownership for product asset inputs",
+  "recorded_at": "2026-12-05T10:43:49Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+  "source_tree_dirty": true,
+  "implementation": {
+    "identity_source": "Verified route-principal registry and tenant principal in ASGI state; local/coarse-token compatibility remains unchanged.",
+    "owned_input_policy": "Before execution, each strict-principal product route that accepts asset digests requires an asset metadata row for that verified tenant and calls the CAS adapter\u2019s streaming SHA-256 verification. Missing ownership and missing content return the same 404 response; corrupt content returns 422.",
+    "covered_routes": [
+      "POST /v1/spatial/reconstruct",
+      "POST /v1/studio/generate",
+      "POST /v1/verify/query",
+      "POST /v1/shield/inspect",
+      "POST /v1/atlas/analyze",
+      "POST /v1/atlas/analyze-change",
+      "POST /v1/flywheel/chain",
+      "POST /v1/flywheel/graphics-chain"
+    ],
+    "asset_ingestion": "Strict scoped principals cannot use metadata-only POST /v1/assets because a client-provided digest and URI cannot prove ownership when CAS is shared. They use POST /v1/assets/upload, which stores supplied bytes and binds the verified tenant to the resulting digest.",
+    "byte_access": "The local CAS hashes files with bounded memory; S3/R2 CAS streams object bodies in 1 MiB chunks and checks both bytes and stored digest metadata. The preflight does not buffer a second full object in API memory.",
+    "tenant_partition": "Local and S3-compatible object keys include a SHA-256 namespace derived from the verified tenant principal. API upload and product preflight pass the tenant explicitly; a request-scoped ContextVar carries the verified namespace to existing synchronous worker reads. Unscoped legacy-root/key fallback is limited to sightline-local-default."
+  },
+  "verification": {
+    "backend_suite": {
+      "command": "PYTHONPATH=/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages .venv/bin/pytest -q tests/ specs/acceptance/",
+      "result": "175 passed, 3 skipped, 2 dependency deprecation warnings"
+    },
+    "acceptance_invariants": {
+      "command": "Included in the full backend and acceptance command above.",
+      "result": "175 passed, 3 skipped, 2 dependency deprecation warnings"
+    },
+    "end_to_end_case": {
+      "test": "tests/integration/test_api_endpoints.py::test_asset_registration_and_pixel_derivation_are_tenant_scoped",
+      "result": "Tenant A uploads an image, derives its grid, and successfully runs Studio on it. Tenant B receives 404 for pixel-grid access and the same Studio input. A tampered CAS object returns 422 before pipeline execution.",
+      "metadata_registration": "The strict-principal POST /v1/assets request is rejected with 409; no arbitrary digest alias is created.",
+      "cas_fixture": "The test uses pytest tmp_path for an isolated CAS; it does not mutate shared content."
+    },
+    "tenant_cas_partition": {
+      "command": "PYTHONPATH=/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages .venv/bin/pytest -q tests/unit/test_v2_storage_and_invariants.py tests/integration/test_api_endpoints.py",
+      "result": "43 passed, 2 dependency deprecation warnings. Tests cover tenant A/B namespace isolation with identical bytes, tenant-bound upload URIs, default-only legacy S3/local reads, strict tenant route access, upload ownership, derivation and Studio execution, and corruption rejection.",
+      "note": "The checkout virtualenv lacks idna; verification used the idna package already installed in the runtime. No dependency or environment files were changed."
+    },
+    "full_backend_and_acceptance": {
+      "command": "PYTHONPATH=/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages .venv/bin/pytest -q tests/ specs/acceptance/",
+      "result": "175 passed, 3 skipped, 2 dependency deprecation warnings."
+    },
+    "static_and_compose": {
+      "ruff": "Passed across apps, packages, tests, and specs/acceptance after fixing three lint findings in two already-dirty test files.",
+      "mypy": "Passed across apps and packages (51 source files), including apps/api/main.py, apps/api/store.py, and packages/storage/cas.py.",
+      "compose": "docker compose config -q passed.",
+      "diff": "git diff --check passed.",
+      "backend_suite": "175 passed, 3 skipped, 2 dependency deprecation warnings."
+    }
+  },
+  "limits": [
+    "Strict tenant route authentication remains opt-in; local/default mode is not a production tenant boundary.",
+    "Tenant-derived namespaces are logical key partitioning, not a deployed authorization boundary: shared object-store credentials can still address every namespace. Per-tenant IAM/policies, bucket deployment, and object-store adversarial tests remain open.",
+    "Scoped asset upload currently stores the same content digest independently in each tenant namespace. Cross-tenant content deduplication is intentionally not provided by this shared-store path.",
+    "PostgreSQL tenant metadata and ownership were previously verified in the disposable integration slice; these product-route checks run against the SQLite API integration fixture.",
+    "Hosted CI, clean-clone, TLS/mTLS, managed identity, and service-boundary adversarial evidence remain open.",
+    "S3/R2 ownership preflight performs a full streamed read before downstream processing, so remote input bytes may be read twice; namespace-level IAM authorization remains open."
+  ]
+}

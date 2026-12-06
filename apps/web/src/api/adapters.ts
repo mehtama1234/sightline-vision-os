@@ -4,7 +4,7 @@ import type {
   SensorChannel,
   SensorQuantization,
   WhyLadder,
-} from '@mehtama1234/signal-vision-ui/vision';
+} from '@mehtama1234/signal-desk-ui/vision';
 import type {
   ApiPointCloudPoint,
   ApiWhyLadder,

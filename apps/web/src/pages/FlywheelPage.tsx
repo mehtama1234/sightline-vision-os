@@ -131,14 +131,17 @@ export const FlywheelPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="sl-flywheel-chain" role="list" aria-label="Flywheel 4-Stage Pipeline">
+          <div
+            className="sl-flywheel-chain"
+            role="group"
+            aria-label="Selectable Flywheel 4-Stage Pipeline"
+          >
             {chain.steps.map((step) => {
               const isSelected = step.step_index === selectedStepIndex;
               return (
                 <button
                   key={step.run_id}
                   type="button"
-                  role="listitem"
                   className={`sl-flywheel-stage ${isSelected ? 'sl-flywheel-stage--active' : ''}`}
                   onClick={() => handleSelectStage(step)}
                   data-testid={`flywheel-stage-${step.product}`}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 
 from fastapi.testclient import TestClient
 
@@ -98,3 +99,77 @@ def test_offline_safehold_distillation_enforces_invariant3_and_endpoints() -> No
     assert r2.status_code == 200
     assert r2.json()["gate_status"] == "SAFE_HOLD"
     assert r2.json()["distilled_checkpoint_approved"] is False
+
+
+def test_scoped_agentic_routes_require_and_persist_tenant_scope(monkeypatch, tmp_path) -> None:
+    token = "adr005-tenant-spatial-executor-credential-00000001"
+    monkeypatch.setenv("SIGHTLINE_ENFORCE_ROUTE_AUTH", "true")
+    monkeypatch.setenv(
+        "SIGHTLINE_API_SERVICE_PRINCIPALS",
+        json.dumps(
+            [
+                {
+                    "principal_id": "tenant-spatial-executor",
+                    "tenant_principal_id": "tenant-agentic",
+                    "capabilities": [
+                        "assets:write",
+                        "product:spatial:execute",
+                        "product:reflex:execute",
+                    ],
+                    "tokens": [token],
+                }
+            ]
+        ),
+    )
+    client = TestClient(
+        create_app(
+            "mock",
+            f"sqlite:///{tmp_path / 'agentic-tenant.sqlite'}",
+            cas_dir=tmp_path / "agentic-cas",
+        )
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    request_payload = {
+        "asset_sha256": SHA_A,
+        "script_source": "pane = fit_plane(points)",
+        "reprojection_error_px": 1.1,
+        "metric_scale_variance_pct": 2.2,
+    }
+    missing = client.post("/v1/spatial/agentic-search", json=request_payload, headers=headers)
+    assert missing.status_code == 404
+
+    uploaded = client.post(
+        "/v1/assets/upload",
+        files={"file": ("capture.png", b"tenant agentic capture", "image/png")},
+        headers=headers,
+    )
+    assert uploaded.status_code == 201
+    request_payload["asset_sha256"] = uploaded.json()["payload_sha256"]
+    result = client.post("/v1/spatial/agentic-search", json=request_payload, headers=headers)
+    assert result.status_code == 200
+    run_id = result.json()["evidence_bundle"]["run_id"]
+    assert (
+        client.app.state.storage.get_run(run_id, tenant_principal_id="tenant-agentic") is not None
+    )
+    assert client.app.state.storage.get_run(run_id, tenant_principal_id="other-tenant") is None
+
+    distillation = client.post(
+        "/v1/reflex/distill-safehold",
+        json={
+            "trace_sha256": SHA_B,
+            "interlock_reason": "system2_latency_exceeded_200ms",
+            "simulated_system1_ms": 14.5,
+            "simulated_system2_ms": 125.0,
+            "kinematic_bounds_ok": True,
+        },
+        headers=headers,
+    )
+    assert distillation.status_code == 200
+    distill_run_id = distillation.json()["evidence_bundle"]["run_id"]
+    assert (
+        client.app.state.storage.get_run(distill_run_id, tenant_principal_id="tenant-agentic")
+        is not None
+    )
+    assert (
+        client.app.state.storage.get_run(distill_run_id, tenant_principal_id="other-tenant") is None
+    )

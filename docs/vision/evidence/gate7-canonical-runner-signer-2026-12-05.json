@@ -1,0 +1,62 @@
+{
+  "evidence_id": "gate7-canonical-runner-signer-2026-12-05",
+  "evidence_type": "canonical_runner_signer_and_key_rotation_regression",
+  "gate": 7,
+  "date_utc": "2026-12-05",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "branch": "feat/unified-fleet-bridge-ui",
+    "commit": "b5b0a1d4f507fcd8b23dde1034ec0f968a15284b",
+    "working_tree_clean_before_verification": true
+  },
+  "implementation": [
+    "Added sign_learning_evaluation_runner_submission as the supported runner-side Ed25519 producer of the server's canonical v2 statement.",
+    "Signature construction is deterministic for identical inputs and does not mutate the caller's submission.",
+    "The authenticated integration verifies cross-tenant reads return 404 and historical receipt reads continue after active runner-key configuration is removed; new intake remains fail-closed."
+  ],
+  "local_verification": {
+    "commands": [
+      "uv run --locked --extra dev pytest tests/integration/test_learning_consent_api.py tests/unit/test_learning_evaluation.py -q",
+      "uv run --locked --extra dev --extra observability pytest tests/unit tests/integration -q",
+      "uv run --locked --extra dev pytest specs/acceptance/test_invariants.py -q",
+      "uv run --locked --extra dev ruff check",
+      "uv run --locked --extra dev mypy apps packages",
+      ".venv/bin/python scripts/validate-release-evidence.py",
+      "git diff --check"
+    ],
+    "results": {
+      "canonical_signer_and_api_key_rotation": "9 passed in 1.36s",
+      "unit_and_integration": "218 passed, 6 skipped in 7.69s on the preceding code commit; six are opt-in local PostgreSQL tests",
+      "acceptance_invariants": "8 passed in 0.01s",
+      "ruff": "All checks passed",
+      "mypy": "Success: no issues found in 57 source files",
+      "evidence_catalog": "Validated 59 release evidence artifacts across gates [1, 2, 3, 4, 5, 6, 7] before adding this record"
+    },
+    "warnings": [
+      "pytest-asyncio reports asyncio_default_fixture_loop_scope is not explicitly set"
+    ]
+  },
+  "hosted_ci": [
+    {
+      "run_id": "47581292944",
+      "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47581292944",
+      "source_commit": "a7d0c28bba397f67d98e570d387e7f544014bbec",
+      "backend_and_acceptance": "passed",
+      "frontend": "stopped at SIGNAL_DESK_READ_TOKEN before install, build, or Playwright",
+      "source_compose": "shared contract parity passed; stopped at SIGNAL_DESK_READ_TOKEN before Compose or joined E2E"
+    },
+    {
+      "run_id": "47581360765",
+      "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47581360765",
+      "source_commit": "b5b0a1d4f507fcd8b23dde1034ec0f968a15284b",
+      "backend_and_acceptance": "passed",
+      "frontend": "stopped at SIGNAL_DESK_READ_TOKEN before install, build, or Playwright",
+      "source_compose": "shared contract parity passed; stopped at SIGNAL_DESK_READ_TOKEN before Compose or joined E2E"
+    }
+  ],
+  "remaining_gates": [
+    "Configure SIGNAL_DESK_READ_TOKEN to run hosted frontend, browser and joined fleet CI.",
+    "Enroll controlled public runner keys and prove the isolated runner image and metric source independently."
+  ],
+  "release_status": "canonical runner signer, API key lifecycle, and tenant isolation regressions passed locally and in hosted backend CI; frontend and fleet E2E remain blocked by missing private Signal Desk access; production runner identity and metric provenance are not yet established"
+}

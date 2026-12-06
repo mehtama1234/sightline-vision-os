@@ -13,6 +13,7 @@ from packages.core.invariants import (
     SHIELD_MAX_PERTURBATION_DRIFT,
     enforce_claim_gate,
     enforce_reflex_interlock,
+    is_valid_normalized_bbox,
 )
 from packages.core.models import WorkerMode
 from packages.workers.base import VisionWorker, WorkerRequest, WorkerResult
@@ -207,14 +208,20 @@ class MockVisionWorker(VisionWorker):
     def _infer_vlm(self, request: WorkerRequest) -> WorkerResult:
         fixture = self._fixture("verify_medical_claim_bundle.json")
         raw_claims = list(fixture.get("grounded_claims", []))
-        gated_claims = [enforce_claim_gate(c).model_dump(mode="json") for c in raw_claims]
-        verified_count = sum(1 for c in gated_claims if c["claims_allowed"])
-        blocked_count = len(gated_claims) - verified_count
+        gated_claims = [
+            enforce_claim_gate({**c, "claims_allowed": False}).model_dump(mode="json") for c in raw_claims
+        ]
+        grounded_count = sum(
+            1
+            for c in gated_claims
+            if c["swap_test_pass"] and is_valid_normalized_bbox(c["bbox_norm"])
+        )
+        blocked_count = len(gated_claims) - grounded_count
 
         metrics = {
             "ttft_ms": float(fixture["metrics"]["ttft_ms"]),
             "total_claims": len(gated_claims),
-            "verified_claims": verified_count,
+            "grounded_candidates": grounded_count,
             "blocked_hallucinations": blocked_count,
         }
         return WorkerResult(

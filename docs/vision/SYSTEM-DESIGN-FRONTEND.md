@@ -2,7 +2,7 @@
 
 ## 1. Stack & Design System Integration
 - **Framework:** Next.js 15 (App Router) or Vite + React 19 + TypeScript (strict)
-- **Design System:** `@mehtama1234/signal-desk-ui` (`v0.3.0`) as the base foundation + `packages/signal-vision-ui` (`./vision` extension primitives)
+- **Design System:** version-pinned `@mehtama1234/signal-desk-ui` public `./vision` entry for reusable primitives and tokens; product adapters and application shell remain local
 - **CSS Architecture:** Strict adherence to `@layer sd.tokens, sd.components, sd.boards;` — app-level overrides stay unlayered or in `sd.components` using `var(--sd-*)` tokens only. Zero hardcoded colors.
 - **State & Realtime:**
   - **TanStack Query:** REST caching for `/v1/assets`, `/v1/spatial/reconstruct`, `/v1/studio/generate`, `/v1/edge/tta-heartbeat`, `/v1/research/trace/{product}`

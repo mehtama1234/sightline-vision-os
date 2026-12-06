@@ -1,0 +1,32 @@
+{
+  "gate": 5,
+  "slice": "Fail-closed dataset eligibility before future evaluation",
+  "recorded_at": "2026-12-05T13:36:06Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "178e62cf319ab75f7d73cba43435859e584c3acb",
+  "source_tree_dirty": true,
+  "implementation": {
+    "verifier": "packages/core/learning_dataset.py::verify_learning_dataset_evaluation_eligibility validates the immutable manifest chain, authenticated tenant binding, active consent chain, source-to-grant lineage, use scope, policy revision, and supplied current approved review receipt digest for every dataset source.",
+    "fail_closed_cases": [
+      "missing or malformed consent history",
+      "revoked consent",
+      "tenant mismatch",
+      "consent/source digest mismatch",
+      "scope or policy mismatch",
+      "missing or changed current review receipt"
+    ],
+    "integration_boundary": "The helper validates caller-supplied current state. It does not fetch/authenticate consent or review state, and no evaluation runner currently calls it; it does not itself gate model activation."
+  },
+  "verification": {
+    "focused_tests": "11 consent and dataset unit tests passed, including eligibility acceptance, revoked consent rejection, changed review rejection, and tenant mismatch rejection.",
+    "full_suite": "211 passed, 5 opt-in skips.",
+    "ruff": "Passed across apps, packages, scripts, and tests.",
+    "mypy": "Passed across 56 app/package source files.",
+    "release_catalog": "Validated 31 artifacts across gates 1-7 before adding this record."
+  },
+  "limits": [
+    "No learning payload is materialized.",
+    "No trusted evaluation runner, model promotion, rollback, or forgetting is implemented.",
+    "Review and consent state supplied to the helper must be resolved by trusted caller code."
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sightline.local/specs/contracts/learning-data-handling-policy.schema.json",
+  "title": "Tenant Learning Data Handling Policy",
+  "description": "Immutable policy snapshot declared by the authenticated tenant data controller. Profile digests identify transformations but do not attest that they ran.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tenant_principal_id",
+    "controller_principal_id",
+    "policy_revision",
+    "legal_basis_reference",
+    "allowed_use_scopes",
+    "source_categories",
+    "retention_anchor",
+    "retention_days",
+    "expiry_action",
+    "redaction_profile_sha256",
+    "differential_privacy_profile_sha256",
+    "policy_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": "learning-data-handling-policy.v1" },
+    "tenant_principal_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "controller_principal_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "policy_revision": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "legal_basis_reference": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "allowed_use_scopes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": { "enum": ["training", "calibration"] }
+    },
+    "source_categories": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": { "enum": ["source_image", "source_video", "multi_view_capture", "event_stream", "medical_wsi", "sar_capture", "calibration_evidence", "derived_geometry", "simulation_result", "grounded_claim"] }
+    },
+    "retention_anchor": { "const": "asset_registered_at" },
+    "retention_days": { "type": "integer", "minimum": 1, "maximum": 36500 },
+    "expiry_action": { "const": "block_future_learning_use" },
+    "redaction_profile_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "differential_privacy_profile_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "policy_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  }
+}

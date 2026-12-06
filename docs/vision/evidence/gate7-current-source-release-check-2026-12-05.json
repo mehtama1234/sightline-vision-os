@@ -1,0 +1,30 @@
+{
+  "gate": 7,
+  "slice": "Current source locked verification after Gate 5 consent contract",
+  "recorded_at": "2026-12-05T12:09:46Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "7944b79c0466f5b44875bb2d7266aa2045c8ddce",
+  "source_tree_dirty": true,
+  "lockfile_sha256": "54e941f25cbf28e73c26a579f57799cf5a405e67e40c269ac4ff27f898c85c70",
+  "environment": "Fresh CPython 3.12.14 environment created with uv sync --locked --all-extras under /dev/shm; temporary environment removed after verification.",
+  "verification": {
+    "full_suite": "192 passed, 3 skipped",
+    "ruff": "Passed across apps, packages, scripts, tests, and acceptance specs.",
+    "mypy": "Passed across 53 app/package files.",
+    "format": "Five changed Python files already formatted.",
+    "release_evidence_catalog": "Validated 21 evidence artifacts across gates 1-7 before this record was added; final catalog contains this record and validates 22 artifacts.",
+    "consent_contract_tests": "5 passed as part of the full suite.",
+    "diff_check": "git diff --check passed."
+  },
+  "hosted_ci": {
+    "pull_request": "https://github.com/mehtama1234/sightline-vision-os/pull/1",
+    "head_commit": "7944b79c0466f5b44875bb2d7266aa2045c8ddce",
+    "workflow_runs_reported": 0
+  },
+  "limits": [
+    "This verifies the current dirty source, not a clean clone from a published merge commit.",
+    "Three opt-in PostgreSQL tests were skipped because no local integration URL was configured.",
+    "Starlette reports a deprecation recommending httpx2; tests pass with the lockfile's httpx version.",
+    "The PR remains a draft and all seven release gates remain partial."
+  ]
+}

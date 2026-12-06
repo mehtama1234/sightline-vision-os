@@ -1,0 +1,49 @@
+{
+  "gate": 2,
+  "slice": "Sightline route-scoped service identity",
+  "recorded_at": "2026-12-05T09:48:26Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+  "source_tree_dirty": true,
+  "configuration": {
+    "strict_mode": "SIGHTLINE_ENFORCE_ROUTE_AUTH=true",
+    "principal_bindings": "SIGHTLINE_API_SERVICE_PRINCIPALS JSON array",
+    "principal_fields": [
+      "principal_id",
+      "tenant_principal_id",
+      "capabilities",
+      "tokens"
+    ],
+    "credential_policy": "At least 32 printable ASCII characters, unique across principals and endpoint credential scopes; active/overlap credentials resolve to the same stable principal.",
+    "compatibility": "The prior single SIGHTLINE_API_ACCESS_TOKEN remains available as a coarse route perimeter credential; it does not enforce per-route capabilities."
+  },
+  "route_capability_contract": {
+    "public": [
+      "GET /v1/health",
+      "GET /v1/research/trace/{product}",
+      "CORS OPTIONS preflight"
+    ],
+    "private": "Protected routes map to product, asset, run, review, Reflex stream, or GPU job capabilities. Unknown paths and invalid method/path combinations map to api:unclassified.",
+    "identity_propagation": "Only the principal and tenant resolved from the configured bearer token are written to ASGI request state; caller-supplied tenant headers are ignored."
+  },
+  "verification": {
+    "command": "PYTHONPATH=../lumen-graphics-os/.venv/lib/python3.12/site-packages .venv/bin/pytest -q tests/unit/test_route_security.py tests/unit/test_service_identity.py tests/integration/test_api_endpoints.py -k 'route_security or service_identity or strict_route_auth_perimeter or scoped_route_principals or route_middleware_propagates'",
+    "result": "16 passed, 22 deselected",
+    "ruff": "passed for apps/api/main.py, packages/core/route_security.py, tests/unit/test_route_security.py, tests/integration/test_api_endpoints.py",
+    "additional_checks": "git diff --check and evidence JSON parse passed",
+    "coverage": [
+      "server-bound tenant/principal propagated to request state despite a forged X-Tenant-ID header",
+      "wrong route capability receives 403",
+      "unclassified route receives 403 for principals without api:unclassified",
+      "missing or invalid bearer credentials receive 401",
+      "all 23 private registered HTTP method routes and the Reflex WebSocket route deny unauthenticated access",
+      "unclassified route mappings fail closed for scoped principals"
+    ]
+  },
+  "limits": [
+    "Assets, runs, review receipts, CAS, lineage, and idempotency storage remain globally scoped; this change does not establish tenant isolation.",
+    "The compatibility single-token option has no per-route capability check.",
+    "Federated user identity, browser-session support, TLS/mTLS deployment proof, secret rotation workflow, and hosted CI remain open.",
+    "The evidence reflects a dirty source tree and is not a clean-clone or hosted CI result."
+  ]
+}

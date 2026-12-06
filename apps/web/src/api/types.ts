@@ -2,7 +2,7 @@ import type {
   ControlGuide,
   FundamentalLimit,
   SplatSegment,
-} from '@mehtama1234/signal-vision-ui/vision';
+} from '@mehtama1234/signal-desk-ui/vision';
 
 export type ProductName =
   | 'spatial'
@@ -23,7 +23,8 @@ export type MediaType =
   | 'multi_view'
   | 'event_stream'
   | 'medical_wsi'
-  | 'sar';
+  | 'sar'
+  | 'calibration';
 
 export type AttentionMode = 'full_quadratic' | 'attention_surgery_hybrid';
 
@@ -47,6 +48,7 @@ export interface HealthResponse {
   worker_mode: 'mock' | 'local' | 'gpu';
   storage_backend?: 'sqlite' | 'postgresql' | string;
   version: string;
+  meaning_review_available: boolean;
 }
 
 export interface GateEvaluation {
@@ -73,6 +75,36 @@ export interface VerifyGroundedClaim {
   claims_allowed: boolean;
 }
 
+export type MeaningReviewDecision = 'approve' | 'revise' | 'reject';
+
+export interface MeaningReviewRequest {
+  bundle_sha256: string;
+  claim_id: string;
+  decision: MeaningReviewDecision;
+  rationale: string;
+}
+
+export interface MeaningReviewReceipt {
+  schema_version: 'meaning-review-v1';
+  review_id: string;
+  run_id: string;
+  claim_id: string;
+  parent_bundle_sha256: string;
+  reviewer_id: string;
+  decision: MeaningReviewDecision;
+  review_status: ReviewStatus;
+  claims_allowed: boolean;
+  rationale: string;
+  idempotency_key: string;
+  created_at: string;
+  receipt_sha256: string;
+}
+
+export interface MeaningReviewResponse {
+  review_receipt: MeaningReviewReceipt;
+  idempotent_replay: boolean;
+}
+
 export interface EvidenceBundle {
   schema_version: '1.0.0';
   run_id: string;
@@ -90,6 +122,19 @@ export interface EvidenceBundle {
   cvpr_trace: CvprTrace;
   metrics?: Record<string, unknown>;
   grounded_claims?: VerifyGroundedClaim[];
+  spatial_contract?: SpatialCoordinateContract;
+  coordinate_lineage?: {
+    capture_asset_sha256: string;
+    capture_pixel_dimensions: [number, number];
+    grid_asset_sha256: string;
+    grid_pixel_dimensions: [number, number];
+    grid_to_capture_transform_sha256: string;
+    mapped_claims: Array<{
+      claim_id: string;
+      bbox_norm_grid: [number, number, number, number];
+      bbox_norm_capture: [number, number, number, number];
+    }>;
+  };
 }
 
 export interface AssetCreateRequest {
@@ -119,6 +164,38 @@ export interface SpatialReconstructRequest {
   asset_sha256: string;
   view_count: number;
   enable_sam2_segments: boolean;
+  spatial_contract?: SpatialCoordinateContract;
+}
+
+export interface SpatialCoordinateContract {
+  contract_version: 'fleet-spatial-v1' | 'fleet-spatial-v2';
+  source_asset_sha256: string;
+  pixel_dimensions: [number, number];
+  frame_id: string;
+  task_frame_id: string;
+  up_axis: 'X' | 'Y' | 'Z';
+  handedness: 'left' | 'right';
+  meters_per_unit: number;
+  transform_to_task_frame: {
+    encoding: '4x4-row-major-f64-le';
+    matrix: number[];
+    sha256: string;
+    direction: 'source_to_task';
+  };
+  calibration_id: string;
+  calibration_uncertainty_m: number;
+  calibration_valid_until_utc: string;
+  calibration_evidence_sha256?: string;
+  pixel_grid_provenance?: {
+    grid_asset_sha256: string;
+    grid_pixel_dimensions: [number, number];
+    grid_to_capture_pixel: {
+      encoding: '3x3-row-major-f64-le';
+      matrix: number[];
+      sha256: string;
+      direction: 'grid_to_capture_pixel';
+    };
+  };
 }
 
 export interface SpatialReconstructResponse {
@@ -166,6 +243,7 @@ export interface StudioGenerateResponse {
 export interface VerifyQueryRequest {
   asset_sha256: string;
   question: string;
+  spatial_contract?: SpatialCoordinateContract;
 }
 
 export interface EdgeTtaHeartbeatRequest {
@@ -295,7 +373,8 @@ export interface RunDetail extends RunSummary {
   evidence_bundle: EvidenceBundle;
   grounded_claims: VerifyGroundedClaim[];
   flywheel_links: FlywheelLink[];
-  response?: Record<string, unknown>;
+  meaning_reviews: MeaningReviewReceipt[];
+  response: Record<string, unknown>;
 }
 
 export type ShieldPolicyProfile = 'strict' | 'standard';
@@ -363,6 +442,7 @@ export interface AtlasAnalyzeResponse {
 export interface FlywheelChainRequest {
   asset_sha256: string;
   view_count?: number;
+  spatial_contract?: SpatialCoordinateContract;
   question?: string;
   inject_reflex_fault?: 'system1_latency' | 'system2_latency' | 'kinematic_bounds' | null;
   shield_policy?: ShieldPolicyProfile;

@@ -1,0 +1,28 @@
+{
+  "gate": 6,
+  "slice": "Hosted parity check for pinned Sightline-Lumen Evidence Bundle contract",
+  "recorded_at": "2026-12-05T20:17:53Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "b4a43abe72dc7de5d095d150e5b806fa215649d4",
+  "source_tree_dirty": false,
+  "workflow_run_id": 47564369967,
+  "lumen_repository": "mehtama1234/lumen-graphics-os",
+  "lumen_pinned_commit": "62417074ebf5c29c298f06c4b47496862c8ed83a",
+  "verification": {
+    "lumen_checkout": {
+      "result": "Passed in hosted Source Compose Build & Fleet E2E job."
+    },
+    "schema_parity": {
+      "step": "Verify shared Evidence Bundle contract parity",
+      "result": "Passed in hosted Source Compose Build & Fleet E2E job.",
+      "sha256": "0b2410afb3c4acf0bb7ca78d7a93837c1f089d9d13bec1dc5e2128511ee0ff62"
+    },
+    "graphics_chain_source": {
+      "result": "Pinned commit contains /v1/interop/sightline-graphics-chain."
+    }
+  },
+  "limits": [
+    "The same fleet job then stopped at Signal Desk dependency preflight because SIGNAL_DESK_READ_TOKEN is unset; Compose build and joined runtime checks were skipped.",
+    "This hosted check proves source contract parity, not deployed service compatibility."
+  ]
+}

@@ -6,7 +6,7 @@ import os
 from typing import cast
 
 from packages.core.models import WorkerMode
-from packages.storage.cas import CasBlobStore
+from packages.storage.cas import BlobStore
 from packages.workers.base import VisionWorker
 from packages.workers.gpu_worker import GpuVisionWorker
 from packages.workers.local_cpu_worker import LocalCpuVisionWorker
@@ -30,7 +30,7 @@ def get_worker_mode(explicit_mode: str | None = None) -> WorkerMode:
 def create_worker(
     mode: str | None = None,
     *,
-    cas_store: CasBlobStore | None = None,
+    cas_store: BlobStore | None = None,
 ) -> VisionWorker:
     """Instantiate the configured VisionWorker backend."""
     resolved = get_worker_mode(mode)

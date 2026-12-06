@@ -24,6 +24,8 @@ class ReflexController:
         *,
         asset_sha256: str = DEFAULT_REFLEX_ASSET_SHA256,
     ) -> None:
+        if orchestrator.worker_mode == "gpu":
+            raise ValueError("Reflex requires a local CPU or deterministic mock worker.")
         self._orchestrator = orchestrator
         self._asset_sha256 = asset_sha256
         self._frame_seq: int = 0
@@ -131,7 +133,8 @@ class ReflexController:
                 "lab_receipt": "labs/lab06_embodied_vision_action.py",
             },
             "metrics": {
-                "loop_hz": 50.0,
+                "target_loop_hz": 50.0,
+                "telemetry_timing": "deterministic_model_steps",
                 "budget_system1_ms": 20.0,
                 "budget_system2_ms": 200.0,
                 "safe_hold_triggered": safe_hold_triggered,

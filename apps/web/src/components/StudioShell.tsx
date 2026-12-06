@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ProvenanceDrawer } from '@mehtama1234/signal-vision-ui/vision';
+import { ProvenanceDrawer } from '@mehtama1234/signal-desk-ui/vision';
 import { fetchHealth, fetchResearchTrace, registerAsset } from '../api/client';
 import { adaptWhyLadder } from '../api/adapters';
 import type { GateStatus, MediaType, ProductName } from '../api/types';
@@ -82,6 +82,8 @@ export const StudioShell: React.FC = () => {
     () => getActiveProduct(location.pathname, activeBundle?.product),
     [location.pathname, activeBundle?.product],
   );
+  const activePageTitle =
+    NAV_ITEMS.find((item) => location.pathname.startsWith(item.to))?.label ?? 'Spatial';
 
   const [newAssetCount, setNewAssetCount] = useState(1);
 
@@ -186,7 +188,6 @@ export const StudioShell: React.FC = () => {
             className="sd-btn sl-mobile-only"
             onClick={() => setInspectorOpen(!inspectorOpen)}
             aria-expanded={inspectorOpen}
-            aria-label="Toggle Provenance Inspector"
             data-testid="mobile-inspector-toggle"
           >
             {inspectorOpen ? 'Close Inspector' : 'Inspector'}
@@ -262,6 +263,9 @@ export const StudioShell: React.FC = () => {
         </nav>
 
         <main className="sl-stage" data-testid="studio-center-stage">
+          <h2 className="sl-sr-only" data-testid="active-page-heading">
+            {activePageTitle}
+          </h2>
           <Outlet />
         </main>
 

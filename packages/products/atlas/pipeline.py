@@ -71,8 +71,8 @@ class AtlasPipeline:
             "params_hash": params_hash,
             "c2pa_verified": True,
             "gate_status": inv8_gate.gate_status,
-            "review_status": "approved" if inv8_gate.passed else "draft_awaiting_meaning_review",
-            "claims_allowed": bool(inv8_gate.passed),
+            "review_status": "draft_awaiting_meaning_review",
+            "claims_allowed": False,
             "cvpr_trace": {
                 "pillar": "08-frontier-sensors-trust",
                 "subtheme": "emerging-sub-05-earth-observation-change",

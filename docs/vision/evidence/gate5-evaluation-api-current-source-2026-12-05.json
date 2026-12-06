@@ -1,0 +1,28 @@
+{
+  "gate": 5,
+  "slice": "Tenant-scoped evaluation receipt ingestion",
+  "recorded_at": "2026-12-05T13:45:06Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "0ebe78d388804ea266483ef3e0c825c6f089fc47",
+  "source_tree_dirty": true,
+  "implementation": {
+    "post": "POST /v1/learning/evaluations requires a verified tenant principal with learning:evaluation:record. It binds tenant and actor server-side, checks dataset revision membership, reloads every source consent chain and current approved review, and denies revoked or stale lineage before appending.",
+    "read": "GET /v1/learning/evaluations/{evaluation_id} requires learning:evaluation:read and filters by authenticated tenant.",
+    "persistence": "SQLite and PostgreSQL use tenant-scoped append-only tables; canonical result digest and eight-gate decision consistency are verified, and identical evaluation IDs replay deterministically.",
+    "activation_boundary": "The endpoint stores an authorized principal's receipt. It does not independently attest the runner or metrics and is not connected to model activation."
+  },
+  "verification": {
+    "end_to_end": "API integration exercised existing upload/Verify/review/grant/admit flow followed by evaluation recording, idempotent replay, authenticated read, cross-tenant 404, revocation, and denied new evaluation. OpenAPI request properties were checked against runtime models.",
+    "sqlite": "Receipt integrity, idempotent replay, tenant isolation, cross-tenant write denial, and append-only mutation rejection passed.",
+    "full_suite": "213 passed, 6 opt-in skips.",
+    "ruff": "Passed across apps, packages, scripts, and tests.",
+    "mypy": "Passed across 56 app/package source files.",
+    "release_catalog": "Validated 32 artifacts across gates 1-7 before adding this record."
+  },
+  "limits": [
+    "The new PostgreSQL evaluation persistence integration test is opt-in and was skipped because SIGHTLINE_TEST_POSTGRES_URL was not configured for this run.",
+    "No evaluation restore drill or signed/independently anchored receipt is implemented.",
+    "The metrics and runner image digest are submitter claims; no attestation or independent metric verification exists.",
+    "No materialized examples, privacy/redaction/retention/DP implementation, training, model activation, rollback, or forgetting is implemented."
+  ]
+}

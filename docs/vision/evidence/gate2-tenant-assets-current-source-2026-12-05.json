@@ -1,0 +1,51 @@
+{
+  "gate": 2,
+  "slice": "Tenant-scoped Sightline asset metadata and reads",
+  "recorded_at": "2026-12-05T10:04:12Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+  "source_tree_dirty": true,
+  "implementation": {
+    "identity_source": "Verified SIGHTLINE_API_SERVICE_PRINCIPALS tenant binding in ASGI request state; caller-supplied tenant headers are ignored.",
+    "asset_key": "(tenant_principal_id, payload_sha256)",
+    "tenant_scoped_paths": [
+      "POST /v1/assets",
+      "POST /v1/assets/upload",
+      "fleet-spatial-v2 calibration evidence validation",
+      "POST /v1/spatial/derive-pixel-grid source read and derived asset registration"
+    ],
+    "legacy_data": "SQLite/Postgres pre-tenant asset rows migrate to sightline-local-default without deleting metadata."
+  },
+  "verification": {
+    "full_backend_suite": {
+      "command": "PYTHONPATH=../lumen-graphics-os/.venv/lib/python3.12/site-packages .venv/bin/pytest -q tests/",
+      "result": "155 passed, 3 skipped, 1 Starlette/httpx deprecation warning"
+    },
+    "acceptance_invariants": {
+      "command": "PYTHONPATH=../lumen-graphics-os/.venv/lib/python3.12/site-packages .venv/bin/pytest -q specs/acceptance/test_invariants.py specs/acceptance/test_v2_extensions.py",
+      "result": "16 passed, 1 Starlette/httpx deprecation warning"
+    },
+    "sqlite_and_route_unit": {
+      "command": "PYTHONPATH=../lumen-graphics-os/.venv/lib/python3.12/site-packages .venv/bin/pytest -q tests/unit/test_route_security.py tests/unit/test_service_identity.py tests/unit/test_v2_storage_and_invariants.py",
+      "result": "24 passed"
+    },
+    "api_integration": {
+      "command": "PYTHONPATH=../lumen-graphics-os/.venv/lib/python3.12/site-packages .venv/bin/pytest -q tests/integration/test_api_endpoints.py",
+      "result": "27 passed; 1 Starlette/httpx deprecation warning",
+      "tenant_case": "Tenant A uploads an image; tenant B receives 404 deriving from that digest; tenant A successfully derives and stores the grid."
+    },
+    "postgres_integration": {
+      "command": "SIGHTLINE_TEST_POSTGRES_URL=<disposable PostgreSQL 16 URL> PYTHONPATH=../lumen-graphics-os/.venv/lib/python3.12/site-packages .venv/bin/pytest -q tests/integration/test_postgres_tenant_assets.py",
+      "result": "1 passed against an isolated pgvector/pg16 container on tmpfs; the container was removed",
+      "coverage": "Legacy Postgres rows migrate to the default tenant; identical digests can be registered with separate tenant metadata; tenant-filtered reads return only each tenant's record."
+    },
+    "static_checks": "Ruff passed on changed Python source/test files; Mypy passed for apps/api/main.py, apps/api/store.py, packages/core/route_security.py, and packages/storage/repository.py; CI workflow YAML parsed and points to pgvector/pg16; `docker compose config -q` and git diff --check passed."
+  },
+  "limits": [
+    "Run, review, and evidence metadata are not tenant-scoped.",
+    "Product APIs do not yet verify ownership for every referenced input asset.",
+    "CAS bytes remain content-addressed/shared; tenant-derived object prefixes and S3/R2 policies are not implemented or proven.",
+    "Existing asset rows migrate to sightline-local-default; production owner mapping must be completed before tenant principals access legacy assets.",
+    "This is local evidence from a dirty source tree, not hosted CI, clean-clone, deployed TLS/mTLS, or full tenant-isolation proof."
+  ]
+}

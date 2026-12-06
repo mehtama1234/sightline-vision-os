@@ -1,0 +1,39 @@
+{
+  "gate": 5,
+  "slice": "Evaluation receipt backup, restore, and manifest anchor",
+  "recorded_at": "2026-12-05T13:50:39Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "d4959e7a16ea0d13be251c03baef3131ad0f6a4a",
+  "source_tree_dirty": true,
+  "implementation": {
+    "backup_manifest": "fleet-backup-manifest-v1 accepts evaluation_id and evaluation_result_sha256 as a pair; the schema rejects either value without the other.",
+    "sqlite_restore": "The SQLite online backup plus matching CAS integration now records an evaluation before consent revocation and verifies the same receipt is readable from the restored snapshot.",
+    "postgres_s3_restore": "The isolated Postgres 16 and Moto S3 drill records an evaluation before consent revocation, stops writers, dumps/copies, restores database and CAS, and checks the recovered evaluation digest against the Ed25519-signed manifest anchor.",
+    "reproducibility": "Added the locked `recovery` optional dependency set and a backend CI step to execute the isolated drill."
+  },
+  "verification": {
+    "postgres_s3_drill": {
+      "result": "pass",
+      "restored_bundle_sha256": "28358bafc30eade8b05267b0b50605aa75f87d1bd1bbc22ccea11b58cf894ba6",
+      "restored_consent_tip_sha256": "a640de58b01e868aff8e15095736b464c928e627698c8a4a67a7c805d3699328",
+      "restored_dataset_revision_sha256": "9dde93701d6ad7da2cfcb71f458f52579528b87acdf5952bce18ed1b08bdfd86",
+      "restored_evaluation_sha256": "3af709398440649a8438912e13c49c44e3295d7e355980d22c8af03c43b4c5cf",
+      "backup_manifest_sha256": "c442c9b62b0ef72a9b72857ded929f2391518c17caee9fbdc7ac91b8cc7f22d4",
+      "database_dump_sha256": "9572a8eb1309e8234154caf3aa862b3c5b37778af5c8ca0e844e3f1d417116ae",
+      "corrupt_cas_object": "failed closed",
+      "manifest_mutation": "signature verification rejected modified payload"
+    },
+    "sqlite_restore": "Focused SQLite/CAS restore integration passed, including restored evaluation read and revoked-consent behavior.",
+    "full_suite": "214 passed, 6 opt-in skips.",
+    "ruff": "Passed across apps, packages, scripts, and tests.",
+    "mypy": "Passed across 56 app/package source files.",
+    "evidence_catalog": "Validated 33 existing artifacts across gates 1-7 before this record was added.",
+    "shared_services": "After the disposable recovery drill, all six pre-existing fleet containers remained present; the five services with configured health checks remained healthy."
+  },
+  "limits": [
+    "The signing key is ephemeral and generated inside the test drill; independent key custody and external audit anchoring are not proven.",
+    "The evaluation receipt is submitter-supplied; runner attestation and metric correctness are not verified.",
+    "Managed-provider atomic snapshots, retention, and measured RTO/RPO remain open.",
+    "No training, model promotion, rollback, or forgetting is implemented."
+  ]
+}

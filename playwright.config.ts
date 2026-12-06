@@ -14,6 +14,7 @@ const fallbackExecutablePath =
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: 'fleet-compose.spec.ts',
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 1,

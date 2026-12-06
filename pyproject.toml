@@ -18,22 +18,44 @@ dependencies = [
     "pillow>=10.4.0",
     "numpy>=2.0.0",
     "python-multipart>=0.0.9",
+    "cryptography>=44.0.1",
 ]
 
 [project.optional-dependencies]
 postgres = [
     "psycopg[binary]>=3.2.0",
 ]
+s3 = [
+    "boto3>=1.43.127",
+]
+recovery = [
+    "boto3>=1.43.127",
+    "cryptography>=44.0.1",
+    "moto[server]>=5.1.0",
+    "psycopg[binary]>=3.2.0",
+]
+observability = [
+    "opentelemetry-api>=1.26.0",
+    "opentelemetry-sdk>=1.26.0",
+    "opentelemetry-exporter-otlp-proto-http>=1.26.0",
+]
 dev = [
+    "httpx2>=2.18.0",
     "pytest>=8.2.0",
     "pytest-asyncio>=0.23.0",
     "ruff>=0.6.0",
     "mypy>=1.11.0",
 ]
 
+[project.scripts]
+sightline-gpu-worker = "packages.workers.gpu_worker_process:main"
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["packages*", "apps*"]
+
+[tool.setuptools.data-files]
+"specs/contracts" = ["specs/contracts/*.json"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

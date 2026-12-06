@@ -1,0 +1,39 @@
+{
+  "schema_version": "gate4-provider-signed-cost-receipt-evidence-v1",
+  "recorded_at_utc": "2026-12-05T15:29:41Z",
+  "gate": "4-worker-control-plane",
+  "scope": "Signed provider cost receipt verification, durable settlement, tenant telemetry, and admission budget reconciliation",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "head": "75c30bf",
+    "working_tree_dirty": true
+  },
+  "implementation": {
+    "contract": "gpu-cost-settlement.v1 fixes provider/key identity, receipt/job/tenant/attempt binding, provider execution reference, USD amount, metered GPU seconds, issue time, and Ed25519 signature envelope.",
+    "trust": "Canonical sorted compact JSON with domain separation is checked against configured (provider_id, key_id) raw Ed25519 public keys from SIGHTLINE_GPU_PROVIDER_PUBLIC_KEYS. Unknown keys and tampering fail closed; no configured provider keys disables receipt submission.",
+    "api": "POST /v1/internal/gpu/settlements requires a pool-scoped gpu:jobs:work principal. The ledger verifies tenant ownership, worker pool, and that the attempt has finished before persistence.",
+    "durability": "SQLite and PostgreSQL append-only receipt ledgers enforce unique (tenant, provider, receipt_id) and (tenant, job, attempt_count) constraints. Exact replays return the original record; conflicting receipts return HTTP 409. Database triggers reject update/delete.",
+    "telemetry": "Tenant-scoped newest-N telemetry now reports provider_settled_attempts and provider_reported_actual_cost_usd separately from estimated_reserved_cost_usd. It restricts the aggregate to sampled tenant jobs and recomputes every canonical receipt envelope digest before returning it.",
+    "contracts": "Runtime OpenAPI, specs/contracts/openapi.yaml, and specs/contracts/gpu-cost-settlement.schema.json describe the versioned receipt and immutable record. cryptography is a locked runtime dependency.",
+    "budget_reconciliation": "Both SQLite and PostgreSQL admission paths recompute held cost from validated signed receipt envelopes. Terminal jobs with a receipt for every attempt replace the estimate with summed provider-reported actual cost; active/incomplete jobs hold max(estimate, actual-to-date). Admission serializes with settlement writes; overages block future jobs without rejecting or changing signed receipts."
+  },
+  "verification": {
+    "focused_sqlite_api_contract": "28 passed, including lower settled actual freeing admission capacity, subsequent overage blocking admission, signature/key/tamper validation, tenant binding, replay/conflict, append-only protection, telemetry, and OpenAPI parity; focused cost settlement and SQLite ledger unit tests included.",
+    "isolated_postgres": "2 passed against a digest-pinned PostgreSQL 16 container using tmpfs and loopback port 55432; includes signed receipt persistence, tenant isolation, replay/conflict and mutation rejection, plus actual-cost budget admission: a $0.14 settled actual permits a $0.30 follow-up under a $0.48 daily cap, then a $0.40 actual overage rejects another $0.01 job. The disposable container was removed.",
+    "full_tests": "tests/ and specs/acceptance: 229 passed, 6 skipped after the PostgreSQL budget integration was added; opt-in PostgreSQL integration was separately run against the isolated database.",
+    "ruff": "Ruff across apps, packages, scripts, tests, and acceptance specs passed.",
+    "mypy": "Mypy across 57 app/package source files passed.",
+    "lock_and_catalog": "uv lock --check passed; all 42 release evidence records validate across gates 1-7; JSON Schema parses; git diff --check passed.",
+    "focused_static": "Ruff on changed files and Mypy on the three worker modules passed."
+  },
+  "limits": [
+    "No actual GPU provider adapter, provider credentials/public keys, provider execution, signed production receipt, or invoice reconciliation is configured or claimed.",
+    "Signed provider-reported actuals now affect admission after all attempts settle; this is budget reservation accounting, not independent invoice reconciliation.",
+    "Provider key rotation and external key custody, independently anchored receipt-chain tips or WORM storage, provider-side termination proof, and staging/load proof remain open.",
+    "Hosted CI backend checks pass, but full hosted workflow is not green: fleet and frontend jobs stop at private Signal Desk access because SIGNAL_DESK_READ_TOKEN is absent. The working tree for this evidence update is uncommitted."
+  ],
+  "preserved_state": {
+    "shared_fleet_services_running": 6,
+    "shared_fleet_volumes_touched": false
+  }
+}

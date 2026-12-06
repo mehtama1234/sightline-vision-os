@@ -1,0 +1,57 @@
+{
+  "evidence_id": "gate7-runner-image-suite-enrollment-2026-12-05",
+  "evidence_type": "runner_trust_registry_image_and_suite_policy",
+  "gate": 7,
+  "date_utc": "2026-12-05",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "branch": "feat/unified-fleet-bridge-ui",
+    "commit": "0173a1dc5bcac73841af311113555af4a6d70fae",
+    "working_tree_clean_before_verification": true
+  },
+  "implementation": [
+    "Runner trust entries now require a stable runner ID, Ed25519 public key, exact lowercase SHA-256 runner image digest, and 1-64 unique allowed suite revisions.",
+    "A correctly signed v2 receipt is rejected when its image digest or suite revision is outside the active key enrollment.",
+    "Enrollment matching is an operator policy check; it does not prove the image actually executed or that metrics are truthful."
+  ],
+  "local_verification": {
+    "commands": [
+      "uv run --locked --extra dev pytest tests/unit/test_learning_evaluation.py tests/integration/test_learning_consent_api.py -q",
+      "uv run --locked --extra dev --extra observability pytest tests/unit tests/integration -q",
+      "uv run --locked --extra dev pytest specs/acceptance/test_invariants.py -q",
+      "uv run --locked --extra dev ruff check",
+      "uv run --locked --extra dev mypy apps packages",
+      "python -c 'import yaml; yaml.safe_load(open(\"specs/contracts/openapi.yaml\")); print(\"OpenAPI YAML parsed\")'",
+      ".venv/bin/python scripts/validate-release-evidence.py",
+      "git diff --check"
+    ],
+    "results": {
+      "targeted_runner_policy": "9 passed in 1.41s",
+      "unit_and_integration": "218 passed, 6 skipped in 7.86s; skips are opt-in PostgreSQL cases",
+      "acceptance_invariants": "8 passed in 0.01s",
+      "ruff": "All checks passed",
+      "mypy": "Success: no issues found in 57 source files",
+      "openapi": "YAML parsed successfully",
+      "catalog_before_this_artifact": "Validated 60 release evidence artifacts across gates [1, 2, 3, 4, 5, 6, 7]."
+    },
+    "warnings": [
+      "pytest-asyncio reports asyncio_default_fixture_loop_scope is not explicitly set"
+    ]
+  },
+  "hosted_ci": [
+    {
+      "run_id": "47582173654",
+      "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47582173654",
+      "source_commit": "0173a1dc5bcac73841af311113555af4a6d70fae",
+      "backend_and_acceptance": "passed, including PostgreSQL/S3 recovery, release evidence catalog, Ruff, and Mypy",
+      "frontend": "stopped at SIGNAL_DESK_READ_TOKEN before dependency install, build, or Playwright",
+      "source_compose": "Evidence Bundle contract parity passed; stopped at SIGNAL_DESK_READ_TOKEN before Compose and joined-fleet E2E"
+    }
+  ],
+  "remaining_gates": [
+    "Production runner keys/image/suite enrollment has not been performed.",
+    "A matching configured digest is not remote execution attestation; prove measured isolation and metric-level correctness before any promotion path.",
+    "SIGNAL_DESK_READ_TOKEN is required for hosted frontend and joined-fleet CI."
+  ],
+  "release_status": "exact enrolled-image and suite policy now gates v2 runner submissions; local and hosted backend verification passed; image execution truth, metric provenance, production key enrollment, frontend, and joined fleet remain open"
+}

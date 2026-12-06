@@ -1,0 +1,38 @@
+{
+  "gate": 7,
+  "schema_version": "gate7-sightline-accessibility-remediation-evidence-v1",
+  "slice": "Shared Signal Desk accessibility fixes and Sightline consumer pin",
+  "recorded_at_utc": "2026-12-05T16:46:42Z",
+  "repository": "mehtama1234/sightline-vision-os",
+  "source": {
+    "branch": "codex/use-signal-desk-a11y-fix",
+    "head": "6c64cd5",
+    "working_tree_dirty": false,
+    "signal_desk_package_commit": "04e787c1383f41e1ade454ce5d35043139e50336",
+    "signal_desk_package_branch": "codex/fix-vision-accessibility"
+  },
+  "implementation": {
+    "changes": [
+      "Signal Desk JSON evidence preview is keyboard-focusable.",
+      "Signal Desk reset-zoom accessible name includes the visible 100% label.",
+      "Sightline pins the verified Signal Desk commit and removes both exact upstream-finding exceptions from its axe test."
+    ],
+    "tool": "@axe-core/playwright 4.14.0 with pnpm 12.21.0",
+    "coverage": "Eight routes across 1280x800 and 390x844 viewports and research-light/research-dark themes, plus the mobile inspector open in both themes: 34 axe scans in four browser tests."
+  },
+  "verification": {
+    "package_install": "pnpm 12.21.0 frozen install fetched commit 04e787c and ran its prepare build successfully.",
+    "sightline_typecheck": "Passed.",
+    "production_build": "Passed; initial JavaScript 145.62 kB gzip (150 kB budget), CSS 7.15 kB gzip (48 kB budget).",
+    "size_gate": "Passed.",
+    "accessibility_matrix": "4 passed; 34 scans with no allowlisted findings.",
+    "full_sightline_playwright": "18 passed, including routes, API, Reflex, Flywheel, and accessibility flows.",
+    "source_worktree": "Clean before the evidence artifact was added; package and consumer commits are recorded above."
+  },
+  "limits": [
+    "This is local verification of pushed feature-branch commits, not a merged or released package.",
+    "Hosted pull-request/fleet CI was not run for these commits. The repository's frontend/fleet workflows require the read-only SIGNAL_DESK_READ_TOKEN secret to fetch the private package.",
+    "The package's full local suite passed 647 files (3562 passed, 152 skipped); this is recorded in the package branch run, not re-executed by the Sightline consumer install.",
+    "Axe automation does not replace manual keyboard, screen-reader, or assistive-technology sign-off."
+  ]
+}

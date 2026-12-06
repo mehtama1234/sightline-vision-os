@@ -1,0 +1,33 @@
+{
+  "gate": 5,
+  "slice": "Consent-backed immutable dataset revision admission",
+  "recorded_at": "2026-12-05T13:03:00Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "bf46e02cc7bb124c8176ff40fbc69944bc0ee2c2",
+  "source_tree_dirty": true,
+  "implementation": {
+    "routes": [
+      "POST /v1/learning/datasets/{dataset_id}/revisions",
+      "GET /v1/learning/datasets/{dataset_id}/revisions"
+    ],
+    "authorization": "Admission and reads require distinct server-configured tenant capabilities. Tenant and actor IDs come from verified middleware identity.",
+    "admission": "Requires a valid active tenant consent chain and rechecks that the stored approved Meaning Review receipt is still current. The manifest binds consent event, bundle, claim, review receipt, scope, policy revision, tenant, and actor.",
+    "persistence": "Append-only tenant-scoped SQLite and PostgreSQL tables; canonical manifest digest, contiguous revisions, parent digest continuity, and deterministic idempotency IDs are checked."
+  },
+  "verification": {
+    "end_to_end": "Route-authenticated integration test proved grant \u2192 admission \u2192 idempotent replay \u2192 read \u2192 revoke \u2192 denied new admission, and asserted server-derived actor identity and source consent linkage. OpenAPI request required fields and property names were compared with the runtime schema.",
+    "storage": "Three SQLite contract/storage tests passed: tenant partition and replay, append-only mutation rejection, and digest/sequence tamper rejection.",
+    "full_suite": "205 passed, 5 opt-in skips in the default environment. The Postgres consent and dataset persistence integration module passed 2/2 with SIGHTLINE_TEST_POSTGRES_URL set.",
+    "ruff": "ruff check apps packages scripts tests passed.",
+    "mypy": "Passed across 55 app/package source files.",
+    "release_catalog": "27 existing evidence artifacts validated across gates 1-7 before this record was added; catalog updated to include this artifact.",
+    "postgresql": "Two PostgreSQL 16 integration tests passed in an isolated tmpfs-backed container: existing consent persistence and new dataset revision tenant isolation, idempotent replay, verified history, and append-only trigger."
+  },
+  "limits": [
+    "The revision is lineage-only and records example_count=1; it does not materialize or export a redacted example payload.",
+    "No versioned evaluation, model training/calibration, active model promotion, or rollback path consumes revisions.",
+    "The SQLite implementation and API path were exercised, but the new dataset table was not separately exercised against a live PostgreSQL runtime in this slice.",
+    "Consent and dataset hashes are not independently signed or anchored; coordinated backup/restore is not yet demonstrated.",
+    "Hosted CI is not yet green: the frontend dependency installation cannot authenticate to the private signal-desk-ui repository from the current workflow."
+  ]
+}

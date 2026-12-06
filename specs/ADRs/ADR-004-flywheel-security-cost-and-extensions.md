@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
+- **Implementation status:** Accepted as architecture direction; the decisions below are not proof of deployed controls. See [`UNIFIED-FLEET-NORTH-STAR.md`](../../docs/vision/UNIFIED-FLEET-NORTH-STAR.md) and [`PLATFORM-THREAT-MODEL.md`](../../docs/vision/PLATFORM-THREAT-MODEL.md) for current implementation evidence and open gates.
 - **Pinned Research Upstream:** `mehtama1234/cv-conference-analysis` (commit `8e5fe24`; `trends_radar.json` SHA-256 `c74950fb0ed410385a16723e417f36b343436114a7801877ba4153ead8eddb74`, `subtheme_intelligence.json` SHA-256 `04e8c36da2d380d01477af573403b9dbc9aec335436109eed499626b3e015902`, `lab-verification-results.json` SHA-256 `550e2884475d53d06a5a436b5db1d636b96c4985f2a178f88ed98c95feeac286`)
 
 ## Context

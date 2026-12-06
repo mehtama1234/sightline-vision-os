@@ -1,0 +1,104 @@
+{
+  "schema_version": "gate1-compose-evidence-v1",
+  "recorded_at_utc": "2026-12-05T09:11:46Z",
+  "gate": "1-foundation",
+  "scope": "isolated local Compose fleet built from current Sightline and Lumen worktrees",
+  "source": {
+    "sightline": {
+      "repository": "mehtama1234/sightline-vision-os",
+      "head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+      "working_tree_dirty": true
+    },
+    "lumen": {
+      "repository": "mehtama1234/lumen-graphics-os",
+      "head": "3d48a2d81c992d34fe869361601931e43ef1ec88",
+      "working_tree_dirty": true
+    }
+  },
+  "compose": {
+    "project": "fleet-northstar-source-20261205",
+    "studio_port": 13000,
+    "services_built_serially": [
+      "sightline-api",
+      "lumen-api",
+      "sightline-web",
+      "lumen-web",
+      "studio"
+    ],
+    "images": {
+      "sightline-api": "sha256:ecff2c0a3d856725fe162d4d69c65e81699ca2f85cf1a2a70c6df019813eeed8",
+      "lumen-api": "sha256:3c70bc39b58ab1b2257771ae6f0d65024076af97a14efddd312b48b1dc69921a",
+      "sightline-web": "sha256:4a2b00f495f304c33d7da6feea533348535670c046ec0f5e5368bf0547b4a1ed",
+      "lumen-web": "sha256:66cca3184fa659725453599ee54996897c9924f7c3c9a1e38428e601c4dbafb2",
+      "studio": "sha256:fb3a3f60f4a78806dad42a574b99b8dd82dcb00e5ead5a5e0ed6e3d96df516a1"
+    },
+    "health": "all six project services healthy",
+    "fixture_seed_sha256": "acdea9ca9bbefba194e1dd8cfc89aa8177c6db4b6cc180c591cd608c613f17fe",
+    "smoke": {
+      "gateway": 200,
+      "sightline_api": 200,
+      "lumen_api": 200,
+      "sightline_studio": 200,
+      "lumen_studio": 200
+    }
+  },
+  "playwright": {
+    "config": "playwright.compose.config.ts",
+    "test": "e2e/fleet-compose.spec.ts",
+    "nominal": {
+      "passed": 1,
+      "failed": 0,
+      "duration_seconds": 4.5
+    },
+    "review_identity": "ci-fleet-reviewer",
+    "assertions": [
+      "nine-stage chain and lineage",
+      "all nine persisted run details return HTTP 200 with matching run and Evidence Bundle products, including Lumen SIGGRAPH traces",
+      "Meaning Review approval and idempotent replay",
+      "all nine stage products listed",
+      "Lumen Evidence Bundle and CAS content survive API restart",
+      "desktop/mobile studio routes in light/dark themes"
+    ]
+  },
+  "fault_matrix": {
+    "passed": 5,
+    "failed": 0,
+    "gates": [
+      "surface",
+      "contact",
+      "shader",
+      "motion",
+      "twin"
+    ],
+    "assertions": [
+      "selected failed gate reaches SAFE_HOLD",
+      "Reflex enters SAFE_HOLD",
+      "Verify claims remain draft-only",
+      "Meaning Review approval is rejected when upstream gates fail"
+    ],
+    "nominal_lumen_restored_after_run": true,
+    "sightline_api_digest": "sha256:bd0dc1198a2ce36968e2e47b9694700fffe3f5b170ab2658d882f295f8cca6f5",
+    "ran_before_run_detail_contract_fix": true
+  },
+  "regression_fixed": "Run summaries rejected valid internal stage product 'twin', and RunDetail's EvidenceBundle required CVPR provenance for Lumen's SIGGRAPH bundles; RunProductName plus an exactly-one CVPR/SIGGRAPH trace contract now cover all five internal Lumen stages.",
+  "limits": [
+    "Both source worktrees were dirty; HEAD hashes are base commits, and image digests identify the exact built artifacts.",
+    "This run is local and does not replace a clean clone or first hosted GitHub Actions execution.",
+    "It does not prove production deployment, mTLS, external collector deployment, production load, or real-time Reflex guarantees."
+  ],
+  "preserved_state": {
+    "shared_fleet_services_running": 6,
+    "shared_fleet_api_and_database_healthchecks_healthy": 3,
+    "shared_fleet_volumes_touched": false,
+    "source_project_containers_volumes_network_removed": true,
+    "built_source_images_retained": true,
+    "free_space_after_cleanup_gb": 5.7
+  },
+  "post_build_source_changes": {
+    "run_detail_bundle_products": "The Sightline EvidenceBundle model and local JSON schema now accept internal Lumen stage products and SIGGRAPH provenance alongside Sightline CVPR provenance.",
+    "included_in_retained_image_digests": true,
+    "verified_by_runtime_or_contract_test": true,
+    "verification": "Current-source Compose E2E passed 1/1 after fetching all nine persisted stage run details and checking both RunSummary.product and EvidenceBundle.product.",
+    "image_digest": "sha256:ecff2c0a3d856725fe162d4d69c65e81699ca2f85cf1a2a70c6df019813eeed8"
+  }
+}

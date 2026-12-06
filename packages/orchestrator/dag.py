@@ -44,6 +44,11 @@ class DeterministicDagOrchestrator:
         self.cache_misses: int = 0
 
     @property
+    def worker_mode(self) -> str:
+        """Expose the configured backend mode for safety-boundary validation."""
+        return self._worker.mode
+
+    @property
     def worker(self) -> VisionWorker:
         return self._worker
 

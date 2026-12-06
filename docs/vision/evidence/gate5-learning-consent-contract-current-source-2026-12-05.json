@@ -1,0 +1,32 @@
+{
+  "gate": 5,
+  "slice": "Versioned consent event contract and append-only history verifier",
+  "recorded_at": "2026-12-05T12:08:39Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "7944b79c0466f5b44875bb2d7266aa2045c8ddce",
+  "source_tree_dirty": true,
+  "contract": {
+    "schema": "specs/contracts/learning-consent-event.schema.json",
+    "history_verifier": "packages/core/learning_consent.py",
+    "documentation": "docs/vision/LEARNING-CONSENT-AND-ADMISSION.md",
+    "binding": "Tenant, bundle, claim, review receipt, single use scope, explicit purpose, policy revision, actor, sequence, previous event digest, and event digest."
+  },
+  "verification": {
+    "test": "tests/unit/test_learning_consent.py",
+    "result": "6 current unit tests passed; durable storage is additionally covered by gate5-consent-ledger evidence.",
+    "cases": [
+      "Schema accepts a correctly shaped event.",
+      "A grant is active only when its canonical digest is valid.",
+      "A linked revocation makes the consent inactive.",
+      "Mutation of grant content invalidates the digest.",
+      "Cross-tenant scope changes break the event chain."
+    ]
+  },
+  "limits": [
+    "SQLite and PostgreSQL now persist tenant-scoped append-only consent events; see gate5-consent-ledger evidence.",
+    "No consent API authenticates the actor or binds submitted events to stored Meaning Review lineage.",
+    "The event digest chain does not provide an independent signature or external audit anchor.",
+    "No training/calibration dataset, versioned evaluation, model update, or rollback path is enabled.",
+    "Meaning Review remains review-only and must not be interpreted as learning permission."
+  ]
+}

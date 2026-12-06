@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { SplatViewport } from '@mehtama1234/signal-vision-ui/vision';
+import { Switch } from '@mehtama1234/signal-desk-ui';
+import { SplatViewport } from '@mehtama1234/signal-desk-ui/vision';
 import { reconstructSpatial } from '../api/client';
 import { adaptPointCloud } from '../api/adapters';
 import { GOLDEN_ASSETS, useStudioStore } from '../store/useStudioStore';
@@ -91,15 +92,12 @@ export const SpatialPage: React.FC = () => {
           </div>
         </div>
 
-        <label className="sl-checkbox-row">
-          <input
-            type="checkbox"
-            checked={enableSam2}
-            onChange={(e) => setEnableSam2(e.target.checked)}
-            data-testid="spatial-sam2-toggle"
-          />
-          <span>SAM 2 3D Segments</span>
-        </label>
+        <Switch
+          label="SAM 2 3D Segments"
+          checked={enableSam2}
+          onChange={(e) => setEnableSam2(e.target.checked)}
+          data-testid="spatial-sam2-toggle"
+        />
       </div>
 
       {spatialQuery.isError && (

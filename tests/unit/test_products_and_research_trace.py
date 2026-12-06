@@ -7,19 +7,26 @@ import pytest
 from packages.core.crypto import is_valid_sha256, sha256_bytes, verify_evidence_bundle
 from packages.core.models import (
     FUNDAMENTAL_LIMITS,
+    AtlasAnalyzeRequest,
     EdgeTtaHeartbeatRequest,
+    RunSummary,
+    ShieldInspectRequest,
     SpatialReconstructRequest,
     StudioGenerateRequest,
     VerifyQueryRequest,
 )
 from packages.orchestrator.dag import DeterministicDagOrchestrator
+from packages.products.atlas import AtlasPipeline
 from packages.products.edge import EdgePipeline
 from packages.products.reflex import ReflexController
 from packages.products.research_trace import get_research_trace
+from packages.products.shield import ShieldPipeline
 from packages.products.spatial import SpatialPipeline
 from packages.products.studio import StudioPipeline
 from packages.products.verify import VerifyPipeline
+from packages.workers.gpu_worker import GpuVisionWorker
 from packages.workers.mock_worker import MockVisionWorker
+from tests.helpers import valid_spatial_contract
 
 FORBIDDEN_CIRCULAR_WORDS = (
     "more robust",
@@ -31,6 +38,25 @@ FORBIDDEN_CIRCULAR_WORDS = (
 )
 
 
+@pytest.mark.parametrize("product", ["surface", "contact", "shader", "motion", "twin"])
+def test_run_summaries_accept_internal_flywheel_products(product: str) -> None:
+    summary = RunSummary(
+        run_id="run-stage-01",
+        product=product,
+        input_sha256="a" * 64,
+        model_id="mock-v1",
+        params_hash="b" * 64,
+        worker_mode="mock",
+        gate_status="PASS",
+        review_status="draft_awaiting_meaning_review",
+        claims_allowed=False,
+        bundle_sha256="c" * 64,
+        created_at="2026-12-05T00:00:00Z",
+    )
+
+    assert summary.product == product
+
+
 def _make_orchestrator() -> DeterministicDagOrchestrator:
     return DeterministicDagOrchestrator(MockVisionWorker())
 
@@ -40,7 +66,12 @@ def test_spatial_pipeline_pass_and_calibration_required() -> None:
     asset_sha = sha256_bytes(b"warehouse-24-views")
 
     ok_res = pipeline.run(
-        SpatialReconstructRequest(asset_sha256=asset_sha, view_count=24, enable_sam2_segments=True)
+        SpatialReconstructRequest(
+            asset_sha256=asset_sha,
+            view_count=24,
+            enable_sam2_segments=True,
+            spatial_contract=valid_spatial_contract(asset_sha),
+        )
     )
     assert ok_res["gate_status"] == "PASS"
     assert len(ok_res["segments"]) >= 2
@@ -49,7 +80,12 @@ def test_spatial_pipeline_pass_and_calibration_required() -> None:
 
     # Sparse 2-view request triggers CALIBRATION_REQUIRED via Invariant 4
     sparse_res = pipeline.run(
-        SpatialReconstructRequest(asset_sha256=asset_sha, view_count=2, enable_sam2_segments=False)
+        SpatialReconstructRequest(
+            asset_sha256=asset_sha,
+            view_count=2,
+            enable_sam2_segments=False,
+            spatial_contract=valid_spatial_contract(asset_sha),
+        )
     )
     assert sparse_res["gate_status"] == "CALIBRATION_REQUIRED"
     assert sparse_res["segments"] == []
@@ -93,9 +129,32 @@ def test_verify_pipeline_enforces_invariant_2() -> None:
     )
     claims = res["grounded_claims"]
     assert len(claims) >= 2
-    assert any(c["claims_allowed"] and c["swap_test_pass"] for c in claims)
+    assert all(not c["claims_allowed"] for c in claims)
+    assert res["evidence_bundle"]["claims_allowed"] is False
+    assert res["evidence_bundle"]["review_status"] == "draft_awaiting_meaning_review"
+    assert res["metrics"]["grounded_candidates"] >= 1
     assert any((not c["claims_allowed"]) and (not c["swap_test_pass"]) for c in claims)
     assert verify_evidence_bundle(res["evidence_bundle"])[0] is True
+
+
+@pytest.mark.parametrize("product", ["shield", "atlas"])
+def test_gate_pass_never_substitutes_for_human_meaning_review(product: str) -> None:
+    if product == "shield":
+        result = ShieldPipeline(_make_orchestrator()).run(
+            ShieldInspectRequest(asset_sha256=sha256_bytes(b"review-lock-shield"))
+        )
+    else:
+        result = AtlasPipeline(_make_orchestrator()).run(
+            AtlasAnalyzeRequest(
+                baseline_asset_sha256=sha256_bytes(b"review-lock-atlas-baseline"),
+                target_asset_sha256=sha256_bytes(b"review-lock-atlas-target"),
+            )
+        )
+    bundle = result["evidence_bundle"]
+    assert bundle["gate_status"] == "PASS"
+    assert bundle["review_status"] == "draft_awaiting_meaning_review"
+    assert bundle["claims_allowed"] is False
+    assert verify_evidence_bundle(bundle)[0] is True
 
 
 def test_reflex_controller_50hz_and_fault_interlocks() -> None:
@@ -119,7 +178,15 @@ def test_reflex_controller_50hz_and_fault_interlocks() -> None:
 
     bundle = controller.build_session_evidence_bundle()
     assert bundle["gate_status"] == "SAFE_HOLD"
+    assert bundle["metrics"]["target_loop_hz"] == 50.0
+    assert bundle["metrics"]["telemetry_timing"] == "deterministic_model_steps"
+    assert "loop_hz" not in bundle["metrics"]
     assert verify_evidence_bundle(bundle)[0] is True
+
+
+def test_reflex_rejects_gpu_orchestrator() -> None:
+    with pytest.raises(ValueError, match="requires a local CPU or deterministic mock"):
+        ReflexController(DeterministicDagOrchestrator(GpuVisionWorker()))
 
 
 def test_edge_pipeline_pass_and_rollback_block() -> None:
@@ -184,7 +251,9 @@ def test_research_trace_all_five_products_and_why_ladder_contract() -> None:
         assert len(wl.disproof_test) > 20
         lowered = wl.why_it_helps.lower()
         for banned in FORBIDDEN_CIRCULAR_WORDS:
-            assert banned not in lowered, f"{product} why_it_helps contains banned phrase {banned!r}"
+            assert banned not in lowered, (
+                f"{product} why_it_helps contains banned phrase {banned!r}"
+            )
 
     with pytest.raises(KeyError):
         get_research_trace("nonexistent")

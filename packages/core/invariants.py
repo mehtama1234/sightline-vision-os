@@ -70,7 +70,7 @@ def enforce_claim_gate(claim: GroundedClaim | dict[str, Any]) -> GroundedClaim:
 def evaluate_invariant_2(claims: Sequence[dict[str, Any] | GroundedClaim]) -> GateEvaluation:
     """Invariant 2 — No Coordinate, No Claim (Grounded Reasoning Gate)."""
     reasons: list[str] = []
-    verified_count = 0
+    grounded_count = 0
     blocked_count = 0
 
     for idx, raw in enumerate(claims):
@@ -89,7 +89,7 @@ def evaluate_invariant_2(claims: Sequence[dict[str, Any] | GroundedClaim]) -> Ga
             reasons.append(f"{claim_id}:allowed_without_swap_test_pass")
 
         if allowed and valid_box and swap_pass:
-            verified_count += 1
+            grounded_count += 1
         else:
             blocked_count += 1
 
@@ -102,7 +102,7 @@ def evaluate_invariant_2(claims: Sequence[dict[str, Any] | GroundedClaim]) -> Ga
         reasons=reasons,
         details={
             "total_claims": len(claims),
-            "verified_claims": verified_count,
+            "grounded_candidates": grounded_count,
             "blocked_claims": blocked_count,
         },
     )

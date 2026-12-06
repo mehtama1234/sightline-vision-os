@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from packages.core.crypto import verify_evidence_bundle
+from packages.core.crypto import scope_evidence_bundle_to_tenant, verify_evidence_bundle
 from packages.core.models import (
     FlywheelChainRequest,
     ShieldInspectRequest,
@@ -34,18 +34,27 @@ class FlywheelOrchestrator:
         storage: StorageRepository,
         *,
         worker_mode: str,
+        reflex_orchestrator: DeterministicDagOrchestrator | None = None,
         spatial_pipeline: SpatialPipeline | None = None,
         shield_pipeline: ShieldPipeline | None = None,
         verify_pipeline: VerifyPipeline | None = None,
     ) -> None:
         self._orchestrator = orchestrator
+        self._reflex_orchestrator = reflex_orchestrator or orchestrator
         self._storage = storage
         self._worker_mode = worker_mode
         self._spatial = spatial_pipeline or SpatialPipeline(orchestrator)
         self._shield = shield_pipeline or ShieldPipeline(orchestrator)
         self._verify = verify_pipeline or VerifyPipeline(orchestrator)
 
-    def run_chain(self, request: FlywheelChainRequest) -> dict[str, Any]:
+    @property
+    def reflex_worker_mode(self) -> str:
+        """Return the backend used by the safety loop, independently of service mode."""
+        return self._reflex_orchestrator.worker_mode
+
+    def run_chain(
+        self, request: FlywheelChainRequest, *, tenant_principal_id: str = "sightline-local-default"
+    ) -> dict[str, Any]:
         chain_id = f"chn-{uuid.uuid4().hex[:12]}"
         steps: list[dict[str, Any]] = []
         links: list[dict[str, Any]] = []
@@ -56,10 +65,13 @@ class FlywheelOrchestrator:
                 asset_sha256=request.asset_sha256,
                 view_count=request.view_count,
                 enable_sam2_segments=True,
+                spatial_contract=request.spatial_contract,
             )
         )
         spatial_bundle = spatial_res["evidence_bundle"]
+        scope_evidence_bundle_to_tenant(spatial_bundle, tenant_principal_id)
         spatial_run_id = str(spatial_bundle["run_id"])
+        spatial_res["run_id"] = spatial_run_id
         b1_sha = str(spatial_bundle["bundle_sha256"])
         self._storage.save_run(
             run_id=spatial_run_id,
@@ -67,6 +79,7 @@ class FlywheelOrchestrator:
             worker_mode=self._worker_mode,
             bundle=spatial_bundle,
             response_payload=spatial_res,
+            tenant_principal_id=tenant_principal_id,
         )
         steps.append(
             {
@@ -83,14 +96,17 @@ class FlywheelOrchestrator:
 
         # Step 1: Reflex (binds parent_bundle_sha256 = B1)
         controller = ReflexController(
-            self._orchestrator,
+            self._reflex_orchestrator,
             asset_sha256=request.asset_sha256,
         )
+        if spatial_bundle["gate_status"] != "PASS":
+            controller.trigger_safe_hold("upstream_spatial_coordinate_or_calibration_gate_blocked")
         if request.inject_reflex_fault is not None:
             controller.inject_fault(request.inject_reflex_fault)
         for _ in range(3):
             controller.next_frame()
         reflex_bundle = controller.build_session_evidence_bundle(parent_bundle_sha256=b1_sha)
+        scope_evidence_bundle_to_tenant(reflex_bundle, tenant_principal_id)
         reflex_run_id = str(reflex_bundle["run_id"])
         b2_sha = str(reflex_bundle["bundle_sha256"])
         self._storage.save_run(
@@ -99,6 +115,7 @@ class FlywheelOrchestrator:
             worker_mode=self._worker_mode,
             bundle=reflex_bundle,
             response_payload={"run_id": reflex_run_id, "evidence_bundle": reflex_bundle},
+            tenant_principal_id=tenant_principal_id,
         )
         links.append(
             self._storage.save_flywheel_link(
@@ -111,6 +128,7 @@ class FlywheelOrchestrator:
                 source_run_id=spatial_run_id,
                 target_run_id=reflex_run_id,
                 redaction_policy_version=request.redaction_policy_version,
+                tenant_principal_id=tenant_principal_id,
             )
         )
         steps.append(
@@ -139,7 +157,9 @@ class FlywheelOrchestrator:
             parent_bundle_sha256=b2_sha,
         )
         shield_bundle = shield_res["evidence_bundle"]
+        scope_evidence_bundle_to_tenant(shield_bundle, tenant_principal_id)
         shield_run_id = str(shield_bundle["run_id"])
+        shield_res["run_id"] = shield_run_id
         b3_sha = str(shield_bundle["bundle_sha256"])
         shield_blocked = str(shield_bundle["gate_status"]) != "PASS"
         self._storage.save_run(
@@ -148,6 +168,7 @@ class FlywheelOrchestrator:
             worker_mode=self._worker_mode,
             bundle=shield_bundle,
             response_payload=shield_res,
+            tenant_principal_id=tenant_principal_id,
         )
         links.append(
             self._storage.save_flywheel_link(
@@ -160,6 +181,7 @@ class FlywheelOrchestrator:
                 source_run_id=reflex_run_id,
                 target_run_id=shield_run_id,
                 redaction_policy_version=request.redaction_policy_version,
+                tenant_principal_id=tenant_principal_id,
             )
         )
         steps.append(
@@ -180,12 +202,16 @@ class FlywheelOrchestrator:
             VerifyQueryRequest(
                 asset_sha256=request.asset_sha256,
                 question=request.question,
+                spatial_contract=request.spatial_contract,
             ),
             parent_bundle_sha256=b3_sha,
             upstream_shield_blocked=shield_blocked,
+            upstream_spatial_blocked=str(spatial_bundle["gate_status"]) != "PASS",
         )
         verify_bundle = verify_res["evidence_bundle"]
+        scope_evidence_bundle_to_tenant(verify_bundle, tenant_principal_id)
         verify_run_id = str(verify_bundle["run_id"])
+        verify_res["run_id"] = verify_run_id
         b4_sha = str(verify_bundle["bundle_sha256"])
         self._storage.save_run(
             run_id=verify_run_id,
@@ -194,6 +220,7 @@ class FlywheelOrchestrator:
             bundle=verify_bundle,
             response_payload=verify_res,
             grounded_claims=verify_res["grounded_claims"],
+            tenant_principal_id=tenant_principal_id,
         )
         links.append(
             self._storage.save_flywheel_link(
@@ -206,6 +233,7 @@ class FlywheelOrchestrator:
                 source_run_id=shield_run_id,
                 target_run_id=verify_run_id,
                 redaction_policy_version=request.redaction_policy_version,
+                tenant_principal_id=tenant_principal_id,
             )
         )
         steps.append(

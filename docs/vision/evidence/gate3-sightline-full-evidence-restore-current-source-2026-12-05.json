@@ -1,0 +1,32 @@
+{
+  "gate": 3,
+  "slice": "Coordinated local SQLite and CAS restore of a reviewed evidence chain",
+  "recorded_at": "2026-12-05T11:25:13Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+  "source_tree_dirty": true,
+  "recovery_flow": [
+    "Upload evidence bytes and verify the stored SHA-256 address.",
+    "Create a Verify run with a grounded claim and persist its run index, evidence bundle, and claim rows.",
+    "Append an authenticated Meaning Review receipt and stop evidence writes.",
+    "Use SQLite online backup and copy the matching local CAS tree into an isolated clean restore directory.",
+    "Verify the restored asset and bytes, then retrieve the restored run detail, bundle digest, grounded claims, and review receipt through a newly created API app.",
+    "Corrupt a separate copy of the restored CAS blob and confirm it fails closed without affecting the clean restore."
+  ],
+  "verification": {
+    "test": "tests/integration/test_api_endpoints.py::test_sqlite_and_cas_backup_restore_preserves_verified_evidence_chain",
+    "command": "PYTHONPATH=/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages .venv/bin/pytest -q tests/integration/test_api_endpoints.py::test_sqlite_and_cas_backup_restore_preserves_verified_evidence_chain",
+    "result": "1 passed, 2 dependency deprecation warnings",
+    "isolation": "All database and CAS files were created under pytest tmp_path. The test did not connect to or mutate shared Compose services or persistent user data."
+  },
+  "suite_verification": {
+    "command": "PYTHONPATH=/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages .venv/bin/pytest -q tests/integration/test_api_endpoints.py",
+    "result": "28 passed, 2 dependency deprecation warnings",
+    "ruff": ".venv/bin/ruff check tests/integration/test_api_endpoints.py passed.",
+    "diff": "git diff --check passed."
+  },
+  "limits": [
+    "This establishes local SQLite plus filesystem-CAS recovery after writes stop; it does not establish a simultaneous PostgreSQL and S3/R2 point-in-time snapshot.",
+    "Production object versioning, immutability/legal hold, per-tenant IAM restoration, manifest signing/independent retention, and measured RTO/RPO remain open."
+  ]
+}

@@ -96,13 +96,13 @@ def test_p1_cas_upload_and_sqlite_persistence_across_restart(tmp_path: Path) -> 
     assert up.status_code == 201
     rec = up.json()
     assert rec["payload_sha256"] == expected_sha
-    assert rec["storage_uri"] == f"cas://{expected_sha[:2]}/{expected_sha}"
+    assert rec["storage_uri"] == app1.state.cas_store.uri_for(expected_sha)
     assert rec["filename"] == "sample.png"
     assert rec["byte_size"] == len(png_bytes)
 
     # Verify CAS file on disk matches raw bytes verbatim
-    cas_path = cas_dir / expected_sha[:2] / expected_sha
-    assert cas_path.is_file()
+    cas_path = app1.state.cas_store.get_path(expected_sha)
+    assert cas_path is not None and cas_path.is_file()
     assert cas_path.read_bytes() == png_bytes
 
     # Execute a pipeline run and verify persistence
@@ -190,8 +190,11 @@ def test_p2_local_cpu_verify_counterfactual_swap_on_real_pngs(tmp_path: Path) ->
     bundles = [p for name, p in events if name == "bundle"]
     assert len(bundles) == 1
     assert bundles[0]["metrics"]["loaded_from_cas"] is True
-    assert any(c["swap_test_pass"] is True and c["claims_allowed"] is True for c in claims)
+    assert any(c["swap_test_pass"] is True and c["claims_allowed"] is False for c in claims)
     assert any(c["swap_test_pass"] is False and c["claims_allowed"] is False for c in claims)
+    assert all(c["claims_allowed"] is False for c in claims)
+    assert bundles[0]["review_status"] == "draft_awaiting_meaning_review"
+    assert bundles[0]["claims_allowed"] is False
     assert verify_evidence_bundle(bundles[0])[0] is True
 
     # 2) Completely flat/blank PNG: ALL counterfactual swap tests MUST fail (zero signal drop)
@@ -468,6 +471,12 @@ def test_p4_flywheel_chain_merkle_lineage_and_fail_closed_shield(tmp_path: Path)
     assert body["lineage_verified"] is True
     assert [s["product"] for s in body["steps"]] == ["spatial", "reflex", "shield", "verify"]
     assert len(body["flywheel_links"]) == 3
+
+    # No coordinate contract means calibration is required and Reflex must hold.
+    assert body["steps"][0]["gate_status"] == "CALIBRATION_REQUIRED"
+    assert body["steps"][1]["gate_status"] == "SAFE_HOLD"
+    assert body["steps"][3]["evidence_bundle"]["claims_allowed"] is False
+    assert body["steps"][3]["evidence_bundle"]["review_status"] == "draft_awaiting_meaning_review"
 
     b1 = body["steps"][0]["evidence_bundle"]
     b2 = body["steps"][1]["evidence_bundle"]

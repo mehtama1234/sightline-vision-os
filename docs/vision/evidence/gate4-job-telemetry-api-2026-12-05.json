@@ -1,0 +1,34 @@
+{
+  "schema_version": "gate4-gpu-job-telemetry-evidence-v1",
+  "recorded_at_utc": "2026-12-05T14:46:46Z",
+  "gate": "4-worker-control-plane",
+  "scope": "Tenant-scoped operational telemetry over immutable GPU job lifecycle events",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "head": "36fce34d98923793289dcb45cc387d7021e6586c",
+    "working_tree_dirty": true
+  },
+  "implementation": {
+    "route": "GET /v1/internal/gpu/telemetry requires gpu:jobs:read, resolves tenant from the configured service principal, and summarizes only that tenant.",
+    "bounded_sample": "sample_limit is constrained to 1..100; the response reports the limit and exact number of sampled jobs.",
+    "metrics": "Reports queue status counts, attempts/retries, server-priced estimated reserved cost, p50/p95 time from submission to first lease, and p50/p95 duration of the first lease attempt from immutable event timestamps.",
+    "data_minimization": "Snapshot contains no job IDs, input digests, model parameters, lease tokens, or provider payloads.",
+    "contract": "Versioned gpu-job-telemetry.v1 OpenAPI response schema is aligned between runtime and published contract. OpenAPI documents that estimated cost is not provider billing settlement."
+  },
+  "verification": {
+    "gpu_job_api_tests": "7 passed, including tenant isolation, empty tenant sample, anonymous denial, sample-bound validation, measured lifecycle metrics, and runtime/contract OpenAPI parity.",
+    "full_tests": "tests/ and specs/acceptance/: 218 passed, 6 skipped.",
+    "ruff": "Ruff across apps/packages/scripts/tests/specs/acceptance passed.",
+    "mypy": "Mypy across 56 app/package source files passed.",
+    "evidence_catalog": "39 existing evidence artifacts validated before this new artifact was added."
+  },
+  "limits": [
+    "This is a newest-N sample, not a time-windowed or complete accounting report; percentiles describe only jobs in the sample with valid lifecycle transitions.",
+    "Cost remains a server-side estimate held for admission control. Provider-reported usage, independent billing settlement, and provider cost reconciliation are not implemented.",
+    "The telemetry slice has not yet run in hosted CI or a clean clone."
+  ],
+  "preserved_state": {
+    "shared_fleet_services_running": 6,
+    "shared_fleet_volumes_touched": false
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema_version": "gate7-current-published-pr-clean-clone-v1",
+  "recorded_at_utc": "2026-12-05T21:04:41Z",
+  "gate": 7,
+  "scope": "Fresh shallow clone backend, acceptance, static checks, and evidence catalog verification for the current published Sightline PR head",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "branch": "feat/unified-fleet-bridge-ui",
+    "head_commit": "2af43920cf9bc39ffb2ac8193953a800687cf99c",
+    "working_tree_dirty": false,
+    "clone_depth": 1,
+    "clone_path": "/dev/shm/sightline-latest-clean-clone"
+  },
+  "verification": {
+    "environment": "CPython 3.12.14; locked all-extras environment",
+    "commands": [
+      "git clone --quiet --depth 1 --single-branch --branch feat/unified-fleet-bridge-ui https://github.com/mehtama1234/sightline-vision-os.git /dev/shm/sightline-latest-clean-clone",
+      "uv sync --locked --all-extras",
+      "uv run pytest specs/acceptance/test_invariants.py specs/acceptance/test_v2_extensions.py tests/ -q",
+      "uv run ruff check packages apps tests specs/acceptance",
+      "uv run mypy packages apps",
+      "uv run python scripts/validate-release-evidence.py",
+      "git diff --check"
+    ],
+    "python_suite": "231 passed, 6 skipped",
+    "skip_reason": "Six opt-in PostgreSQL integration tests were skipped because SIGHTLINE_TEST_POSTGRES_URL was not configured in this local environment.",
+    "ruff": "passed",
+    "mypy": "passed: 57 source files",
+    "release_evidence_catalog_before_this_record": "Validated 55 artifacts across gates 1-7.",
+    "diff_check": "passed",
+    "worktree": "clean before and after verification"
+  },
+  "hosted_cross_check": {
+    "run_id": 47568604259,
+    "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47568604259",
+    "backend_acceptance": "passed",
+    "frontend_and_source_compose": "stopped before tests at private Signal Desk package access; SIGNAL_DESK_READ_TOKEN is unavailable"
+  },
+  "release_status": "current_published_source_clean_clone_backend_verified;_frontend_and_compose_package_access_open"
+}

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Sightline Vision OS API
-  version: 1.0.0
+  version: 2.0.0
   description: >
     Composable Visual Intelligence Platform API powering Sightline Spatial,
     Studio, Verify, Reflex, and Edge with SHA-256 provenance, deterministic
@@ -10,6 +10,238 @@ servers:
   - url: http://localhost:8000
     description: Local deterministic MockVisionWorker & FastAPI dev server
 paths:
+  /v1/internal/gpu/jobs:
+    get:
+      summary: List GPU jobs in the authenticated tenant's queue
+      description: >-
+        Returns a bounded newest-first page. Tenant scope is resolved from the server-configured
+        service principal; cursors use stable creation-time and job-ID ordering.
+      security:
+        - GpuServiceBearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 512 }
+      responses:
+        '200':
+          description: Tenant-scoped queue page and opaque cursor for the next page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GpuJobPage' }
+        '401': { description: Missing or unauthorized service credential }
+        '422': { description: Invalid limit or pagination cursor }
+        '503': { description: GPU control plane is disabled or unavailable }
+    post:
+      summary: Submit a GPU job for server-side admission
+      description: >-
+        Tenant identity, quote, policy revision, and job UUID are resolved or created by the
+        server. The endpoint only persists an admission decision; it does not dispatch provider work.
+      security:
+        - GpuServiceBearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GpuJobSubmissionRequest' }
+      responses:
+        '200':
+          description: Persisted admission result, including queued or rejected decision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GpuJobReservation' }
+        '401': { description: Missing or unauthorized service credential }
+        '409': { description: Idempotency key reused with different job parameters }
+        '422': { description: Invalid request or model/rate-card mismatch }
+        '503': { description: GPU control plane is disabled or unavailable }
+  /v1/internal/gpu/telemetry:
+    get:
+      summary: Read a tenant-scoped GPU job telemetry snapshot
+      description: >-
+        Summarizes lifecycle timestamps and estimated reserved cost for the newest bounded sample.
+        Cost values are server-side estimates and do not represent provider billing settlement.
+      security:
+        - GpuServiceBearerAuth: []
+      parameters:
+        - name: sample_limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+      responses:
+        '200':
+          description: Tenant-scoped operational summary without job payloads or lease tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GpuJobTelemetry' }
+        '401': { description: Missing or unauthorized service credential }
+        '422': { description: Invalid sample limit }
+        '503': { description: GPU control plane is disabled or unavailable }
+  /v1/internal/gpu/jobs/claim:
+    post:
+      summary: Claim the next queued GPU job
+      description: >-
+        Worker capability required. Expired leases are recovered and jobs are claimed with a
+        bounded lease. No provider is dispatched by the claim endpoint.
+      security:
+        - GpuServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GpuLeaseClaimRequest' }
+      responses:
+        '200':
+          description: Claimed reservation or null when the queue is empty
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/GpuJobReservation'
+                  - type: 'null'
+        '401': { description: Missing or unauthorized worker credential }
+        '503': { description: GPU control plane is disabled or unavailable }
+  /v1/internal/gpu/jobs/{job_id}:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: Retrieve a tenant-scoped GPU job
+      security:
+        - GpuServiceBearerAuth: []
+      responses:
+        '200':
+          description: Job reservation and state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GpuJobReservation' }
+        '401': { description: Missing or unauthorized service credential }
+        '404': { description: Job not found in the authenticated tenant }
+        '503': { description: GPU control plane is disabled or unavailable }
+    delete:
+      summary: Cancel a tenant-scoped queued or leased job
+      description: >-
+        Queued work becomes cancelled immediately. Leased work records cancellation_requested and
+        holds its lease and budget until a worker acknowledges stop or lease recovery expires it.
+        Cancellation remains cooperative and does not prove an external process stopped.
+      security:
+        - GpuServiceBearerAuth: []
+      responses:
+        '200':
+          description: Current reservation state after cancellation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GpuJobReservation' }
+        '401': { description: Missing or unauthorized service credential }
+        '404': { description: Job not found in the authenticated tenant }
+        '503': { description: GPU control plane is disabled or unavailable }
+  /v1/internal/gpu/jobs/{job_id}/events:
+    get:
+      summary: Read a tenant-scoped immutable GPU job event history
+      security:
+        - GpuServiceBearerAuth: []
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Append-only lifecycle transitions in sequence order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/GpuJobEvent' }
+        '401': { description: Missing or unauthorized service credential }
+        '404': { description: Job not found in the authenticated tenant }
+        '503': { description: GPU control plane is disabled or unavailable }
+  /v1/internal/gpu/jobs/{job_id}/lease/check:
+    post:
+      summary: Check whether a worker lease remains active
+      description: >-
+        Requires worker capability and the exact lease token. Returns no tenant job data. A
+        cancellation request makes the lease inactive so the worker can signal its adapter.
+      security:
+        - GpuServiceBearerAuth: []
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GpuLeaseCheckRequest' }
+      responses:
+        '200':
+          description: Active lease state for this exact worker token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GpuLeaseCheckResponse' }
+        '401': { description: Missing or unauthorized worker credential }
+        '503': { description: GPU control plane is disabled or unavailable }
+  /v1/internal/gpu/jobs/{job_id}/finish:
+    post:
+      summary: Finish a GPU job attempt
+      description: Worker identity and current lease token are required.
+      security:
+        - GpuServiceBearerAuth: []
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GpuAttemptFinishRequest' }
+      responses:
+        '200':
+          description: Reservation state after attempt completion
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GpuJobReservation' }
+        '401': { description: Missing, unauthorized, or stale worker lease }
+        '404': { description: Job not found }
+        '503': { description: GPU control plane is disabled or unavailable }
+  /v1/internal/gpu/settlements:
+    post:
+      summary: Record a verified provider cost settlement
+      description: >-
+        Worker-scoped endpoint. The server verifies a configured provider Ed25519 key,
+        tenant/job/attempt binding, and appends one immutable receipt per attempt. This
+        records provider-reported actual usage; it does not independently reconcile an invoice.
+      security:
+        - GpuServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GpuCostSettlementReceipt' }
+      responses:
+        '201':
+          description: Settlement receipt stored or replayed idempotently
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GpuCostSettlementRecord' }
+        '401': { description: Missing or unauthorized worker credential }
+        '404': { description: GPU job was not found for the receipt tenant }
+        '409': { description: Conflicting settlement already exists for this attempt }
+        '422': { description: Signature, binding, or settlement payload is invalid }
+        '503': { description: Trusted provider key or GPU control plane is unavailable }
   /v1/health:
     get:
       summary: Platform & worker pool health
@@ -38,7 +270,7 @@ paths:
               properties:
                 media_type:
                   type: string
-                  enum: [image, video, multi_view, event_stream, medical_wsi, sar]
+                  enum: [image, video, multi_view, event_stream, medical_wsi, sar, calibration]
                 payload_sha256:
                   type: string
                   pattern: '^[a-f0-9]{64}$'
@@ -47,9 +279,450 @@ paths:
       responses:
         '201':
           description: Registered media asset with pinned SHA-256
+  /v1/assets/upload:
+    post:
+      summary: Upload content-addressed evidence bytes and register the asset
+      description: >-
+        The uploaded file is limited to 128 MiB and the complete multipart request is limited to
+        130 MiB. Oversized requests are rejected before multipart parsing or CAS persistence.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                media_type:
+                  type: string
+                  enum: [image, video, multi_view, event_stream, medical_wsi, sar, calibration]
+                c2pa_verified: { type: boolean, default: true }
+      responses:
+        '201':
+          description: Registered content-addressed asset with C2PA manifest metadata
+        '400':
+          description: Empty upload or ambiguous/invalid request framing
+        '413':
+          description: File or multipart request exceeds the configured size limit
+  /v1/runs:
+    get:
+      summary: List indexed pipeline runs
+      description: >-
+        Returns newest-first run summaries. This endpoint currently has no tenant authorization
+        and is intended only for the trusted local/demo boundary until route-wide identity is added.
+      parameters:
+        - name: product
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [spatial, studio, verify, reflex, edge, shield, atlas, surface, contact, shader, motion, twin]
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: Paginated run summaries and total matching count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunsListResponse'
+        '422': { description: Query parameter validation failed }
+  /v1/runs/{run_id}:
+    get:
+      summary: Retrieve one run and its verified evidence lineage metadata
+      description: >-
+        Recomputes the stored Evidence Bundle digest and parent lineage before returning this record.
+        This endpoint currently has no tenant authorization and is intended only for the trusted
+        local/demo boundary until route-wide identity is added.
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: Run summary, Evidence Bundle, claims, review receipts, and flywheel links
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunDetail'
+        '404': { description: Run was not found }
+        '409': { description: Stored evidence, review receipt, or lineage failed verification }
+        '422': { description: Path parameter validation failed }
+  /v1/runs/{run_id}/meaning-review:
+    post:
+      summary: Record an authenticated human decision for one grounded Verify claim
+      description: >-
+        Automated claims remain draft-only until this route accepts an authenticated reviewer decision.
+        The reviewer identity comes from server-side credential configuration. Active and previous
+        Reviewer credentials and identities are bound server-side with
+        SIGHTLINE_MEANING_REVIEW_CREDENTIALS. The receipt is append-only and does not modify the
+        source Evidence Bundle. When RouteServiceBearerAuth is active, provide that credential in
+        Authorization and the separate reviewer credential in X-Meaning-Review-Credential.
+      security:
+        - MeaningReviewBearerAuth: []
+        - RouteServiceBearerAuth: []
+          MeaningReviewCredentialHeader: []
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 12, maxLength: 128 }
+        - name: X-Meaning-Review-Credential
+          in: header
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeaningReviewRequest'
+      responses:
+        '200':
+          description: Append-only reviewer receipt and idempotent replay indicator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeaningReviewResponse'
+        '400': { description: Missing or invalid Idempotency-Key }
+        '401': { description: Missing or invalid reviewer credential }
+        '404': { description: Verify run or claim was not found }
+        '409': { description: Review is unsafe, lineage is invalid, or the idempotency key conflicts }
+        '503': { description: Meaning Review credentials are not configured }
+  /v1/learning/consents:
+    post:
+      summary: Grant learning consent for one approved, tenant-owned Verify claim
+      description: >-
+        Requires a verified tenant-scoped service principal with learning:consent capability.
+        Tenant and actor identities are derived from that principal. Bundle, complete parent
+        lineage, grounded claim, and latest stored approved Meaning Review receipt are checked
+        before an append-only grant event is recorded. Meaning Review alone does not grant consent.
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 12, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningConsentGrantRequest'
+      responses:
+        '200':
+          description: Append-only grant event and idempotent replay indicator
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningConsentResponse' }
+        '400': { description: Missing or invalid Idempotency-Key }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal is not authorized for tenant learning consent }
+        '409': { description: Tenant, review, evidence lineage, or consent history failed validation }
+        '503': { description: Tenant-scoped service principals are not configured }
+  /v1/learning/consents/{consent_id}:
+    get:
+      summary: Read one tenant-scoped consent history
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: consent_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Verified consent event chain and current active state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningConsentHistoryResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal is not authorized for tenant learning consent }
+        '404': { description: Consent history was not found in this tenant }
+  /v1/learning/consents/{consent_id}/revoke:
+    post:
+      summary: Append a revocation for an active tenant consent
+      description: Revocation takes effect immediately for future dataset admission.
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: consent_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 12, maxLength: 128 }
+      responses:
+        '200':
+          description: Append-only revocation and idempotent replay indicator
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningConsentResponse' }
+        '400': { description: Missing or invalid Idempotency-Key }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal is not authorized for tenant learning consent }
+  /v2/learning/consents:
+    post:
+      summary: Grant learning consent with an immutable tenant policy snapshot
+      description: >-
+        Requires a verified tenant-scoped service principal with learning:consent capability.
+        The API binds tenant and controller identities from that principal, hashes the policy
+        snapshot, and verifies approved claim lineage before appending a v2 grant. Profile
+        digests identify declared profiles but do not attest that transformations ran.
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 12, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LearningConsentGrantV2Request' }
+      responses:
+        '200':
+          description: Append-only policy-bound grant and idempotent replay indicator
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningConsentResponse' }
+        '400': { description: Missing or invalid Idempotency-Key }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal is not authorized for tenant learning consent }
+        '409': { description: Tenant, review, evidence lineage, or consent history failed validation }
+  /v2/learning/consents/{consent_id}:
+    get:
+      summary: Read a tenant-scoped v2 consent history
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: consent_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Verified consent event chain and active state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningConsentHistoryResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal is not authorized for tenant learning consent }
+        '404': { description: Consent history was not found in this tenant }
+  /v2/learning/consents/{consent_id}/revoke:
+    post:
+      summary: Revoke an active v2 learning consent
+      description: Revocation immediately blocks new policy-bound dataset admissions.
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: consent_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 12, maxLength: 128 }
+      responses:
+        '200':
+          description: Append-only revocation and idempotent replay indicator
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningConsentResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal is not authorized for tenant learning consent }
+        '404': { description: Consent history was not found in this tenant }
+        '404': { description: Consent history was not found in this tenant }
+        '409': { description: Consent is already revoked or its history is invalid }
+  /v1/learning/datasets/{dataset_id}/revisions:
+    get:
+      summary: Read verified tenant-scoped dataset revision history
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: dataset_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Verified legacy or policy-bound revision chain
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningDatasetHistoryResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal lacks dataset read capability }
+  /v2/learning/datasets/{dataset_id}/revisions:
+    post:
+      summary: Admit a policy-bound immutable dataset revision from active v2 consent
+      description: Requires a tenant principal with learning:dataset:admit. The server requires a v2 consent with a verified immutable policy snapshot, then binds its policy digest and the current approved Meaning Review lineage into a v2 manifest.
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: dataset_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 12, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LearningDatasetAdmissionRequest' }
+      responses:
+        '200':
+          description: Immutable policy-bound dataset revision and replay indicator
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningDatasetAdmissionResponse' }
+        '400': { description: Missing or invalid Idempotency-Key }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal lacks dataset admission capability }
+        '409': { description: V2 consent, review lineage, or dataset chain is invalid }
+    get:
+      summary: Read verified tenant-scoped dataset revision history
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: dataset_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Verified revision chain
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningDatasetHistoryResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal lacks dataset read capability }
+  /v1/learning/evaluations:
+    post:
+      summary: Record a tenant-scoped evaluation receipt for an eligible dataset
+      description: Requires learning:evaluation:record. The server resolves active source consent and current approved review lineage before storing; recorded results are evidence only and do not promote models.
+      security:
+        - RouteServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LearningEvaluationSubmission' }
+      responses:
+        '200':
+          description: Immutable evaluation receipt and replay indicator
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningEvaluationResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal lacks evaluation record capability }
+        '409': { description: Dataset, consent, review lineage, or evaluation ID conflict }
+  /v2/learning/evaluations:
+    post:
+      summary: Record a tenant-scoped evaluation receipt signed by a trusted isolated runner
+      description: Requires learning:evaluation:record and a configured active runner key. The Ed25519 signature binds all submitted metrics, hard-gate decisions, dataset/model/suite/image digests, runner identity, and an authenticated-tenant binding. The receipt is evidence only and never promotes a model.
+      security:
+        - RouteServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LearningEvaluationSubmissionV2' }
+      responses:
+        '200':
+          description: Immutable attested evaluation receipt and replay indicator
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningEvaluationResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal lacks evaluation capability, runner key is untrusted, or image/suite is outside the enrolled runner policy }
+        '409': { description: Dataset, consent, review lineage, or evaluation ID conflict }
+        '503': { description: No active evaluation runner trust keys are configured }
+  /v1/learning/evaluations/{evaluation_id}:
+    get:
+      summary: Read a verified tenant-scoped evaluation receipt
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: evaluation_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Verified immutable evaluation receipt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningEvaluationReadResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal lacks evaluation read capability }
+        '404': { description: Evaluation was not found for this tenant }
+  /v2/learning/evaluations/{evaluation_id}:
+    get:
+      summary: Read a verified tenant-scoped evaluation receipt
+      security:
+        - RouteServiceBearerAuth: []
+      parameters:
+        - name: evaluation_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Verified immutable evaluation receipt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LearningEvaluationReadResponse' }
+        '401': { description: Missing or invalid service principal credential }
+        '403': { description: Principal lacks evaluation read capability }
+        '404': { description: Evaluation was not found for this tenant }
+  /v1/spatial/derive-pixel-grid:
+    post:
+      summary: Derive and store a coordinate-pinned image grid from explicit preprocessing operations
+      security:
+        - ImageAdapterBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [source_asset_sha256, crop_xyxy, resized_pixel_dimensions]
+              properties:
+                source_asset_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                crop_xyxy: { type: array, minItems: 4, maxItems: 4, items: { type: integer, minimum: 0 } }
+                resized_pixel_dimensions: { type: array, minItems: 2, maxItems: 2, items: { type: integer, minimum: 1 } }
+                clockwise_quarter_turns: { type: integer, minimum: 0, maximum: 3, default: 0 }
+      responses:
+        '200':
+          description: Stored derived image asset, exact operations, dimensions, and affine transform provenance
+        '401': { description: Missing or invalid image-adapter service credential }
+        '503': { description: Adapter disabled until a service credential is configured or CAS is unavailable }
+        '404': { description: Source asset or CAS bytes were not found }
+        '422': { description: Source trust or image operation validation failed }
   /v1/spatial/reconstruct:
     post:
-      summary: Sightline Spatial — Multi-view feed-forward 3DGS + Metric Scale Gate (Invariant 4)
+      summary: Sightline Spatial — Multi-view feed-forward 3DGS + metric and provenance gates (Invariant 4)
       requestBody:
         required: true
         content:
@@ -61,9 +734,88 @@ paths:
                 asset_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
                 view_count: { type: integer, minimum: 2 }
                 enable_sam2_segments: { type: boolean, default: true }
+                spatial_contract:
+                  description: >
+                    V1 is compatible for legacy Spatial requests. V2 includes a registered,
+                    C2PA-verified calibration asset digest and exact pixel-grid transform.
+                  oneOf:
+                    - $ref: ./fleet-spatial-v1.schema.json
+                    - $ref: ./fleet-spatial-v2.schema.json
       responses:
         '200':
           description: 3DGS reconstruction metadata + Evidence Bundle
+  /v1/spatial/agentic-search:
+    post:
+      summary: Validate a candidate spatial procedure script and metric gates
+      description: >-
+        Requires tenant-owned content-addressed source bytes when scoped principals are enabled.
+        Unsafe syntax is blocked and metric/reprojection thresholds remain non-compensatory. The
+        candidate script is checked but not executed; this prototype does not perform synthesis.
+        The result is persisted as a draft-only Spatial Evidence Bundle.
+      security:
+        - RouteServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AgenticSpatialSearchRequest' }
+      responses:
+        '200':
+          description: AST safety decision and persisted Evidence Bundle
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgenticSpatialSearchResponse' }
+        '404': { description: Source asset is not owned by the authenticated tenant }
+  /v1/reflex/distill-safehold:
+    post:
+      summary: Offline simulation gate for a SAFE_HOLD trace candidate
+      description: >-
+        This operation is outside the online 50 Hz Reflex safety loop and cannot grant claims.
+        The route evaluates caller-supplied simulated metrics; it does not yet verify a stored
+        SAFE_HOLD trace, train a model, or activate a checkpoint.
+      security:
+        - RouteServiceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SafeHoldDistillRequest' }
+      responses:
+        '200':
+          description: Distillation gate result and persisted draft-only Reflex Evidence Bundle
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SafeHoldDistillResponse' }
+  /v1/flywheel/graphics-chain:
+    post:
+      summary: Spatial capture to Lumen graphics gates and local Reflex/Shield/Verify
+      description: >
+        An action-grade handoff requires a valid fleet-spatial-v2 contract. Its
+        calibration_evidence_sha256 must reference a registered calibration asset
+        that is C2PA verified and readable from CAS with matching SHA-256. V1 remains
+        compatible for legacy Spatial operations and is rejected at this action boundary.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [asset_sha256]
+              properties:
+                asset_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                view_count: { type: integer, minimum: 2, default: 24 }
+                spatial_contract:
+                  description: Action-grade route requires v2 and retrievable C2PA-verified calibration CAS object.
+                  oneOf:
+                    - $ref: ./fleet-spatial-v1.schema.json
+                    - $ref: ./fleet-spatial-v2.schema.json
+                inject_reflex_fault: { type: string, enum: [system1_latency, system2_latency, kinematic_bounds] }
+                shield_hidden_prompt_detections: { type: integer, minimum: 0 }
+                shield_c2pa_tamper_detected: { type: boolean }
+      responses:
+        '200': { description: Nine stage Evidence Bundle chain and independently evaluated gates }
+        '409': { description: Spatial calibration/geometry gate blocked the downstream graphics handoff }
+        '422': { description: Request digest or spatial contract is malformed }
   /v1/studio/generate:
     post:
       summary: Sightline Studio — 4-Step Rectified Flow / Attention Surgery Video + C2PA Receipt
@@ -97,6 +849,11 @@ paths:
               properties:
                 asset_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
                 question: { type: string }
+                spatial_contract:
+                  description: Optional verified coordinate lineage; v2 is required when the image was transformed.
+                  oneOf:
+                    - $ref: ./fleet-spatial-v1.schema.json
+                    - $ref: ./fleet-spatial-v2.schema.json
       responses:
         '200':
           description: SSE stream of coordinate-grounded claims + final Evidence Bundle
@@ -136,3 +893,552 @@ paths:
       responses:
         '200':
           description: Pinned CVPR 2026 research trace payload
+components:
+  securitySchemes:
+    RouteServiceBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: >-
+        SIGHTLINE_API_SERVICE_PRINCIPALS entry bound to a tenant and required route capability.
+    MeaningReviewCredentialHeader:
+      type: apiKey
+      in: header
+      name: X-Meaning-Review-Credential
+      description: >-
+        Used with RouteServiceBearerAuth when scoped route authentication is enabled.
+        In local compatibility mode MeaningReviewBearerAuth uses Authorization directly.
+    GpuServiceBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: >-
+        Server-configured service credential resolving to a stable principal, tenant binding,
+        and explicit GPU job capabilities. Active/overlap credentials retain one principal.
+    ImageAdapterBearerAuth:
+      type: http
+      scheme: bearer
+      description: >-
+        Uses SIGHTLINE_IMAGE_ADAPTER_TOKEN with optional comma-separated overlap
+        credentials in SIGHTLINE_IMAGE_ADAPTER_PREVIOUS_TOKENS.
+    MeaningReviewBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: >-
+        SIGHTLINE_MEANING_REVIEW_CREDENTIALS is a JSON object mapping reviewer IDs to ordered
+        token arrays. The first token is active and following tokens are accepted during staged
+        rotation. Each accepted credential is attributed to its configured reviewer ID.
+  schemas:
+    GpuJobSubmissionRequest:
+      type: object
+      additionalProperties: false
+      required: [pool, input_sha256, model_version, params_sha256]
+      properties:
+        pool: { type: string, enum: [perception, geometry, generation, vlm, world_sim, edge_tta, shield_guard, atlas_eo] }
+        input_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        model_version: { type: string, minLength: 2, maxLength: 128 }
+        params_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        max_attempts: { type: integer, minimum: 1, maximum: 3, default: 2 }
+    GpuLeaseClaimRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        lease_seconds: { type: integer, minimum: 1, maximum: 3600, default: 60 }
+    GpuAttemptFinishRequest:
+      type: object
+      additionalProperties: false
+      required: [lease_token, succeeded]
+      properties:
+        lease_token: { type: string, format: uuid }
+        succeeded: { type: boolean }
+    GpuLeaseCheckRequest:
+      type: object
+      additionalProperties: false
+      required: [lease_token]
+      properties:
+        lease_token: { type: string, format: uuid }
+    GpuLeaseCheckResponse:
+      type: object
+      additionalProperties: false
+      required: [active]
+      properties:
+        active: { type: boolean }
+    GpuJobEvent:
+      type: object
+      additionalProperties: false
+      required: [event_sequence, job_id, tenant_principal_id, chain_index, event_sha256, event_type, status, attempt_count, actor_principal_id, created_at]
+      properties:
+        event_sequence: { type: integer, minimum: 1 }
+        job_id: { type: string, format: uuid }
+        tenant_principal_id: { type: string, minLength: 1, maxLength: 128 }
+        chain_index: { type: integer, minimum: 1 }
+        previous_event_sha256:
+          anyOf:
+            - { type: string, pattern: '^[a-f0-9]{64}$' }
+            - { type: 'null' }
+        event_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        event_type: { type: string, enum: [submitted, admission_rejected, lease_claimed, lease_recovered, cancellation_requested, cancellation_acknowledged, queued_cancelled, attempt_succeeded, attempt_failed] }
+        status: { type: string, enum: [queued, rejected, leased, succeeded, failed, cancelled] }
+        attempt_count: { type: integer, minimum: 0 }
+        actor_principal_id: { type: string, minLength: 1, maxLength: 128 }
+        created_at: { type: string, format: date-time }
+    GpuJobSpec:
+      type: object
+      additionalProperties: false
+      required: [job_id, idempotency_key, tenant_principal_id, pool, input_sha256, model_version, params_sha256, max_attempts]
+      properties:
+        job_id: { type: string, format: uuid }
+        idempotency_key: { type: string, minLength: 1, maxLength: 128 }
+        tenant_principal_id: { type: string, minLength: 1, maxLength: 128 }
+        pool: { type: string, enum: [perception, geometry, generation, vlm, world_sim, edge_tta, shield_guard, atlas_eo] }
+        input_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        model_version: { type: string, minLength: 2, maxLength: 128 }
+        params_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        max_attempts: { type: integer, minimum: 1, maximum: 3 }
+    GpuCostQuote:
+      type: object
+      additionalProperties: false
+      required: [rate_card_version, rate_card_sha256, estimated_gpu_seconds, estimated_cost_usd]
+      properties:
+        rate_card_version: { type: string, minLength: 1, maxLength: 128 }
+        rate_card_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        estimated_gpu_seconds: { type: string }
+        estimated_cost_usd: { type: string }
+    GpuCostSettlementReceipt:
+      type: object
+      additionalProperties: false
+      required: [schema_version, provider_id, key_id, receipt_id, job_id, tenant_principal_id, attempt_count, execution_id, currency, actual_cost_usd, actual_gpu_seconds, issued_at, signature_base64]
+      properties:
+        schema_version: { type: string, const: gpu-cost-settlement.v1 }
+        provider_id: { type: string, minLength: 1, maxLength: 128 }
+        key_id: { type: string, minLength: 1, maxLength: 128 }
+        receipt_id: { type: string, format: uuid }
+        job_id: { type: string, format: uuid }
+        tenant_principal_id: { type: string, minLength: 1, maxLength: 128 }
+        attempt_count: { type: integer, minimum: 1, maximum: 3 }
+        execution_id: { type: string, minLength: 1, maxLength: 256 }
+        currency: { type: string, const: USD }
+        actual_cost_usd: { type: string, pattern: '^(0|[1-9][0-9]*)(\.[0-9]{1,8})?$' }
+        actual_gpu_seconds: { type: string, pattern: '^(0|[1-9][0-9]*)(\.[0-9]{1,6})?$' }
+        issued_at: { type: string, format: date-time }
+        signature_base64: { type: string, minLength: 1, maxLength: 256 }
+    GpuCostSettlementRecord:
+      type: object
+      additionalProperties: false
+      required: [provider_id, receipt_id, job_id, tenant_principal_id, attempt_count, receipt_sha256, recorded_at]
+      properties:
+        provider_id: { type: string }
+        receipt_id: { type: string, format: uuid }
+        job_id: { type: string, format: uuid }
+        tenant_principal_id: { type: string }
+        attempt_count: { type: integer, minimum: 1, maximum: 3 }
+        receipt_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        recorded_at: { type: string, format: date-time }
+    GpuAdmissionDecision:
+      type: object
+      additionalProperties: false
+      required: [job_id, accepted, reason, estimated_gpu_seconds, estimated_cost_usd, rate_card_version, rate_card_sha256, budget_policy_revision]
+      properties:
+        job_id: { type: string, format: uuid }
+        accepted: { type: boolean }
+        reason: { type: string, enum: [accepted, tenant_mismatch, per_job_limit_exceeded, daily_budget_exceeded, concurrency_limit_reached] }
+        estimated_gpu_seconds: { type: string }
+        estimated_cost_usd: { type: string }
+        rate_card_version: { type: string }
+        rate_card_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        budget_policy_revision: { type: string }
+    GpuJobReservation:
+      type: object
+      additionalProperties: false
+      required: [job, quote, decision, status, utc_day, created_at, cancellation_requested]
+      properties:
+        job: { $ref: '#/components/schemas/GpuJobSpec' }
+        quote: { $ref: '#/components/schemas/GpuCostQuote' }
+        decision: { $ref: '#/components/schemas/GpuAdmissionDecision' }
+        status: { type: string, enum: [queued, rejected, leased, succeeded, failed, cancelled] }
+        cancellation_requested: { type: boolean, default: false }
+        utc_day: { type: string, format: date }
+        created_at: { type: string, format: date-time }
+        attempt_count: { type: integer, default: 0 }
+        lease_owner: { type: [string, 'null'] }
+        lease_token: { type: [string, 'null'], format: uuid }
+        lease_until: { type: [string, 'null'], format: date-time }
+    GpuJobPage:
+      type: object
+      additionalProperties: false
+      required: [jobs, next_cursor]
+      properties:
+        jobs:
+          type: array
+          items: { $ref: '#/components/schemas/GpuJobReservation' }
+        next_cursor: { type: [string, 'null'], maxLength: 512 }
+    GpuJobTelemetry:
+      type: object
+      additionalProperties: false
+      required: [schema_version, tenant_principal_id, sampled_at, sample_limit, jobs_sampled, queued_jobs, rejected_jobs, leased_jobs, succeeded_jobs, failed_jobs, cancelled_jobs, attempts_started, retries, estimated_reserved_cost_usd, provider_settled_attempts, provider_reported_actual_cost_usd]
+      properties:
+        schema_version: { type: string, const: gpu-job-telemetry.v1 }
+        tenant_principal_id: { type: string, minLength: 1, maxLength: 128 }
+        sampled_at: { type: string, format: date-time }
+        sample_limit: { type: integer, minimum: 1, maximum: 100 }
+        jobs_sampled: { type: integer, minimum: 0 }
+        queued_jobs: { type: integer, minimum: 0 }
+        rejected_jobs: { type: integer, minimum: 0 }
+        leased_jobs: { type: integer, minimum: 0 }
+        succeeded_jobs: { type: integer, minimum: 0 }
+        failed_jobs: { type: integer, minimum: 0 }
+        cancelled_jobs: { type: integer, minimum: 0 }
+        attempts_started: { type: integer, minimum: 0 }
+        retries: { type: integer, minimum: 0 }
+        estimated_reserved_cost_usd: { type: string }
+        provider_settled_attempts: { type: integer, minimum: 0 }
+        provider_reported_actual_cost_usd:
+          type: string
+          description: Total from signed provider receipts for the sampled tenant jobs; not invoice-reconciled.
+        first_queue_wait_p50_seconds: { type: [number, 'null'], minimum: 0 }
+        first_queue_wait_p95_seconds: { type: [number, 'null'], minimum: 0 }
+        first_attempt_p50_seconds: { type: [number, 'null'], minimum: 0 }
+        first_attempt_p95_seconds: { type: [number, 'null'], minimum: 0 }
+    MeaningReviewRequest:
+      type: object
+      additionalProperties: false
+      required: [bundle_sha256, claim_id, decision, rationale]
+      properties:
+        bundle_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        claim_id: { type: string, minLength: 1, maxLength: 128 }
+        decision: { type: string, enum: [approve, revise, reject] }
+        rationale:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: Must contain non-whitespace text.
+    MeaningReviewReceipt:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - review_id
+        - run_id
+        - claim_id
+        - parent_bundle_sha256
+        - reviewer_id
+        - decision
+        - review_status
+        - claims_allowed
+        - rationale
+        - idempotency_key
+        - created_at
+        - receipt_sha256
+      properties:
+        schema_version: { type: string, const: meaning-review-v1 }
+        review_id: { type: string }
+        run_id: { type: string }
+        claim_id: { type: string }
+        parent_bundle_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        reviewer_id: { type: string }
+        decision: { type: string, enum: [approve, revise, reject] }
+        review_status: { type: string, enum: [draft_awaiting_meaning_review, approved, rejected] }
+        claims_allowed: { type: boolean }
+        rationale: { type: string }
+        idempotency_key: { type: string }
+        created_at: { type: string, format: date-time }
+        receipt_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+    MeaningReviewResponse:
+      type: object
+      additionalProperties: false
+      required: [review_receipt, idempotent_replay]
+      properties:
+        review_receipt:
+          $ref: '#/components/schemas/MeaningReviewReceipt'
+        idempotent_replay: { type: boolean }
+    LearningConsentGrantRequest:
+      type: object
+      additionalProperties: false
+      required: [consent_id, bundle_sha256, claim_id, use_scope, purpose, policy_revision]
+      properties:
+        consent_id: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+        bundle_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        claim_id: { type: string, minLength: 1, maxLength: 128 }
+        use_scope: { type: string, enum: [training, calibration] }
+        purpose:
+          type: string
+          minLength: 8
+          maxLength: 512
+          description: Must contain at least eight non-whitespace characters.
+        policy_revision: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+    LearningConsentGrantV2Request:
+      type: object
+      additionalProperties: false
+      required: [consent_id, bundle_sha256, claim_id, use_scope, purpose, policy_revision, data_handling_policy]
+      properties:
+        consent_id: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+        bundle_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        claim_id: { type: string, minLength: 1, maxLength: 128 }
+        use_scope: { type: string, enum: [training, calibration] }
+        purpose: { type: string, minLength: 8, maxLength: 512 }
+        policy_revision: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+        data_handling_policy:
+          type: object
+          additionalProperties: false
+          required: [legal_basis_reference, allowed_use_scopes, source_categories, retention_anchor, retention_days, expiry_action, redaction_profile_sha256, differential_privacy_profile_sha256]
+          properties:
+            legal_basis_reference: { type: string, minLength: 1, maxLength: 256, description: Opaque tenant-controller reference; not a platform legal determination. }
+            allowed_use_scopes: { type: array, minItems: 1, maxItems: 2, uniqueItems: true, items: { type: string, enum: [training, calibration] } }
+            source_categories: { type: array, minItems: 1, maxItems: 10, uniqueItems: true, items: { type: string, enum: [source_image, source_video, multi_view_capture, event_stream, medical_wsi, sar_capture, calibration_evidence, derived_geometry, simulation_result, grounded_claim] } }
+            retention_anchor: { type: string, const: asset_registered_at }
+            retention_days: { type: integer, minimum: 1, maximum: 36500 }
+            expiry_action: { type: string, const: block_future_learning_use }
+            redaction_profile_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+            differential_privacy_profile_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+    LearningConsentEvent:
+      oneOf:
+        - $ref: './learning-consent-event.schema.json'
+        - $ref: './learning-consent-event-v2.schema.json'
+    LearningConsentResponse:
+      type: object
+      additionalProperties: false
+      required: [event, idempotent_replay]
+      properties:
+        event: { $ref: '#/components/schemas/LearningConsentEvent' }
+        idempotent_replay: { type: boolean }
+    LearningConsentHistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [consent_id, active, events]
+      properties:
+        consent_id: { type: string }
+        active: { type: boolean }
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/LearningConsentEvent' }
+    LearningDatasetAdmissionRequest:
+      type: object
+      additionalProperties: false
+      required: [consent_id]
+      properties:
+        consent_id: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+    LearningDatasetRevision:
+      oneOf:
+        - $ref: './learning-dataset-revision.schema.json'
+        - $ref: './learning-dataset-revision-v2.schema.json'
+    LearningDatasetAdmissionResponse:
+      type: object
+      additionalProperties: false
+      required: [revision, idempotent_replay]
+      properties:
+        revision: { $ref: '#/components/schemas/LearningDatasetRevision' }
+        idempotent_replay: { type: boolean }
+    LearningDatasetHistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [dataset_id, revisions]
+      properties:
+        dataset_id: { type: string }
+        revisions:
+          type: array
+          items: { $ref: '#/components/schemas/LearningDatasetRevision' }
+    LearningEvaluationSubmission:
+      type: object
+      additionalProperties: false
+      required: [evaluation_id, dataset_id, dataset_revision_sha256, candidate_model_sha256, baseline_model_sha256, suite_revision, runner_image_sha256, gate_results, decision, created_at]
+      properties:
+        evaluation_id: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+        dataset_id: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+        dataset_revision_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        candidate_model_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        baseline_model_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        suite_revision: { type: string, minLength: 1, maxLength: 128 }
+        runner_image_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        gate_results:
+          type: array
+          minItems: 8
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [invariant_id, passed, gate_status, metric_digest]
+            properties:
+              invariant_id: { type: integer, minimum: 1, maximum: 8 }
+              passed: { type: boolean }
+              gate_status: { type: string, enum: [PASS, GATED_BLOCKED, CALIBRATION_REQUIRED, SAFE_HOLD] }
+              metric_digest: { type: string, pattern: '^[a-f0-9]{64}$' }
+        decision: { type: string, enum: [PASS, FAIL] }
+        created_at: { type: string, format: date-time }
+    LearningEvaluationResult:
+      oneOf:
+        - $ref: './learning-evaluation-result.schema.json'
+        - $ref: './learning-evaluation-result.v2.schema.json'
+    LearningEvaluationSubmissionV2:
+      type: object
+      additionalProperties: false
+      required: [evaluation_id, tenant_binding_sha256, dataset_id, dataset_revision_sha256, candidate_model_sha256, baseline_model_sha256, suite_revision, runner_image_sha256, runner_attestation, gate_results, decision, created_at]
+      properties:
+        evaluation_id: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+        tenant_binding_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        dataset_id: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$' }
+        dataset_revision_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        candidate_model_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        baseline_model_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        suite_revision: { type: string, minLength: 1, maxLength: 128 }
+        runner_image_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        runner_attestation:
+          type: object
+          additionalProperties: false
+          required: [runner_id, key_id, public_key_base64, signature_base64]
+          properties:
+            runner_id: { type: string, minLength: 1, maxLength: 128 }
+            key_id: { type: string, minLength: 1, maxLength: 128 }
+            public_key_base64: { type: string, minLength: 40, maxLength: 64, pattern: '^[A-Za-z0-9+/]+={0,2}$' }
+            signature_base64: { type: string, minLength: 80, maxLength: 100, pattern: '^[A-Za-z0-9+/]+={0,2}$' }
+        gate_results:
+          type: array
+          minItems: 8
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [invariant_id, passed, gate_status, metric_digest]
+            properties:
+              invariant_id: { type: integer, minimum: 1, maximum: 8 }
+              passed: { type: boolean }
+              gate_status: { type: string, enum: [PASS, GATED_BLOCKED, CALIBRATION_REQUIRED, SAFE_HOLD] }
+              metric_digest: { type: string, pattern: '^[a-f0-9]{64}$' }
+        decision: { type: string, enum: [PASS, FAIL] }
+        created_at: { type: string, format: date-time }
+    LearningEvaluationResponse:
+      type: object
+      additionalProperties: false
+      required: [evaluation, idempotent_replay]
+      properties:
+        evaluation: { $ref: '#/components/schemas/LearningEvaluationResult' }
+        idempotent_replay: { type: boolean }
+    LearningEvaluationReadResponse:
+      type: object
+      additionalProperties: false
+      required: [evaluation]
+      properties:
+        evaluation: { $ref: '#/components/schemas/LearningEvaluationResult' }
+    AgenticSpatialSearchRequest:
+      type: object
+      required: [asset_sha256, script_source, reprojection_error_px, metric_scale_variance_pct]
+      properties:
+        asset_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        script_source: { type: string, minLength: 4, maxLength: 8000 }
+        reprojection_error_px: { type: number, minimum: 0 }
+        metric_scale_variance_pct: { type: number, minimum: 0 }
+        has_reflection_cue: { type: boolean, default: false }
+    AgenticSpatialSearchResponse:
+      type: object
+      required: [gate_status, ast_safe, ast_violations, script_sha256, evidence_bundle]
+      properties:
+        gate_status: { type: string, enum: [PASS, GATED_BLOCKED, CALIBRATION_REQUIRED] }
+        ast_safe: { type: boolean }
+        ast_violations: { type: array, items: { type: string } }
+        script_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        evidence_bundle: { $ref: '#/components/schemas/EvidenceBundle' }
+    SafeHoldDistillRequest:
+      type: object
+      required: [trace_sha256, interlock_reason, simulated_system1_ms, simulated_system2_ms]
+      properties:
+        trace_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        interlock_reason: { type: string, minLength: 3 }
+        simulated_system1_ms: { type: number, minimum: 0 }
+        simulated_system2_ms: { type: number, minimum: 0 }
+        kinematic_bounds_ok: { type: boolean, default: true }
+    SafeHoldDistillResponse:
+      type: object
+      required: [gate_status, distilled_checkpoint_approved, checkpoint_id, online_50hz_agent_in_loop, evidence_bundle]
+      properties:
+        gate_status: { type: string, enum: [PASS, SAFE_HOLD] }
+        distilled_checkpoint_approved: { type: boolean }
+        checkpoint_id: { type: [string, 'null'] }
+        online_50hz_agent_in_loop: { type: boolean, const: false }
+        evidence_bundle: { $ref: '#/components/schemas/EvidenceBundle' }
+    RunSummary:
+      type: object
+      additionalProperties: false
+      required: [run_id, product, input_sha256, model_id, params_hash, worker_mode, gate_status, review_status, claims_allowed, bundle_sha256, created_at]
+      properties:
+        run_id: { type: string, minLength: 1 }
+        product: { type: string, enum: [spatial, studio, verify, reflex, edge, shield, atlas, surface, contact, shader, motion, twin] }
+        input_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        model_id: { type: string, minLength: 1 }
+        params_hash: { type: string, pattern: '^[a-f0-9]{64}$' }
+        worker_mode: { type: string, enum: [mock, local, gpu] }
+        gate_status: { type: string, enum: [PASS, GATED_BLOCKED, CALIBRATION_REQUIRED, SAFE_HOLD] }
+        review_status: { type: string, enum: [draft_awaiting_meaning_review, approved, rejected] }
+        claims_allowed: { type: boolean }
+        bundle_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        created_at: { type: string, format: date-time }
+    RunsListResponse:
+      type: object
+      additionalProperties: false
+      required: [runs, total]
+      properties:
+        runs:
+          type: array
+          items: { $ref: '#/components/schemas/RunSummary' }
+        total: { type: integer, minimum: 0 }
+    FlywheelLink:
+      type: object
+      additionalProperties: false
+      required: [link_id, chain_id, step_index, source_product, target_product, parent_bundle_sha256, child_bundle_sha256, source_run_id, target_run_id, redaction_policy_version, created_at]
+      properties:
+        link_id: { type: string, minLength: 1 }
+        chain_id: { type: string, minLength: 1 }
+        step_index: { type: integer, minimum: 0 }
+        source_product: { type: string, enum: [spatial, studio, verify, reflex, edge, shield, atlas, surface, contact, shader, motion, twin] }
+        target_product: { type: string, enum: [spatial, studio, verify, reflex, edge, shield, atlas, surface, contact, shader, motion, twin] }
+        parent_bundle_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        child_bundle_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        source_run_id: { type: string, minLength: 1 }
+        target_run_id: { type: string, minLength: 1 }
+        redaction_policy_version: { type: string, minLength: 1 }
+        created_at: { type: string, format: date-time }
+    GroundedClaim:
+      type: object
+      additionalProperties: false
+      required: [claim_id, claim_text, bbox_norm, confidence, swap_test_pass, claims_allowed]
+      properties:
+        claim_id: { type: string, minLength: 1 }
+        claim_text: { type: string, minLength: 1 }
+        bbox_norm:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items: { type: number, minimum: 0, maximum: 1 }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        swap_test_pass: { type: boolean }
+        claims_allowed: { type: boolean }
+    EvidenceBundle:
+      $ref: './evidence-bundle.schema.json'
+    RunDetail:
+      type: object
+      additionalProperties: false
+      required: [run_id, product, input_sha256, model_id, params_hash, worker_mode, gate_status, review_status, claims_allowed, bundle_sha256, created_at, evidence_bundle, grounded_claims, flywheel_links, meaning_reviews, response]
+      properties:
+        run_id: { type: string, minLength: 1 }
+        product: { type: string, enum: [spatial, studio, verify, reflex, edge, shield, atlas, surface, contact, shader, motion, twin] }
+        input_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        model_id: { type: string, minLength: 1 }
+        params_hash: { type: string, pattern: '^[a-f0-9]{64}$' }
+        worker_mode: { type: string, enum: [mock, local, gpu] }
+        gate_status: { type: string, enum: [PASS, GATED_BLOCKED, CALIBRATION_REQUIRED, SAFE_HOLD] }
+        review_status: { type: string, enum: [draft_awaiting_meaning_review, approved, rejected] }
+        claims_allowed: { type: boolean }
+        bundle_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        created_at: { type: string, format: date-time }
+        evidence_bundle: { $ref: '#/components/schemas/EvidenceBundle' }
+        grounded_claims:
+          type: array
+          items: { $ref: '#/components/schemas/GroundedClaim' }
+        flywheel_links:
+          type: array
+          items: { $ref: '#/components/schemas/FlywheelLink' }
+        meaning_reviews:
+          type: array
+          items: { $ref: '#/components/schemas/MeaningReviewReceipt' }
+        response:
+          type: object
+          additionalProperties: true

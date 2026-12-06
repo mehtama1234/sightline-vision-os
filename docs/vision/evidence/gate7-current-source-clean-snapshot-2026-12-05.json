@@ -1,0 +1,47 @@
+{
+  "gate": 7,
+  "slice": "Clean current-source snapshot verification after Gate 2 and Gate 3 changes",
+  "recorded_at": "2026-12-05T11:45:50Z",
+  "repository": "sightline-vision-os",
+  "source_repository_head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+  "source_tree_dirty": true,
+  "snapshot": {
+    "temporary_path": "/dev/shm/sightline-clean-snapshot-next",
+    "commit": "fdc1a372f9cc07aa664c86c199f47bd985c5a72b",
+    "file_count": 178,
+    "worktree_before_and_after": "clean",
+    "scope": "All tracked files plus non-ignored untracked files that existed in the current Sightline worktree were copied to a temporary repository and committed. Ignored dependencies and generated output were not copied. The original workspace was not modified by the snapshot operation."
+  },
+  "python": {
+    "environment": "/dev/shm/sightline-clean-venv-next",
+    "sync_command": "UV_PROJECT_ENVIRONMENT=/dev/shm/sightline-clean-venv-next uv sync --project /dev/shm/sightline-clean-snapshot-next --locked --all-extras --cache-dir /dev/shm/sightline-clean-uv-cache-next",
+    "sync_result": "Passed; 64 locked packages installed.",
+    "test_command": "python -m pytest -q tests/ specs/acceptance/",
+    "test_result": "176 passed, 3 skipped, 1 Starlette TestClient deprecation warning",
+    "ruff": "ruff check apps packages tests specs/acceptance passed.",
+    "mypy": "mypy apps packages passed across 51 source files."
+  },
+  "frontend": {
+    "required_package_manager": "pnpm 12.21.0",
+    "corepack_status": "Corepack attempted to download pnpm 12.21.0 from registry.npmjs.org and failed because registry connections were refused/unreachable.",
+    "fallback_used": "pnpm 11.25.0 from the preinstalled fallback binary; exact required pnpm 12.21.0 execution remains unverified in this environment.",
+    "frozen_install": "pnpm install --frozen-lockfile --store-dir /dev/shm/sightline-clean-pnpm-store-next passed, validated the workspace lockfile/supply-chain policy, and built the Signal Desk workspace package through its prepare script.",
+    "commands": [
+      "pnpm --filter @mehtama1234/sightline-web run typecheck",
+      "pnpm --filter @mehtama1234/sightline-web run build",
+      "pnpm --filter @mehtama1234/sightline-web size"
+    ],
+    "result": "All passed. Initial JS 145.61 kB gzip against 150 kB budget; CSS 7.15 kB against 48 kB budget. Vite emitted its known Three.js chunk warning."
+  },
+  "recovery_drill": {
+    "command": "PYTHONPATH=/dev/shm/sightline-clean-snapshot-next:/dev/shm/sightline-recovery-deps:/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages /dev/shm/sightline-clean-venv-next/bin/python scripts/fleet-postgres-s3-recovery-drill.py",
+    "result": "Passed: PostgreSQL dump/restore, S3-compatible object copy, manifest signature and hash validation, full restored API evidence retrieval, and corruption fail-closed check.",
+    "snapshot_worktree": "Clean after the drill; ignored build and dependency output did not alter the committed source snapshot."
+  },
+  "limits": [
+    "This is a local temporary Git snapshot of the current dirty source worktree, not a published upstream clean clone or released commit.",
+    "The exact pinned pnpm 12.21.0 run remains unverified because Corepack could not reach npm. The fallback pnpm 11.25.0 completed frozen install and application checks.",
+    "Three opt-in PostgreSQL tests were skipped in the backend pytest suite; a separate disposable PostgreSQL/S3-compatible recovery drill passed.",
+    "Hosted CI on these exact source bytes and managed-provider recovery evidence remain open."
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schema_version": "gate4-gpu-event-chain-evidence-v1",
+  "recorded_at_utc": "2026-12-05T09:30:23Z",
+  "gate": "4-worker-control-plane",
+  "scope": "Sightline SQLite and Postgres GPU job lifecycle ledgers in local isolated test environments",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+    "working_tree_dirty": true
+  },
+  "implementation": {
+    "event_chain": "Per-job event chain commits chain index, tenant, actor, status, attempt count, transition, timestamp, and predecessor digest into each SHA-256 digest.",
+    "read_verification": "SQLite and Postgres event reads verify the full chain before returning it; integrity failure is mapped to HTTP 409.",
+    "upgrade_path": "Existing SQLite and Postgres event rows receive a deterministic per-job hash chain during the schema upgrade. Incomplete already-upgraded histories fail closed at startup.",
+    "contract": "GpuJobEvent OpenAPI response now includes tenant identity, chain index, previous digest, and event digest."
+  },
+  "verification": {
+    "sqlite_ledger": {
+      "passed": 11,
+      "failed": 0
+    },
+    "combined_ledger_api_contract": {
+      "passed": 21,
+      "failed": 0
+    },
+    "postgres16_integration": {
+      "passed": 2,
+      "failed": 0,
+      "database": "temporary Postgres 16 container with 512 MiB tmpfs",
+      "coverage": [
+        "atomic admission and lifecycle transitions",
+        "existing event-history migration",
+        "event chain continuity",
+        "tamper detection after dropping the database update trigger"
+      ]
+    },
+    "append_only_trigger": "SQLite and Postgres direct event updates are rejected.",
+    "migration": "Legacy event histories remain readable and new events continue the migrated chain.",
+    "ruff": {
+      "status": "pass",
+      "scope": [
+        "packages/workers/sqlite_job_ledger.py",
+        "packages/workers/postgres_job_ledger.py",
+        "packages/storage/schema.py",
+        "tests/unit/test_gpu_job_ledger.py",
+        "tests/integration/test_postgres_gpu_job_ledger_integration.py"
+      ]
+    },
+    "git_diff_check": "pass"
+  },
+  "limits": [
+    "This hash chain is tamper-evident when a verifier retains or anchors a trusted event digest. An administrator who can rewrite the whole database can recompute an unanchored chain.",
+    "Independent/WORM retention or an external signed checkpoint is not deployed.",
+    "The worker provider remains an injected test adapter; provider cancellation, cost settlement, and production load are not proven.",
+    "The test ran locally. Hosted CI has not yet executed this updated source."
+  ],
+  "preserved_state": {
+    "shared_fleet_services_running": 6,
+    "shared_fleet_volumes_touched": false,
+    "temporary_postgres_container_removed": true,
+    "temporary_postgres_data_used_tmpfs": true,
+    "free_space_after_cleanup_gb": 5.7
+  }
+}

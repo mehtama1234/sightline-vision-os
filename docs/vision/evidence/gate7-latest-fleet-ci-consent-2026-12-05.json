@@ -1,0 +1,76 @@
+{
+  "evidence_id": "gate7-latest-fleet-ci-consent-2026-12-05",
+  "evidence_type": "latest_published_fleet_ci_and_consent_regression",
+  "gate": 7,
+  "date_utc": "2026-12-05",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "branch": "feat/unified-fleet-bridge-ui",
+    "commit": "1694f60e61b28ea6e1c7ead5b8d48ea10aabb458",
+    "working_tree_clean_before_verification": true
+  },
+  "local_verification": {
+    "commands": [
+      ".venv/bin/python scripts/validate-release-evidence.py",
+      "uv run --locked --extra dev pytest tests/unit/test_learning_consent.py tests/integration/test_learning_consent_api.py -q",
+      "uv run --locked --extra dev pytest tests/unit/test_learning_consent.py tests/unit/test_learning_consent_storage.py tests/unit/test_learning_dataset_storage.py tests/unit/test_learning_evaluation.py tests/integration/test_learning_consent_api.py -q"
+    ],
+    "results": {
+      "release_evidence": "Validated 57 release evidence artifacts across gates [1, 2, 3, 4, 5, 6, 7].",
+      "learning_consent": "10 passed in 1.59s",
+      "catalog_after_adding_this_artifact": "Added gate 7 and this artifact's SHA-256 entry to docs/vision/evidence/index.json; the validator then passed with 58 artifacts across gates [1, 2, 3, 4, 5, 6, 7].",
+      "consent_dataset_and_evaluation": "25 passed in 1.70s on follow-up commit e508c9ae56a872a4dac7efc81cd7af4e33ed71a4"
+    },
+    "warnings": [
+      "pytest-asyncio reports that asyncio_default_fixture_loop_scope is not explicitly set"
+    ]
+  },
+  "hosted_ci": [
+    {
+      "repository": "mehtama1234/sightline-vision-os",
+      "run_id": "47577386349",
+      "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47577386349",
+      "source_commit": "1694f60e61b28ea6e1c7ead5b8d48ea10aabb458",
+      "backend_and_acceptance": "passed",
+      "frontend": "stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable; downstream install, build, and Playwright steps were skipped",
+      "source_compose": "shared Evidence Bundle contract parity passed; stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable; downstream Compose and fleet E2E steps were skipped"
+    },
+    {
+      "repository": "mehtama1234/lumen-graphics-os",
+      "run_id": "47577369559",
+      "run_url": "https://github.com/mehtama1234/lumen-graphics-os/actions/runs/47577369559",
+      "source_commit": "898f9825d1d99733632e27dc2d15b02f412ed528",
+      "backend_and_acceptance": "passed",
+      "frontend": "stopped at Configure read access to the pinned Signal Desk package because SIGNAL_DESK_READ_TOKEN is unavailable; downstream install, build, and Playwright steps were skipped"
+    },
+    {
+      "repository": "mehtama1234/sightline-vision-os",
+      "run_id": "47578531717",
+      "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47578531717",
+      "source_commit": "9c6b1eef843d51cfcbb28da1659c778466d99104",
+      "backend_tests_and_postgres_recovery": "passed",
+      "release_evidence_catalog": "failed because this new artifact was not yet present in docs/vision/evidence/index.json; Ruff and Mypy were skipped after the catalog failure",
+      "frontend": "stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable",
+      "source_compose": "shared Evidence Bundle contract parity passed; stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable"
+    },
+    {
+      "repository": "mehtama1234/sightline-vision-os",
+      "run_id": "47578883818",
+      "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47578883818",
+      "source_commit": "e508c9ae56a872a4dac7efc81cd7af4e33ed71a4",
+      "backend_and_acceptance": "passed, including PostgreSQL/S3 recovery, 58-artifact evidence catalog, Ruff, and Mypy",
+      "frontend": "stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable; downstream install, build, and Playwright steps were skipped",
+      "source_compose": "shared Evidence Bundle contract parity passed; stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable; downstream Compose and fleet E2E steps were skipped"
+    },
+    {
+      "repository": "mehtama1234/sightline-vision-os",
+      "run_id": "47579205778",
+      "run_url": "https://github.com/mehtama1234/sightline-vision-os/actions/runs/47579205778",
+      "source_commit": "6e5b5ed3442874044f475ef061e7de231becd6e9",
+      "backend_and_acceptance": "passed, including PostgreSQL/S3 recovery, 58-artifact evidence catalog, Ruff, and Mypy",
+      "frontend": "stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable; downstream install, build, and Playwright steps were skipped",
+      "source_compose": "shared Evidence Bundle contract parity passed; stopped at Configure private Signal Desk dependency access because SIGNAL_DESK_READ_TOKEN is unavailable; downstream Compose and fleet E2E steps were skipped"
+    }
+  ],
+  "release_status": "local_consent_dataset_evaluation_and_58_artifact_catalog_checks_passed;hosted_runs_47578883818_and_47579205778_backend_acceptance_recovery_catalog_lint_and_typecheck_passed;hosted_frontend_and_joined_fleet_gates_require_signal_desk_read_token"
+}

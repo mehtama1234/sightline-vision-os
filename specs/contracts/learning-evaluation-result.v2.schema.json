@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sightline.local/specs/contracts/learning-evaluation-result.v2.schema.json",
+  "title": "Attested Learning Evaluation Result v2",
+  "description": "Immutable, tenant-bound Ed25519 runner-attested hard-gate receipt; evidence only and never model activation authorization.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "evaluation_id", "tenant_principal_id", "recorded_by_principal_id", "tenant_binding_sha256", "dataset_id", "dataset_revision_sha256", "candidate_model_sha256", "baseline_model_sha256", "suite_revision", "runner_image_sha256", "runner_attestation", "gate_results", "decision", "created_at", "result_sha256"],
+  "properties": {
+    "schema_version": { "const": "learning-evaluation-result.v2" },
+    "evaluation_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "tenant_principal_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "recorded_by_principal_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "tenant_binding_sha256": { "$ref": "#/$defs/digest" },
+    "dataset_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "dataset_revision_sha256": { "$ref": "#/$defs/digest" },
+    "candidate_model_sha256": { "$ref": "#/$defs/digest" },
+    "baseline_model_sha256": { "$ref": "#/$defs/digest" },
+    "suite_revision": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "runner_image_sha256": { "$ref": "#/$defs/digest" },
+    "runner_attestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runner_id", "key_id", "public_key_base64", "signature_base64"],
+      "properties": {
+        "runner_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "key_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "public_key_base64": { "type": "string", "minLength": 40, "maxLength": 64, "pattern": "^[A-Za-z0-9+/]+={0,2}$" },
+        "signature_base64": { "type": "string", "minLength": 80, "maxLength": 100, "pattern": "^[A-Za-z0-9+/]+={0,2}$" }
+      }
+    },
+    "gate_results": {
+      "type": "array", "minItems": 8, "maxItems": 8,
+      "items": { "type": "object", "additionalProperties": false, "required": ["invariant_id", "passed", "gate_status", "metric_digest"],
+        "properties": {
+          "invariant_id": { "type": "integer", "minimum": 1, "maximum": 8 },
+          "passed": { "type": "boolean" },
+          "gate_status": { "enum": ["PASS", "GATED_BLOCKED", "SAFE_HOLD", "CALIBRATION_REQUIRED"] },
+          "metric_digest": { "$ref": "#/$defs/digest" }
+        }
+      }
+    },
+    "decision": { "enum": ["PASS", "FAIL"] },
+    "created_at": { "type": "string", "format": "date-time" },
+    "result_sha256": { "$ref": "#/$defs/digest" }
+  },
+  "$defs": { "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" } }
+}

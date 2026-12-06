@@ -12,8 +12,6 @@ import json
 import re
 from pathlib import Path
 
-import pytest
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURES_DIR = REPO_ROOT / "specs" / "fixtures"
 CONTRACTS_DIR = REPO_ROOT / "specs" / "contracts"

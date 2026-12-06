@@ -1,0 +1,42 @@
+{
+  "schema_version": "gate7-published-clean-clone-backend-v1",
+  "recorded_at_utc": "2026-12-05T20:38:30Z",
+  "gate": 7,
+  "scope": "Fresh shallow clone backend, acceptance, and static verification of the latest published Sightline PR head",
+  "source": {
+    "repository": "mehtama1234/sightline-vision-os",
+    "branch": "feat/unified-fleet-bridge-ui",
+    "head_commit": "e887a692fd68d858d37cf5d94bf976ecf58a2ef1",
+    "working_tree_dirty": false,
+    "clone_depth": 1,
+    "clone_path": "/dev/shm/sightline-published-clean-clone"
+  },
+  "verification": {
+    "environment": "CPython 3.12.14",
+    "commands": [
+      "git clone --quiet --depth 1 --single-branch --branch feat/unified-fleet-bridge-ui https://github.com/mehtama1234/sightline-vision-os.git /dev/shm/sightline-published-clean-clone",
+      "uv sync --locked --all-extras",
+      "uv run pytest specs/acceptance/test_invariants.py -q",
+      "uv run pytest specs/acceptance/test_v2_extensions.py -q",
+      "uv run pytest tests/ -q",
+      "uv run python scripts/validate-release-evidence.py",
+      "uv run ruff check packages apps tests specs/acceptance/test_v2_extensions.py",
+      "uv run mypy packages apps",
+      "git diff --check"
+    ],
+    "acceptance_invariants": "8 passed",
+    "v2_extension_acceptance": "8 passed",
+    "backend_tests": "215 passed, 6 skipped",
+    "skip_reason": "SIGHTLINE_TEST_POSTGRES_URL is unset in this local environment; the six Postgres opt-in tests were skipped.",
+    "release_evidence_catalog": "54 artifacts validated across gates 1-7 before this record was added",
+    "ruff": "passed",
+    "mypy": "passed: 57 source files",
+    "diff_check": "passed",
+    "worktree": "clean after verification"
+  },
+  "cross_check": {
+    "hosted_postgres": "GitHub Actions run 47564369967 on published commit b4a43abe72dc7de5d095d150e5b806fa215649d4 passed 221 backend tests with PostgreSQL integration enabled and the PostgreSQL/S3 recovery drill; see gate4-hosted-backend-verification-2026-12-05.json.",
+    "frontend_and_joined_compose": "remain blocked before tests by missing SIGNAL_DESK_READ_TOKEN"
+  },
+  "release_status": "published_clean_clone_backend_verified_hosted_postgres_verified_frontend_and_joined_fleet_open"
+}

@@ -1,0 +1,43 @@
+{
+  "gate": 1,
+  "slice": "Current-source clean Git snapshot and locked backend/frontend verification",
+  "recorded_at": "2026-12-05T11:08:10Z",
+  "repository": "sightline-vision-os",
+  "source_repository_head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+  "source_tree_dirty": true,
+  "snapshot": {
+    "path": "/dev/shm/sightline-clean-snapshot",
+    "commit": "d86681769a99761681a52cb665319d0775ff0a31",
+    "tracked_files": 171,
+    "worktree_before_and_after": "clean",
+    "source_scope": "All tracked source plus all non-ignored untracked source from the current Sightline worktree were copied into a temporary Git repository and committed to produce a reproducible clean checkout. The user workspace was not modified by this operation."
+  },
+  "python": {
+    "environment": "/dev/shm/sightline-clean-venv",
+    "sync_command": "UV_PROJECT_ENVIRONMENT=/dev/shm/sightline-clean-venv uv sync --project /dev/shm/sightline-clean-snapshot --locked --all-extras --cache-dir /dev/shm/sightline-clean-uv-cache",
+    "sync_result": "Passed; lockfile resolved 66 packages and installed 64 locked packages including all project extras.",
+    "test_command": "python -m pytest -q tests/ specs/acceptance/",
+    "test_result": "175 passed, 3 skipped, 1 Starlette TestClient deprecation warning.",
+    "ruff_command": "ruff check apps packages tests specs/acceptance",
+    "ruff_result": "Passed.",
+    "mypy_command": "mypy apps packages",
+    "mypy_result": "Passed across 51 source files."
+  },
+  "frontend": {
+    "package_manager": "pnpm 12.21.0 via Corepack",
+    "install_command": "corepack pnpm install --frozen-lockfile --store-dir /dev/shm/sightline-clean-pnpm-store",
+    "install_result": "Passed; lockfile passed supply-chain policy verification for all 133 entries.",
+    "commands": [
+      "corepack pnpm --filter @mehtama1234/sightline-web run typecheck",
+      "corepack pnpm --filter @mehtama1234/sightline-web run build",
+      "corepack pnpm --filter @mehtama1234/sightline-web size"
+    ],
+    "result": "All passed. Initial JS is 145.61 kB gzip against a 150 kB budget; initial CSS is 7.15 kB gzip against a 48 kB budget. Vite reported a 753.49 kB uncompressed Three.js chunk warning; configured budgets passed."
+  },
+  "limits": [
+    "The temporary clean Git snapshot contains the current local source tree, not a published upstream commit; it does not establish a clean clone from remote main.",
+    "The latest successful remote Actions run is on a different commit and does not include the fleet-compose-release job from the current workspace.",
+    "The three skipped tests require an opt-in PostgreSQL URL; current-source PostgreSQL-specific runtime evidence is recorded separately.",
+    "Hosted-runner execution, production object-store IAM, TLS/mTLS, and production Reflex timing/load qualification remain open."
+  ]
+}

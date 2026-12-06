@@ -1,0 +1,25 @@
+{
+  "gate": 7,
+  "slice": "Locked release verification after consent API and test-client dependency repair",
+  "recorded_at": "2026-12-05T12:47:17Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "dfe83bd7021c58052705f41d29341c4d5ff916cf",
+  "source_tree_dirty": true,
+  "lockfile_sha256": "e058c5855752327620d07a1563b4783fa5e5e4536ac8ed2aebb5b3b672b48963",
+  "environment": "Fresh disposable CPython 3.12.14 virtual environment at /dev/shm/sightline-consent-api-venv created from the current uv.lock with uv sync --locked --all-extras.",
+  "verification": {
+    "full_suite": "198 passed, 4 opt-in skips.",
+    "ruff": "ruff check apps packages scripts tests specs/acceptance passed.",
+    "mypy": "mypy apps packages passed across 53 source files.",
+    "httpx2": "Added httpx2>=2.18.0 to the dev extra and uv.lock because locked Starlette 1.10.0 requires httpx2 for TestClient import; the prior clean dependency set failed test collection.",
+    "consent_api": "Route-authenticated grant/replay/revoke/replay, tenant-scope, spoofed identity header, and stored review lineage test passes.",
+    "catalog": "26 indexed evidence artifacts validated across gates 1-7.",
+    "diff_check": "git diff --check passed."
+  },
+  "limits": [
+    "This is a disposable locked current-source environment, not a published clean clone or hosted CI run.",
+    "Four opt-in PostgreSQL integrations were skipped by the full suite; the earlier separate consent PostgreSQL 16 integration passed against a disposable database.",
+    "The attempted ruff format --check reported existing repository formatting drift in touched large files; ruff check passed, and no file-wide reformat was applied.",
+    "Frontend pinned-pnpm, hosted runner, production identity/TLS, measured RTO/RPO, dataset admission, evaluation/rollback, and provider cost/termination proof remain open."
+  ]
+}

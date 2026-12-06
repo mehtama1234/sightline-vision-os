@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://visual-graphics-fleet.local/specs/contracts/canonical-evidence-bundle.schema.json",
+  "title": "Unified Visual & Graphics OS Canonical Evidence Bundle",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run_id",
+    "product",
+    "input_sha256",
+    "bundle_sha256",
+    "fundamental_limit",
+    "model_id",
+    "params_hash",
+    "c2pa_verified",
+    "gate_status",
+    "review_status",
+    "claims_allowed"
+  ],
+  "anyOf": [
+    { "required": ["cvpr_trace"] },
+    { "required": ["siggraph_trace"] }
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "run_id": { "type": "string", "minLength": 4 },
+    "product": {
+      "type": "string",
+      "enum": [
+        "spatial",
+        "studio",
+        "verify",
+        "reflex",
+        "edge",
+        "shield",
+        "atlas",
+        "surface",
+        "contact",
+        "shader",
+        "motion",
+        "twin"
+      ]
+    },
+    "input_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "bundle_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "fundamental_limit": {
+      "type": "string",
+      "enum": [
+        "information",
+        "waiting_or_movement",
+        "feedback_or_delay",
+        "sample_support",
+        "boundary_constraint",
+        "incentive_or_proxy_gap"
+      ]
+    },
+    "model_id": { "type": "string", "minLength": 2 },
+    "params_hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "c2pa_verified": { "type": "boolean" },
+    "gate_status": {
+      "type": "string",
+      "enum": ["PASS", "GATED_BLOCKED", "CALIBRATION_REQUIRED", "SAFE_HOLD"]
+    },
+    "review_status": {
+      "type": "string",
+      "enum": ["draft_awaiting_meaning_review", "approved", "rejected"]
+    },
+    "claims_allowed": { "type": "boolean" },
+    "cvpr_trace": {
+      "type": "object",
+      "required": ["pillar", "subtheme", "lab_receipt"],
+      "properties": {
+        "pillar": { "type": "string", "minLength": 1 },
+        "subtheme": { "type": "string", "minLength": 1 },
+        "lab_receipt": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": true
+    },
+    "siggraph_trace": {
+      "type": "object",
+      "required": ["pillar", "subtheme", "lab_receipt", "source_sha256"],
+      "properties": {
+        "pillar": { "type": "string", "minLength": 1 },
+        "subtheme": { "type": "string", "minLength": 1 },
+        "lab_receipt": { "type": "string", "minLength": 1 },
+        "source_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      },
+      "additionalProperties": true
+    },
+    "metrics": { "type": "object" },
+    "spatial_contract": { "type": "object" },
+    "coordinate_lineage": { "type": "object" },
+    "grounded_claims": { "type": "array", "items": { "type": "object" } },
+    "c2pa_manifest": { "type": "object" },
+    "openusd_uri": { "type": "string" },
+    "sightline_interop": { "type": "object" }
+  },
+  "additionalProperties": true
+}

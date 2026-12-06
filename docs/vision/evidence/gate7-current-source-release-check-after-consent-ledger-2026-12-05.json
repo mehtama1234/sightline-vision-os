@@ -1,0 +1,27 @@
+{
+  "gate": 7,
+  "slice": "Current source locked verification with durable consent ledger",
+  "recorded_at": "2026-12-05T13:05:00Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "07ac59f04b4cddbf3a3ae5c33ecff66207de12a2",
+  "source_tree_dirty": true,
+  "lockfile_sha256": "54e941f25cbf28e73c26a579f57799cf5a405e67e40c269ac4ff27f898c85c70",
+  "environment": "Fresh CPython 3.12.14 environment created with uv sync --locked --all-extras under /dev/shm.",
+  "verification": {
+    "full_suite": "197 passed, 4 skipped",
+    "ruff": "Passed across apps, packages, scripts, tests, and acceptance specs.",
+    "mypy": "Passed across 53 app/package files.",
+    "format": "Six changed Python files already formatted.",
+    "sqlite_consent_storage": "4 focused tests passed.",
+    "postgres_consent_storage": "1 live integration test passed using an isolated Postgres 16 container.",
+    "release_evidence_catalog": "Validated 24 evidence artifacts across gates 1-7.",
+    "reflex_timing_regression": "Passed five consecutive focused runs after a load-sensitive per-frame upper-bound assertion was replaced with a median cadence check and maximum-stall ceiling.",
+    "diff_check": "git diff --check passed.",
+    "ruff_format": "Five focused Python files pass ruff format --check; storage/repository.py and tests/integration/test_api_endpoints.py retain pre-existing formatter drift, so no unrelated reformatting was applied."
+  },
+  "limits": [
+    "Four opt-in PostgreSQL tests skipped in the full local suite; the separate consent Postgres integration ran and passed.",
+    "Starlette warns that a future test-client release will require httpx2; the locked suite passes with the current dependency.",
+    "This is a dirty current-source verification, not a clean published clone or hosted CI run."
+  ]
+}

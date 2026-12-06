@@ -1,0 +1,30 @@
+{
+  "gate": 2,
+  "slice": "Concurrent SQLite Meaning Review idempotency replay",
+  "recorded_at": "2026-12-05T11:22:44Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "bcb60a1b817b5354b0b8d820231db0ae67aede9e",
+  "source_tree_dirty": true,
+  "implementation": {
+    "behavior": "SQLite inserts target the tenant-scoped idempotency unique key. When another repository connection wins the concurrent insert, the losing request reads and validates the stored receipt and returns it as a replay. A different semantic request with the same key still conflicts.",
+    "consistency": "Public key and receipt content remain unchanged; all concurrent retries converge on one immutable receipt."
+  },
+  "verification": {
+    "concurrent_regression": {
+      "test": "tests/unit/test_v2_storage_and_invariants.py::test_meaning_review_idempotency_is_tenant_scoped_and_legacy_replayable",
+      "coverage": "Twenty simultaneous two-connection retries of the same tenant/key each returned one create and one replay, with identical winning review IDs; tenant-isolated public keys and legacy raw-key replay were also verified."
+    },
+    "storage_and_review_suites": {
+      "command": "PYTHONPATH=/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages .venv/bin/pytest -q tests/unit/test_v2_storage_and_invariants.py tests/integration/test_meaning_review.py",
+      "result": "33 passed, 2 dependency deprecation warnings"
+    },
+    "ruff": "Passed for packages/storage/repository.py and tests/unit/test_v2_storage_and_invariants.py.",
+    "mypy": "Passed for packages/storage/repository.py.",
+    "diff": "git diff --check passed"
+  },
+  "limits": [
+    "This stress regression covers independent SQLite connections in one process; deployment-level multi-process or multi-host behavior still depends on the selected SQLite filesystem's locking guarantees.",
+    "The PostgreSQL implementation already uses ON CONFLICT followed by tenant-scoped receipt lookup; the dedicated PostgreSQL integration test passed separately in the preceding evidence slice.",
+    "Global run IDs and bundle digests are still collision denial-of-service risks and require a public evidence identity design before tenant partitioning."
+  ]
+}

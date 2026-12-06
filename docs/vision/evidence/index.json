@@ -1,0 +1,325 @@
+{
+  "schema_version": "release-evidence-index.v1",
+  "artifacts": [
+    {
+      "path": "docs/vision/evidence/gate1-clean-snapshot-current-source-2026-12-05.json",
+      "gate": 1,
+      "sha256": "e3f37d512f5b91d18ae3f25e6966f73a3d9cfab01e2b2fb8e5f984041070e98e"
+    },
+    {
+      "path": "docs/vision/evidence/gate1-compose-current-source-2026-12-05.json",
+      "gate": 1,
+      "sha256": "8aca882d1f11bd50df3b379f54796b35de29c3138430acf1626046411dc91628"
+    },
+    {
+      "path": "docs/vision/evidence/gate1-cross-service-otel-2026-12-05.json",
+      "gate": 1,
+      "sha256": "ca496398f579f4643f2715e4d3e00a26dc229630c952b6f1ddae8e32aa5b5b29"
+    },
+    {
+      "path": "docs/vision/evidence/gate1-isolated-compose-current-source-2026-12-05.json",
+      "gate": 1,
+      "sha256": "95f15ad0387b78106632f5b205d4cd46321a09dd861f10adea2f4a565f6fdf3a"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-atomic-global-key-collisions-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "195e56e1fcefa6faf7dd73df126a4403ec8399deb4c46177a85f5fb2da097470"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-product-input-ownership-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "4f17591a247af2ff5c11a622de1b5face32d48eb40ecbe812c67152884b37b77"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-production-auth-default-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "72fc3ff7d1add1e2a696437bdc6eee2ce011d4241425c067e7d3c01daf37365c"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-review-idempotency-concurrent-replay-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "8530454d7e499060ad0fc71ec44ac4a324c6268a6ac6a4c4c04a52b48564b4c4"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-route-auth-perimeter-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "3d998156a5de960bf4fb8bcf48d7ac48eca212c7e1a8e953cb0bde72b30bfe1d"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-scoped-service-principals-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "020b6eade5f2031680a59cae604cb00c7b75c009a7c84e69080698acd8520002"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-tenant-assets-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "21c64670b000723c92327e5b8770c2ded749955707516dc28cc8100b3b53c94d"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-tenant-runs-reviews-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "f4a07aa52bb57bf68e6551944d786ea7e7b56d30887130b1fbad8f1f29eb0237"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-tenant-scoped-review-idempotency-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "46ad28919cd94a929cc895725169708e13f7a701d988271cf89e685e5735b8c1"
+    },
+    {
+      "path": "docs/vision/evidence/gate2-tenant-scoped-run-identity-current-source-2026-12-05.json",
+      "gate": 2,
+      "sha256": "626dfffe556adccda0450aae3195be4a4a58cbc2891b0ddead3ca728bd4156f1"
+    },
+    {
+      "path": "docs/vision/evidence/gate3-postgres-s3-recovery-drill-current-source-2026-12-05.json",
+      "gate": 3,
+      "sha256": "c5b2a9e93d9703e2d80e1b3254a8cdb761696b2196b79fcc43ff6b640f33f0d1"
+    },
+    {
+      "path": "docs/vision/evidence/gate3-sightline-full-evidence-restore-current-source-2026-12-05.json",
+      "gate": 3,
+      "sha256": "a93e16863fc2d439bcb72cc6afee18da1a5cb093316f7501da2df31961c93a74"
+    },
+    {
+      "path": "docs/vision/evidence/gate4-gpu-event-chain-current-source-2026-12-05.json",
+      "gate": 4,
+      "sha256": "e7d36a66d73a1fac971bf41138222066deacedad06d51cb834a5d3c16e06f13f"
+    },
+    {
+      "path": "docs/vision/evidence/gate4-hosted-backend-verification-2026-12-05.json",
+      "gate": 4,
+      "sha256": "bea4cd7d179d440a622920f9383d862d184c62002b82acd4506df5a20f463e3d"
+    },
+    {
+      "path": "docs/vision/evidence/gate4-job-telemetry-api-2026-12-05.json",
+      "gate": 4,
+      "sha256": "804a0b1b0dd95c62fa633a60f4dca4b652259087a58e7187aaac987407046240"
+    },
+    {
+      "path": "docs/vision/evidence/gate4-provider-signed-cost-receipt-current-source-2026-12-05.json",
+      "gate": 4,
+      "sha256": "477926509f73e23b607553ddb6db2afc2e8f0cb023b635dcbbdea195a1e02341"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-consent-api-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "5acc0c6d7013dfb4eebb34396302cddceff6669a6d5b1586c6c58f6e2a6c58ea"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-consent-dataset-recovery-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "0049f85eeeec6c2de45a1fa5d76f3c3f31eb0334215a3dd1f8a7878381246870"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-consent-ledger-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "b01cb5493694a91eb1bd7001276bc7ff08a64780fb6964fb56ef96653c19d028"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-consent-v2-policy-contract-2026-12-05.json",
+      "gate": 5,
+      "sha256": "ed2b056bf5254c67cd25af27a887d1e0d96f6a72b32e0b65ea38388d7ee06d04"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-dataset-admission-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "9d33c60e1b614a870491513d00b70b7d653b13ae2860a8a37ff033f44669fd80"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-evaluation-api-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "11249d1755db64eff599419e992350a5c171a101285835f6bd4b00aeab2291ad"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-evaluation-eligibility-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "40c21af9b2e21979e62f70f19c02cd849e4042dc050004181f6455d9d6c4235e"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-evaluation-receipt-contract-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "fdb234ab512fd2a6bcf85bd2c5a7f885d1788665ce0bbd2b6c0c00b7ca530bbe"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-evaluation-recovery-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "431fe6612b3a45599a97407fa943b0bf2abcd36c160448582029134db8c56208"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-immutable-policy-revision-registry-2026-12-05.json",
+      "gate": 5,
+      "sha256": "fd43625779ef56af5915e23dab0d66e9e0eefe072a959d938e5be29433b7b853"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-learning-consent-contract-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "a6392b2c1cfea16d480238603f473d401e9ec2e3ed0fb779d9a8f8b800018318"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-learning-loop-gap-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "3bfc9ba74972b3e73cbecb839a1911c88d6c4f10007faf13fd0efccec82e871e"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-policy-bound-v2-admission-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "7c69e3a405cc82abbdf0935eae732340831bed988917193b068b265b8f94f189"
+    },
+    {
+      "path": "docs/vision/evidence/gate5-retained-source-integrity-current-source-2026-12-05.json",
+      "gate": 5,
+      "sha256": "a2bff9ff3675b776dd450319cb13dd9e58b1f962c4e7d712a913c065a962c20d"
+    },
+    {
+      "path": "docs/vision/evidence/gate6-hosted-contract-parity-2026-12-05.json",
+      "gate": 6,
+      "sha256": "0b912a3c89d0d64b9e21b0a4536f56354c00f55617654f6495c7582c9e6c6155"
+    },
+    {
+      "path": "docs/vision/evidence/gate6-lumen-outage-current-source-2026-12-05.json",
+      "gate": 6,
+      "sha256": "39119409a8706eaf1205a7f76b9cb5538db11850bbda3450a190f78c52676e8c"
+    },
+    {
+      "path": "docs/vision/evidence/gate6-shared-contract-ci-pin-2026-12-05.json",
+      "gate": 6,
+      "sha256": "07f9457d23229e85ae9626e2354822ba10ff0699a1d66a18fd28e3ab2b3ea97c"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-acceptance-eight-invariant-conformance-2026-12-05.json",
+      "gate": 7,
+      "sha256": "12cc7e7fc14764423b2ba99dce0f62cf5f45e204fb95e40c29e6c3ff584ad498"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-attested-learning-evaluation-runner-v2-2026-12-05.json",
+      "gate": 7,
+      "sha256": "1a8ef89ef322bb158d6cbfbeacafda8cccf498adbb47f74476937d01ef563123"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-canonical-runner-signer-2026-12-05.json",
+      "gate": 7,
+      "sha256": "44f73b27b44f8872c020bafcb42d60c119f7246a05fd9f65721b88689d5f5188"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-current-published-pr-clean-clone-2026-12-05.json",
+      "gate": 7,
+      "sha256": "99a953bd98751e840b8f3e207182badea8026fe9e419008f48fbd6d6b6631206"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-current-source-clean-snapshot-2026-12-05.json",
+      "gate": 7,
+      "sha256": "f96afdbc9177b020c5840cc55f937fd391b7956bf7bb0373ac897a424ecc38be"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-current-source-locked-python-verification-2026-12-05.json",
+      "gate": 7,
+      "sha256": "68a0587b54a5857c9955a8984489ff9f1847db768137aab3399c952d58ab07a8"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-current-source-release-check-2026-12-05.json",
+      "gate": 7,
+      "sha256": "817ebf472cee55508c9c18ebe72870fcd7190046efd4afd014c6499064e841f9"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-current-source-release-check-after-consent-api-2026-12-05.json",
+      "gate": 7,
+      "sha256": "8abbd9a7be6402e94910de3ae2a016816ddbbc415a0f8bc100ac53ab4577bd7a"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-current-source-release-check-after-consent-ledger-2026-12-05.json",
+      "gate": 7,
+      "sha256": "062d4eb2359de93b3a5235b8b19ebc9dddcc290e1c84e860bcbbcdfec4640c9f"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-current-source-release-check-after-main-merge-2026-12-05.json",
+      "gate": 7,
+      "sha256": "f67c682723ee49494c47ad70abedb47cb548904e2f16d7c9a1b60e433a9c9855"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-external-runner-signing-callback-2026-12-05.json",
+      "gate": 7,
+      "sha256": "28c2a8e5ac331f0ead2579787110566edda8513de8993c3234c02d6388143f87"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-fixture-acceptance-conformance-2026-12-05.json",
+      "gate": 7,
+      "sha256": "a6c570a88f0563748b32a8b9d51c828f80ccb8779ba4cc9b852998e3937aeb07"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-hosted-backend-postgres-ci-2026-12-05.json",
+      "gate": 7,
+      "sha256": "d36a1f37584ba6c20cdd297b0609c930d1b968e93ba29b95423d864adae64298"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-hosted-backend-tenant-identity-2026-12-05.json",
+      "gate": 7,
+      "sha256": "a410b2aa897ca1f407a5a5c2121e3a61272574ba9c43be4bb157daeacf1950d6"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-hosted-ci-after-source-integrity-2026-12-05.json",
+      "gate": 7,
+      "sha256": "10d41679a401ca554889851da00f85a4b95f71ed29e27eb8d5e8da3e59801e85"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-latest-fleet-ci-consent-2026-12-05.json",
+      "gate": 7,
+      "sha256": "d094c34fac49779ff39078816e6a4ce61a99508faf0940acb9a295bdfaf8ae2f"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-latest-tenant-identity-clean-checkout-2026-12-05.json",
+      "gate": 7,
+      "sha256": "46dc5de783b86c4520f54b208b4c7789bc0bca4f3e0b985fe9aa577fd44123b3"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-published-branch-clean-clone-2026-12-05.json",
+      "gate": 7,
+      "sha256": "b1bc85b04828844fb3d4ad71b4a26fa2863d1106d7f257042de91f5aa3f739f5"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-published-clean-clone-backend-2026-12-05.json",
+      "gate": 7,
+      "sha256": "09391ebe4dcb170811d0fcdff4bad89fc3a5e2db79b98c3ba1f6efcb014e2328"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-published-clean-clone-pnpm12-ui-release-2026-12-05.json",
+      "gate": 7,
+      "sha256": "3b0222f94023a6d9aa7438404637946db013f7f3218ec3f226a92d6c10d52f88"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-published-clean-clone-python-postgres-recovery-2026-12-05.json",
+      "gate": 7,
+      "sha256": "a99c82b7986a3460c3f4eaea105e7c1affd2a58fd4bf5a3626ed99fa956140fb"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-published-sightline-frontend-a11y-local-2026-12-05.json",
+      "gate": 7,
+      "sha256": "19352c763e0d8cce4595b70edcf727f76d06ab0a4e674d04d09d67025e8228aa"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-release-evidence-catalog-current-source-2026-12-05.json",
+      "gate": 7,
+      "sha256": "17bf59eac8120484186bb7f118cdfc43aa03c71ac6213cf81672e4f77eb16316"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-runner-image-suite-enrollment-2026-12-05.json",
+      "gate": 7,
+      "sha256": "9b7df76011da9719c43299c9ff32da894f722eb9ba761dd93896485ab1d83e9b"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-sightline-accessibility-matrix-current-source-2026-12-05.json",
+      "gate": 7,
+      "sha256": "f07e203851811185a0326d6c3900088d5d3de4593bfa5482d12d166d9444df61"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-sightline-accessibility-remediation-2026-12-05.json",
+      "gate": 7,
+      "sha256": "f3ed53a64f8647d74a46052e81ce858726a7ea33a03db4f85b669d1afab2e4b7"
+    },
+    {
+      "path": "docs/vision/evidence/gate7-tenant-identity-clean-checkout-2026-12-05.json",
+      "gate": 7,
+      "sha256": "566566bda6d1e46fd8bce7410283fc176b70d34402a9f8f2df59771b54ce2a24"
+    }
+  ]
+}

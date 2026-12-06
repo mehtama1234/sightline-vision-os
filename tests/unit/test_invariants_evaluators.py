@@ -73,6 +73,8 @@ def test_invariant_2_no_coordinate_no_claim_and_swap_gate() -> None:
     assert enforced.claims_allowed is False
     eval_enforced = evaluate_invariant_2([enforced])
     assert eval_enforced.passed is True
+    assert eval_enforced.details["grounded_candidates"] == 0
+    assert "verified_claims" not in eval_enforced.details
 
 
 def test_invariant_3_non_compensatory_50hz_safe_hold() -> None:

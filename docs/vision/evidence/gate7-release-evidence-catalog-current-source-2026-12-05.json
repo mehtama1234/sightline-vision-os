@@ -1,0 +1,36 @@
+{
+  "gate": 7,
+  "slice": "Release evidence catalog validation and CI integration",
+  "recorded_at": "2026-12-05T12:04:00Z",
+  "repository": "sightline-vision-os",
+  "repository_head": "d112d508df4ad19a51e7e5746e18001feb11f651",
+  "source_tree_dirty": true,
+  "implementation": {
+    "validator": "scripts/validate-release-evidence.py",
+    "integrity_module": "packages/core/release_evidence.py",
+    "catalog": "docs/vision/evidence/index.json",
+    "ci_step": "python scripts/validate-release-evidence.py",
+    "checks": [
+      "All evidence artifacts parse as JSON objects.",
+      "SHA-256 matches the catalog digest.",
+      "The catalog and on-disk JSON inventory match one-to-one.",
+      "Catalog gate IDs agree with each artifact and cover gates 1 through 7.",
+      "Paths remain inside the evidence directory."
+    ]
+  },
+  "verification": {
+    "catalog_command": "python scripts/validate-release-evidence.py",
+    "catalog_result": "Validated 20 evidence artifacts across gates 1-7.",
+    "unit_test": "tests/unit/test_release_evidence.py: 5 passed",
+    "full_suite": "187 passed, 3 skipped",
+    "ruff": "Passed across apps, packages, scripts, tests, and acceptance specs.",
+    "mypy": "Passed across 52 app/package files.",
+    "format": "Three changed Python files already formatted.",
+    "diff_check": "git diff --check passed."
+  },
+  "limits": [
+    "The catalog hashes detect drift but are not an independent signature or trust root.",
+    "Gate 5 has a negative gap assessment, not a consent ledger or learning capability proof.",
+    "Hosted CI has not reported a workflow run for the current draft pull request."
+  ]
+}

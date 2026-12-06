@@ -17,3 +17,7 @@ Sightline Vision OS currently executes fixed per-product DAGs in `packages/orche
 
 ## Consequences
 - Captures the 5.8× / +11–24 pt accuracy upside of per-sample code-as-action-interface on hard in-the-wild cases without sacrificing 50 Hz physical safety or metric certification.
+
+## Current implementation boundary
+
+The current endpoints are proof-of-contract prototypes. Spatial search validates candidate Python syntax against an AST denylist and evaluates caller-provided metric values; it does not execute the candidate script, perform synthesis, or load worker callables. Reflex distillation evaluates caller-provided simulated timings and bounds; it does not verify a stored SAFE_HOLD trace, run a simulation, train a model, or activate a checkpoint. Both routes require explicit route capabilities, persist draft-only evidence in the verified tenant, and must not be treated as deployed agent execution or model learning.

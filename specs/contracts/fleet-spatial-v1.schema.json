@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sightline-vision-os.local/specs/contracts/fleet-spatial-v1.schema.json",
+  "title": "Fleet Spatial Coordinate Contract v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "source_asset_sha256",
+    "pixel_dimensions",
+    "frame_id",
+    "task_frame_id",
+    "up_axis",
+    "handedness",
+    "meters_per_unit",
+    "transform_to_task_frame",
+    "calibration_id",
+    "calibration_uncertainty_m",
+    "calibration_valid_until_utc",
+    "capture_timestamp_value",
+    "capture_timestamp_unit",
+    "clock_domain",
+    "clock_id",
+    "synchronization_uncertainty_ms"
+  ],
+  "properties": {
+    "contract_version": { "const": "fleet-spatial-v1" },
+    "source_asset_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "pixel_dimensions": {
+      "type": "array",
+      "prefixItems": [{ "type": "integer", "minimum": 1 }, { "type": "integer", "minimum": 1 }],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "frame_id": { "type": "string", "minLength": 1 },
+    "task_frame_id": { "type": "string", "minLength": 1 },
+    "up_axis": { "enum": ["X", "Y", "Z"] },
+    "handedness": { "enum": ["left", "right"] },
+    "meters_per_unit": { "type": "number", "exclusiveMinimum": 0 },
+    "transform_to_task_frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["encoding", "matrix", "sha256", "direction"],
+      "properties": {
+        "encoding": { "const": "4x4-row-major-f64-le" },
+        "matrix": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 16,
+          "maxItems": 16
+        },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "direction": { "const": "source_to_task" }
+      }
+    },
+    "calibration_id": { "type": "string", "minLength": 1 },
+    "calibration_uncertainty_m": { "type": "number", "minimum": 0 },
+    "calibration_valid_until_utc": { "type": "string", "format": "date-time" },
+    "capture_timestamp_value": { "type": "number", "minimum": 0 },
+    "capture_timestamp_unit": { "enum": ["ms", "s"] },
+    "clock_domain": { "enum": ["device_monotonic", "utc"] },
+    "clock_id": { "type": "string", "minLength": 1 },
+    "synchronization_uncertainty_ms": { "type": "number", "minimum": 0 }
+  }
+}
