@@ -185,6 +185,11 @@ export interface SpatialCoordinateContract {
   calibration_id: string;
   calibration_uncertainty_m: number;
   calibration_valid_until_utc: string;
+  capture_timestamp_value?: number;
+  capture_timestamp_unit?: string;
+  clock_domain?: string;
+  clock_id?: string;
+  synchronization_uncertainty_ms?: number;
   calibration_evidence_sha256?: string;
   pixel_grid_provenance?: {
     grid_asset_sha256: string;
@@ -470,4 +475,20 @@ export interface FlywheelChainResponse {
   overall_gate_status: GateStatus;
   steps: FlywheelStep[];
   flywheel_links: FlywheelLink[];
+}
+
+export interface GraphicsChainStep {
+  product: string;
+  bundle_sha256: string;
+  parent_bundle_sha256: string | null;
+  gate_status: GateStatus;
+  evidence_bundle: EvidenceBundle;
+}
+
+export interface GraphicsChainResponse {
+  chain_id: string;
+  lineage_verified: boolean;
+  bundle_sha256_chain: string[];
+  steps: GraphicsChainStep[];
+  gate_status: GateStatus;
 }

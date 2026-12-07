@@ -9,6 +9,7 @@ import type {
   EvidenceBundle,
   FlywheelChainRequest,
   FlywheelChainResponse,
+  GraphicsChainResponse,
   HealthResponse,
   MediaType,
   MeaningReviewRequest,
@@ -166,6 +167,15 @@ export function analyzeAtlas(payload: AtlasAnalyzeRequest): Promise<AtlasAnalyze
 
 export function runFlywheelChain(payload: FlywheelChainRequest): Promise<FlywheelChainResponse> {
   return apiJson<FlywheelChainResponse>('/v1/flywheel/chain', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function runGraphicsFlywheelChain(
+  payload: FlywheelChainRequest,
+): Promise<GraphicsChainResponse> {
+  return apiJson<GraphicsChainResponse>('/v1/flywheel/graphics-chain', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
