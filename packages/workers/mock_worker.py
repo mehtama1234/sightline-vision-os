@@ -1,4 +1,4 @@
-"""Deterministic Zero-GPU MockVisionWorker implementing all 6 distinct worker pools (ADR-003)."""
+"""Deterministic Zero-GPU MockVisionWorker implementing all 8 distinct worker pools (6 from ADR-003, plus shield_guard and atlas_eo)."""
 
 from __future__ import annotations
 
