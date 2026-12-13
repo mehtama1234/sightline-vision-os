@@ -88,9 +88,15 @@ test.describe('Sightline consumer accessibility matrix', () => {
         await assertNoUnlistedAxeFindings(page, `cmdk palette ${viewport.name} ${theme}`);
         await page.getByTestId('cmdk-close').click();
 
-        // Check CVPR 2026 9-Pillar Research Drawer accessibility
+        // Check CVPR 2026 9-Pillar Research Drawer accessibility (including expanded SOTA Atlas)
         await page.getByTestId('research-drawer-trigger').click();
         await expect(page.getByTestId('research-drawer')).toBeVisible();
+        const sotaAtlas = page.getByTestId('research-sota-atlas');
+        await expect(sotaAtlas).toBeVisible();
+        if ((await sotaAtlas.getAttribute('open')) === null) {
+          await sotaAtlas.locator('summary').first().click();
+        }
+        await expect(sotaAtlas.getByTestId('research-sota-item').first()).toBeVisible();
         await assertNoUnlistedAxeFindings(page, `research drawer ${viewport.name} ${theme}`);
         await page.getByTestId('research-drawer-close').click();
 

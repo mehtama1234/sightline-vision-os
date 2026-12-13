@@ -501,6 +501,31 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
     expect(drawerSvgBox!.height).toBeGreaterThan(0);
     await expect(page.getByTestId('research-drawer-why-ladder').locator('li')).toHaveCount(5);
 
+    // Verify lazy-loaded SOTA Atlas renders subtopics, core problems, 2026 approaches, and failure boundaries
+    const sotaAtlas = page.getByTestId('research-sota-atlas');
+    await expect(sotaAtlas).toBeVisible();
+    const sotaSummary = sotaAtlas.locator('summary').first();
+    if ((await sotaAtlas.getAttribute('open')) === null) {
+      await sotaSummary.click();
+    }
+    await expect(sotaAtlas).toHaveAttribute('open', '');
+    await expect(sotaAtlas).toContainText(/Core Research Problem/i);
+    await expect(sotaAtlas).toContainText(/2026 Frontier Approaches/i);
+    await expect(sotaAtlas).toContainText(/Failure Boundary/i);
+    await expect(sotaAtlas).toContainText(/SpatialClaw|2612\.06322|2612\.05579|TTHE/);
+    await expect(sotaAtlas.getByTestId('research-sota-item').first()).toBeVisible();
+    expect(await sotaAtlas.getByTestId('research-sota-item').count()).toBeGreaterThanOrEqual(4);
+
+    // Switch to Pillar 02 (3D Geometry & Splatting) and verify SOTA Atlas updates reactively
+    await page.getByTestId('research-pillar-02').click();
+    await expect(page.getByTestId('research-pillar-detail')).toContainText('Pillar 02');
+    await expect(sotaAtlas).toContainText(/VGGT|gsplat|3DGS/i);
+    expect(await sotaAtlas.getByTestId('research-sota-item').count()).toBeGreaterThanOrEqual(4);
+
+    // Restore Pillar 09 so mobile re-open assertion stays deterministic
+    await page.getByTestId('research-pillar-09').click();
+    await expect(page.getByTestId('mml-intro-drawer-pillar-09')).toBeVisible();
+
     await page.getByTestId('research-drawer-close').click();
     await expect(page.getByTestId('research-drawer')).toHaveCount(0);
 
@@ -522,6 +547,13 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
     await page.getByTestId('research-drawer-trigger').click();
     await expect(page.getByTestId('research-drawer')).toBeVisible();
     await expect(page.getByTestId('mml-intro-drawer-pillar-09')).toBeVisible();
+    const mobileAtlas = page.getByTestId('research-sota-atlas');
+    await expect(mobileAtlas).toBeVisible();
+    if ((await mobileAtlas.getAttribute('open')) === null) {
+      await mobileAtlas.locator('summary').first().click();
+    }
+    await expect(mobileAtlas).toHaveAttribute('open', '');
+    await expect(mobileAtlas.getByTestId('research-sota-item').first()).toBeVisible();
     overflow = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,

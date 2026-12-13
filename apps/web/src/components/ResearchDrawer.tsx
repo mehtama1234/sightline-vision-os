@@ -1,13 +1,21 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CVPR_2026_PILLARS } from '../data/cvprPillars';
+import type { SotaPillarId, SotaSubtopicEntry } from '../data/sotaSubtopics';
 import { useStudioStore } from '../store/useStudioStore';
 import { MmlIntroCard } from './MmlIntroCard';
+
+let cachedSotaSubtopics: Record<SotaPillarId, SotaSubtopicEntry[]> | null = null;
 
 export const ResearchDrawer: React.FC = () => {
   const navigate = useNavigate();
   const { researchDrawerOpen, setResearchDrawerOpen, selectedPillarId, setSelectedPillarId } =
     useStudioStore();
+  const [sotaByPillar, setSotaByPillar] = useState<Record<
+    SotaPillarId,
+    SotaSubtopicEntry[]
+  > | null>(cachedSotaSubtopics);
+  const [sotaLoadError, setSotaLoadError] = useState(false);
 
   useEffect(() => {
     if (!researchDrawerOpen) return;
@@ -21,12 +29,34 @@ export const ResearchDrawer: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [researchDrawerOpen, setResearchDrawerOpen]);
 
+  useEffect(() => {
+    if (!researchDrawerOpen || cachedSotaSubtopics) return;
+    let cancelled = false;
+    setSotaLoadError(false);
+    import('../data/sotaSubtopics')
+      .then((mod) => {
+        cachedSotaSubtopics = mod.SOTA_SUBTOPICS_BY_PILLAR;
+        if (!cancelled) {
+          setSotaByPillar(mod.SOTA_SUBTOPICS_BY_PILLAR);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSotaLoadError(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [researchDrawerOpen]);
+
   if (!researchDrawerOpen) {
     return null;
   }
 
   const activePillar =
     CVPR_2026_PILLARS.find((p) => p.id === selectedPillarId) ?? CVPR_2026_PILLARS[8];
+  const activeSubtopics = sotaByPillar?.[activePillar.id as SotaPillarId] ?? [];
 
   const handleJump = (path: string) => {
     setResearchDrawerOpen(false);
@@ -178,6 +208,59 @@ export const ResearchDrawer: React.FC = () => {
                 </ul>
               </div>
             )}
+
+            <details className="sl-sota-atlas" open data-testid="research-sota-atlas">
+              <summary className="sl-sota-summary" data-testid="research-sota-atlas-summary">
+                <span className="sl-kpi-name">
+                  2026 SOTA Atlas: Subtopics → Core Problem → Frontier Approaches
+                </span>
+                <span className="sd-pill">
+                  {sotaByPillar ? `${activeSubtopics.length} subtopics` : 'Loading…'}
+                </span>
+              </summary>
+              <div className="sl-sota-body">
+                {sotaLoadError ? (
+                  <p className="sl-claim-text" role="alert">
+                    Unable to load the lazy SOTA Atlas chunk. Reopen the drawer to retry.
+                  </p>
+                ) : !sotaByPillar ? (
+                  <p className="sl-claim-text" role="status" aria-live="polite">
+                    Loading Pillar {activePillar.number} SOTA subtopics…
+                  </p>
+                ) : (
+                  <ul className="sl-sota-list" data-testid="research-sota-atlas-list">
+                    {activeSubtopics.map((item) => (
+                      <li
+                        key={item.id}
+                        className="sl-sota-card"
+                        data-testid="research-sota-item"
+                      >
+                        <div className="sl-sota-card-head">
+                          <h4 className="sl-sota-subtopic">{item.subtopic}</h4>
+                          {item.sourceRef && (
+                            <span className="sl-claim-coords">{item.sourceRef}</span>
+                          )}
+                        </div>
+                        <dl className="sl-sota-dl">
+                          <div className="sl-sota-row">
+                            <dt className="sl-sota-term">Core Research Problem</dt>
+                            <dd className="sl-sota-desc">{item.researchProblem}</dd>
+                          </div>
+                          <div className="sl-sota-row">
+                            <dt className="sl-sota-term">2026 Frontier Approaches</dt>
+                            <dd className="sl-sota-desc">{item.solutionApproaches}</dd>
+                          </div>
+                          <div className="sl-sota-row">
+                            <dt className="sl-sota-term">Failure Boundary</dt>
+                            <dd className="sl-sota-desc">{item.failureBoundary}</dd>
+                          </div>
+                        </dl>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </details>
 
             <div className="sl-btn-group">
               <button
