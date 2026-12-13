@@ -587,3 +587,89 @@ export interface SafeHoldDistillResponse {
   online_50hz_agent_in_loop: false;
   evidence_bundle: EvidenceBundle;
 }
+
+export type AdaptiveRoutingTier =
+  | 'FAST_RECOSPLAT'
+  | 'DISTILLED_SKILL_HIT'
+  | 'AGENTIC_SURGEON_SYNTHESIS';
+
+export interface AdaptiveRouteRequest {
+  asset_sha256: string;
+  scenario_id?: string;
+  cue_type?: string | null;
+  force_tier3?: boolean;
+  candidate_script?: string | null;
+  candidate_tools?: string[];
+  baseline_error?: number;
+  candidate_error?: number | null;
+  reprojection_error_px?: number;
+  metric_scale_variance_pct?: number;
+  viewport_fps?: number;
+  promote_skill_cue?: string | null;
+  parent_bundle_sha256?: string | null;
+}
+
+export interface AntiDegradationGuardReport {
+  triggered: boolean;
+  baseline_preserved: boolean;
+  baseline_error: number;
+  candidate_error: number;
+  reason: string | null;
+}
+
+export interface AdaptiveRouteResponse {
+  run_id: string;
+  scenario_id: string;
+  tier: AdaptiveRoutingTier;
+  latency_ms: number;
+  matched_skill_id: string | null;
+  matched_skill_sha256: string | null;
+  tools_invoked: string[];
+  ast_safe: boolean;
+  ast_violations: string[];
+  script_sha256: string | null;
+  anti_degradation_guard: AntiDegradationGuardReport;
+  baseline_preserved: boolean;
+  skill_promoted: boolean;
+  promoted_skill_id: string | null;
+  reprojection_error_px: number;
+  metric_scale_variance_pct: number;
+  viewport_fps: number;
+  gate_status: GateStatus;
+  gate_evaluations: GateEvaluation[];
+  evidence_bundle: EvidenceBundle;
+}
+
+export interface SkillBankEntry {
+  skill_id: string;
+  cue_type: string;
+  title: string;
+  tools: string[];
+  script_source: string;
+  script_sha256: string;
+  expected_latency_ms: number;
+  benchmark_gain: string;
+  verified_by_bundle_sha256: string;
+  source: 'builtin' | 'promoted';
+  promoted_from_run_id: string | null;
+}
+
+export interface CrossTaskCompositionStat {
+  tool: string;
+  primary_role: string;
+  target_tasks: Array<{
+    task: string;
+    call_rate_pct: number;
+    benchmark_gain: string;
+  }>;
+  headline_rate_pct: number;
+}
+
+export interface SkillBankResponse {
+  total_skills: number;
+  builtin_count: number;
+  promoted_count: number;
+  container_tools: string[];
+  cross_task_composition: CrossTaskCompositionStat[];
+  skills: SkillBankEntry[];
+}

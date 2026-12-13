@@ -121,6 +121,10 @@ from packages.products.reflex import ReflexController
 from packages.products.research_trace import get_research_trace
 from packages.products.shield import ShieldPipeline
 from packages.products.spatial import SpatialPipeline
+from packages.products.spatial.adaptive_surgeon import (
+    AdaptiveGeometricSurgeon,
+    AdaptiveRouteRequest,
+)
 from packages.products.spatial.image_adapter import derive_pixel_grid
 from packages.products.spatial.online_stream import (
     OnlineStreamChunkRequest,
@@ -672,8 +676,10 @@ def create_app(
     application.state.reflex_worker_mode = reflex_worker.mode
     application.state.reflex_orchestrator = reflex_orchestrator
     application.state.flywheel_orchestrator = flywheel_orchestrator
+    adaptive_surgeon = AdaptiveGeometricSurgeon()
     application.state.asset_store = asset_store
     application.state.gpu_control_plane = gpu_control_plane
+    application.state.adaptive_surgeon = adaptive_surgeon
 
     def meaning_review_configuration() -> tuple[tuple[tuple[str, str], ...], bool]:
         accepted_tokens = tuple(token for token, _reviewer_id in reviewer_credentials)
@@ -2356,6 +2362,24 @@ def create_app(
             "spatial", result, tenant_principal_id=tenant_principal_id
         )
         return result
+
+    @application.post("/v1/spatial/adaptive-route")
+    async def spatial_adaptive_route(
+        request: AdaptiveRouteRequest,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        require_tenant_owned_asset(request.asset_sha256, tenant_principal_id=tenant_principal_id)
+        result = adaptive_surgeon.route(request, tenant_principal_id=tenant_principal_id)
+        _persist_pipeline_result(
+            "spatial", result, tenant_principal_id=tenant_principal_id
+        )
+        return result
+
+    @application.get("/v1/spatial/skill-bank")
+    async def spatial_skill_bank(
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        return adaptive_surgeon.get_skill_bank(tenant_principal_id=tenant_principal_id)
 
     @application.post("/v1/reflex/distill-safehold")
     async def reflex_distill_safehold(

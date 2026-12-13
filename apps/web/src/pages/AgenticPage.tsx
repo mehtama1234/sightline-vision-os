@@ -6,6 +6,7 @@ import { distillSafeHoldTrace, runAgenticSpatialSearch } from '../api/client';
 import type { GateStatus } from '../api/types';
 import { GOLDEN_ASSETS, useStudioStore } from '../store/useStudioStore';
 import { MmlIntroCard } from '../components/MmlIntroCard';
+import { AdaptiveSurgeonPanel } from '../components/AdaptiveSurgeonPanel';
 import { PRODUCT_MML } from '../data/productMml';
 
 const CvprLabToys = lazy(() => import('../components/CvprLabToys'));
@@ -225,6 +226,9 @@ export const AgenticPage: React.FC = () => {
           Inspect Survey 09
         </button>
       </div>
+
+      {/* ADR-007: Adaptive Geometric Surgeon & Cross-Task Skill Bank */}
+      <AdaptiveSurgeonPanel assetSha={assetSha} />
 
       {/* Part A: Live AST-Sandboxed Procedure Search */}
       <section

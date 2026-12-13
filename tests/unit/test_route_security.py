@@ -73,6 +73,16 @@ def test_sensitive_routes_map_to_narrow_capabilities() -> None:
     )
     assert required_route_capability("GET", "/v1/spatial/stream-chunk") == "api:unclassified"
     assert (
+        required_route_capability("POST", "/v1/spatial/adaptive-route")
+        == "product:spatial:execute"
+    )
+    assert required_route_capability("GET", "/v1/spatial/adaptive-route") == "api:unclassified"
+    assert (
+        required_route_capability("GET", "/v1/spatial/skill-bank")
+        == "product:spatial:execute"
+    )
+    assert required_route_capability("POST", "/v1/spatial/skill-bank") == "api:unclassified"
+    assert (
         required_route_capability("", "/v1/reflex/stream", scope_type="websocket")
         == "reflex:stream"
     )

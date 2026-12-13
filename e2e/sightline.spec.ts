@@ -712,4 +712,113 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
 
     guards.assertClean();
   });
+
+  test('/agentic: Adaptive Geometric Surgeon & Skill Bank (ADR-007) 3-tier routing, Anti-Degradation Guard & SVG across desktop/mobile light/dark', async ({
+    page,
+  }) => {
+    const configs = [
+      { width: 1280, height: 800, dark: false },
+      { width: 390, height: 844, dark: true },
+    ];
+
+    for (const cfg of configs) {
+      await page.setViewportSize({ width: cfg.width, height: cfg.height });
+      const guards = attachRuntimeGuards(page);
+
+      await page.goto('/agentic');
+      await expect(page.getByTestId('agentic-page')).toBeVisible();
+      await expect(page.getByTestId('adaptive-surgeon-panel')).toBeVisible();
+
+      if (cfg.dark) {
+        const currentTheme = await page.evaluate(() => document.documentElement.dataset.theme);
+        if (currentTheme !== 'research-dark') {
+          await page.getByTestId('theme-toggle').click();
+        }
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'research-dark');
+      } else {
+        const currentTheme = await page.evaluate(() => document.documentElement.dataset.theme);
+        if (currentTheme !== 'research-light') {
+          await page.getByTestId('theme-toggle').click();
+        }
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'research-light');
+      }
+
+      // Tier 1: Routine Corridor -> FAST_RECOSPLAT (22 ms)
+      await page.getByTestId('adaptive-scenario-routine').click();
+      await expect(page.getByTestId('adaptive-scenario-routine')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await expect(page.getByTestId('adaptive-tier-pill')).toHaveText('FAST_RECOSPLAT');
+      await expect(page.getByTestId('adaptive-gate-pill')).toHaveText('PASS');
+      await expect(page.getByTestId('adaptive-latency-pill')).toContainText('22 ms');
+      await expect(page.getByTestId('adaptive-guard-alert')).toHaveCount(0);
+
+      // Tier 2: Glass Reflection -> DISTILLED_SKILL_HIT (5.8x)
+      await page.getByTestId('adaptive-scenario-glass').click();
+      await expect(page.getByTestId('adaptive-scenario-glass')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await expect(page.getByTestId('adaptive-tier-pill')).toHaveText('DISTILLED_SKILL_HIT');
+      await expect(page.getByTestId('adaptive-gate-pill')).toHaveText('PASS');
+      await expect(page.getByTestId('adaptive-surgeon-panel')).toContainText('SAM 3');
+      await expect(page.getByTestId('adaptive-surgeon-panel')).toContainText('AllTracker');
+
+      // Tier 3: Non-Overlapping Buildings -> AGENTIC_SURGEON_SYNTHESIS (2.8 deg vs 65.7 deg)
+      await page.getByTestId('adaptive-scenario-nonoverlap').click();
+      await expect(page.getByTestId('adaptive-scenario-nonoverlap')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await expect(page.getByTestId('adaptive-tier-pill')).toHaveText('AGENTIC_SURGEON_SYNTHESIS');
+      await expect(page.getByTestId('adaptive-gate-pill')).toHaveText('PASS');
+      await expect(page.getByTestId('adaptive-surgeon-panel')).toContainText('65.70 → 2.80');
+
+      // Anti-Degradation Guard: Single-View Metric Depth (HAMMER 0.96x)
+      await page.getByTestId('adaptive-scenario-singleview').click();
+      await expect(page.getByTestId('adaptive-scenario-singleview')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await expect(page.getByTestId('adaptive-gate-pill')).toHaveText('CALIBRATION_REQUIRED');
+      await expect(page.getByTestId('adaptive-guard-badge')).toContainText('BASELINE PRESERVED');
+      await expect(page.getByTestId('adaptive-guard-alert')).toBeVisible();
+      await expect(page.getByTestId('adaptive-guard-alert')).toContainText(
+        'baseline_preserved: true',
+      );
+      await expect(page.getByTestId('adaptive-guard-alert')).toContainText('CALIBRATION_REQUIRED');
+
+      // Bespoke token-styled Cross-Task Composition SVG
+      const compSvg = page.getByTestId('adaptive-composition-svg');
+      await expect(compSvg).toBeVisible();
+      const svgBox = await compSvg.boundingBox();
+      expect(svgBox && svgBox.width > 0 && svgBox.height > 0).toBe(true);
+      await expect(compSvg).toContainText('GeoCalib');
+      await expect(compSvg).toContainText('99%');
+      await expect(compSvg).toContainText('FoundationStereo');
+      await expect(compSvg).toContainText('100%');
+      await expect(compSvg).toContainText('AllTracker');
+      await expect(compSvg).toContainText('57%');
+      await expect(compSvg).toContainText('MediaPipe');
+      await expect(compSvg).toContainText('84%');
+
+      // Live Cross-Task Skill Bank listing
+      const skillList = page.getByTestId('adaptive-skill-bank-list');
+      await expect(skillList).toBeVisible();
+      expect(await skillList.locator('li').count()).toBeGreaterThanOrEqual(4);
+      await expect(skillList).toContainText('glass_reflection');
+      await expect(skillList).toContainText('non_overlapping_views');
+      await expect(skillList).toContainText('sparse_view_synthesis');
+      await expect(skillList).toContainText('egocentric_2d_tracking');
+
+      // Zero horizontal overflow
+      const hasOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(hasOverflow).toBe(false);
+
+      guards.assertClean();
+    }
+  });
 });

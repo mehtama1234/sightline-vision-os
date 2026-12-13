@@ -1,4 +1,6 @@
 import type {
+  AdaptiveRouteRequest,
+  AdaptiveRouteResponse,
   AgenticSpatialSearchRequest,
   AgenticSpatialSearchResponse,
   AssetCreateRequest,
@@ -26,6 +28,7 @@ import type {
   SafeHoldDistillResponse,
   ShieldInspectRequest,
   ShieldInspectResponse,
+  SkillBankResponse,
   SpatialReconstructRequest,
   SpatialReconstructResponse,
   StudioGenerateRequest,
@@ -212,6 +215,19 @@ export function runAgenticSpatialSearch(
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export function routeAdaptiveSurgeon(
+  payload: AdaptiveRouteRequest,
+): Promise<AdaptiveRouteResponse> {
+  return apiJson<AdaptiveRouteResponse>('/v1/spatial/adaptive-route', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchSkillBank(): Promise<SkillBankResponse> {
+  return apiJson<SkillBankResponse>('/v1/spatial/skill-bank');
 }
 
 export function distillSafeHoldTrace(

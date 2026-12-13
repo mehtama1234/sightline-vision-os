@@ -18,7 +18,23 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 FORBIDDEN_CALLS = frozenset(
-    {"eval", "exec", "compile", "open", "__import__", "getattr", "setattr", "delattr", "globals", "locals"}
+    {
+        "eval",
+        "exec",
+        "compile",
+        "open",
+        "__import__",
+        "getattr",
+        "setattr",
+        "delattr",
+        "globals",
+        "locals",
+        "breakpoint",
+        "vars",
+        "dir",
+        "input",
+        "type",
+    }
 )
 
 
@@ -46,6 +62,11 @@ def validate_ast_safety(source_code: str) -> tuple[bool, list[str]]:
         elif isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name) and node.func.id in FORBIDDEN_CALLS:
                 violations.append(f"forbidden_call:{node.func.id}")
+        elif isinstance(node, ast.Name):
+            if node.id in FORBIDDEN_CALLS:
+                violations.append(f"forbidden_name:{node.id}")
+            elif node.id.startswith("__"):
+                violations.append(f"forbidden_dunder_name:{node.id}")
         elif isinstance(node, ast.Attribute) and node.attr.startswith("__"):
             violations.append(f"forbidden_dunder_attr:{node.attr}")
 

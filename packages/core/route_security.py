@@ -68,10 +68,13 @@ def required_route_capability(method: str, path: str, *, scope_type: str = "http
         return "learning:evaluation:read" if normalized_method == "GET" else "api:unclassified"
     if path == "/v1/spatial/derive-pixel-grid":
         return "spatial:derive" if normalized_method == "POST" else "api:unclassified"
+    if path == "/v1/spatial/skill-bank":
+        return "product:spatial:execute" if normalized_method == "GET" else "api:unclassified"
     product_capabilities = {
         "/v1/spatial/reconstruct": "product:spatial:execute",
         "/v1/spatial/agentic-search": "product:spatial:execute",
         "/v1/spatial/stream-chunk": "product:spatial:execute",
+        "/v1/spatial/adaptive-route": "product:spatial:execute",
         "/v1/reflex/distill-safehold": "product:reflex:execute",
         "/v1/studio/generate": "product:studio:execute",
         "/v1/verify/query": "product:verify:execute",

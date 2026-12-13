@@ -964,6 +964,69 @@
     color: var(--sd-muted);
   }
 
+  .sl-surgeon-diagram-wrap,
+  .sl-surgeon-bank-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .sl-surgeon-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-width: 100%;
+  }
+
+  .sl-surgeon-skill-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+  }
+
+  .sl-surgeon-skill-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: var(--sd-radius-inner);
+    background: var(--sd-surface-alt);
+    border: 1px solid var(--sd-border);
+    min-width: 0;
+  }
+
+  .sl-surgeon-skill-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .sl-surgeon-skill-cue {
+    font-family: var(--sd-font-mono);
+    font-size: 0.8rem;
+    color: var(--sd-ink);
+    overflow-wrap: anywhere;
+  }
+
+  .sl-surgeon-tools {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--sd-ink);
+    overflow-wrap: anywhere;
+  }
+
+  .sl-surgeon-sha {
+    font-family: var(--sd-font-mono);
+    font-size: 0.72rem;
+    color: var(--sd-muted);
+    overflow-wrap: anywhere;
+  }
+
   @media (max-width: 768px) {
     .sl-mml-card,
     .sl-mml-card--compact {
@@ -972,7 +1035,8 @@
     }
 
     .sl-research-layout,
-    .sl-recosplat-meters {
+    .sl-recosplat-meters,
+    .sl-surgeon-skill-grid {
       grid-template-columns: minmax(0, 1fr);
     }
   }
