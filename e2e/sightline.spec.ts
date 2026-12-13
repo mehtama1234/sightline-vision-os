@@ -439,10 +439,24 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
     // Verify GET /v1/runs history renders persisted runs
     await expect(page.getByTestId('flywheel-runs-history')).toContainText(/run-/);
 
-    // Verify Merkle Flywheel Lineage Explorer nodes & interactive ProvenanceDrawer sync
-    await expect(page.getByTestId('merkle-lineage-explorer')).toBeVisible();
-    await expect(page.getByTestId('merkle-integrity-badge')).toHaveText('MERKLE DAG VERIFIED');
-    await page.getByTestId('merkle-node-1').click();
+    // Verify live upstream <FlywheelLineageGraph /> driven by POST /v1/flywheel/chain
+    const lineageGraph = page.getByRole('region', { name: 'Flywheel Merkle Lineage Graph' });
+    await expect(lineageGraph).toBeVisible();
+    await expect(lineageGraph.getByTestId('flywheel-merkle-pill')).toHaveText('UPSTREAM GATE HALT');
+
+    const stageGroup = lineageGraph.getByRole('group', { name: 'Select Merkle lineage stage' });
+    const stageButtons = stageGroup.locator('button');
+    await expect(stageButtons).toHaveCount(4);
+
+    // Click Reflex stage (index 1) and verify SHA-256 Evidence Bundle, C2PA badge, 5-Rung Why-Ladder, and ProvenanceDrawer sync
+    await stageButtons.nth(1).click();
+    await expect(stageButtons.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    const nodeDetail = lineageGraph.getByTestId('flywheel-node-detail');
+    await expect(nodeDetail).toBeVisible();
+    await expect(nodeDetail).toContainText('C2PA VERIFIED');
+    await expect(nodeDetail).toContainText(b2!);
+    await expect(nodeDetail).toContainText(b1!);
+    await expect(nodeDetail.locator('.sd-vis__ladder-list li')).toHaveCount(5);
     await expect(page.getByTestId('provenance-parent-bundle-sha')).toHaveText(b1!);
 
     // Verify Drag-and-Drop CAS Asset Upload on FlywheelPage (unique payload to avoid CAS dedup with /shield test)
@@ -578,17 +592,33 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
     await expect(page.getByTestId('agentic-ast-safe')).toHaveText('AST SAFE');
     await expect(page.getByTestId('provenance-bundle-sha')).toHaveText(/^[0-9a-f]{64}$/);
 
+    const inspector = page.getByRole('region', { name: 'Agentic Program Search Inspector' });
+    await expect(inspector).toBeVisible();
+    await expect(inspector.getByTestId('agentic-ast-badge')).toHaveText('AST SANDBOX PASS');
+    await expect(inspector.getByTestId('agentic-gate-badge')).toHaveText('INVARIANT 4 PASS');
+    const traceGroup = inspector.getByRole('group', { name: 'Program trace steps' });
+    const traceButtons = traceGroup.locator('button');
+    expect(await traceButtons.count()).toBeGreaterThanOrEqual(2);
+    await traceButtons.nth(1).click();
+    await expect(traceButtons.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(inspector.locator('li.sd-vis__code-line[data-active="true"]').first()).toBeVisible();
+
     // Preset 2: Single-View Scale Failure (Invariant 4 Block)
     await page.getByTestId('agentic-preset-scale-fail').click();
     await expect(page.getByTestId('agentic-search-gate-pill')).toHaveText('CALIBRATION_REQUIRED');
     await expect(page.getByTestId('agentic-gate-reason')).toContainText(
       'invariant4_metric_or_reprojection_breach',
     );
+    await expect(inspector.getByTestId('agentic-ast-badge')).toHaveText('AST SANDBOX PASS');
+    await expect(inspector.getByTestId('agentic-gate-badge')).toHaveText('CALIBRATION_REQUIRED');
 
     // Preset 3: Malicious Import (AST Sandbox Block)
     await page.getByTestId('agentic-preset-malicious-import').click();
     await expect(page.getByTestId('agentic-search-gate-pill')).toHaveText('GATED_BLOCKED');
     await expect(page.getByTestId('agentic-ast-safe')).toContainText('forbidden_import');
+    await expect(inspector.getByTestId('agentic-ast-badge')).toContainText(/AST BLOCKED/);
+    await expect(inspector.getByTestId('agentic-gate-badge')).toHaveText('GATED_BLOCKED');
+    await expect(inspector.getByRole('alert')).toContainText('AST Sandbox Blocked');
 
     // Part B: Offline SAFE_HOLD Distillation Pass & Breach
     await expect(page.getByTestId('distill-online-badge')).toContainText(

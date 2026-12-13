@@ -1,5 +1,7 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { AgenticProgramInspector } from '@mehtama1234/signal-desk-ui/vision';
+import { adaptAgenticSearchToInspector } from '../api/adapters';
 import { distillSafeHoldTrace, runAgenticSpatialSearch } from '../api/client';
 import type { GateStatus } from '../api/types';
 import { GOLDEN_ASSETS, useStudioStore } from '../store/useStudioStore';
@@ -69,6 +71,10 @@ export const AgenticPage: React.FC = () => {
   const [hasReflectionCue, setHasReflectionCue] = useState<boolean>(
     AGENTIC_PRESETS[0].hasReflectionCue,
   );
+  const [evaluatedScript, setEvaluatedScript] = useState<string>(AGENTIC_PRESETS[0].scriptSource);
+  const [evaluatedReflectionCue, setEvaluatedReflectionCue] = useState<boolean>(
+    AGENTIC_PRESETS[0].hasReflectionCue,
+  );
 
   // Part B: Offline SAFE_HOLD Distillation state
   const [interlockReason, setInterlockReason] = useState<string>('system2_latency_exceeded_200ms');
@@ -86,7 +92,9 @@ export const AgenticPage: React.FC = () => {
       metric_scale_variance_pct: number;
       has_reflection_cue: boolean;
     }) => runAgenticSpatialSearch(payload),
-    onSuccess: (res) => {
+    onSuccess: (res, variables) => {
+      setEvaluatedScript(variables.script_source);
+      setEvaluatedReflectionCue(variables.has_reflection_cue);
       setTelemetryContext({
         gateStatus: res.gate_status,
         gateEvaluations: [],
@@ -332,34 +340,41 @@ export const AgenticPage: React.FC = () => {
         )}
 
         {searchRes && (
-          <div className="sl-kpi-strip" data-testid="agentic-search-verdict">
-            <div className="sl-kpi-tile">
-              <span className="sl-kpi-name">Gate Status</span>
-              <span className="sl-kpi-val" data-testid="agentic-verdict-status">
-                {searchRes.gate_status}
-              </span>
+          <>
+            <div className="sl-kpi-strip" data-testid="agentic-search-verdict">
+              <div className="sl-kpi-tile">
+                <span className="sl-kpi-name">Gate Status</span>
+                <span className="sl-kpi-val" data-testid="agentic-verdict-status">
+                  {searchRes.gate_status}
+                </span>
+              </div>
+              <div className="sl-kpi-tile">
+                <span className="sl-kpi-name">AST Sandbox</span>
+                <span className="sl-kpi-val" data-testid="agentic-ast-safe">
+                  {searchRes.ast_safe
+                    ? 'AST SAFE'
+                    : `BLOCKED (${searchRes.ast_violations.join(', ')})`}
+                </span>
+              </div>
+              <div className="sl-kpi-tile">
+                <span className="sl-kpi-name">Gate Reason</span>
+                <span className="sl-kpi-val" data-testid="agentic-gate-reason">
+                  {gateReason || 'verified'}
+                </span>
+              </div>
+              <div className="sl-kpi-tile">
+                <span className="sl-kpi-name">Script SHA-256</span>
+                <span className="sl-kpi-val" data-testid="agentic-script-sha">
+                  {searchRes.script_sha256.slice(0, 14)}...
+                </span>
+              </div>
             </div>
-            <div className="sl-kpi-tile">
-              <span className="sl-kpi-name">AST Sandbox</span>
-              <span className="sl-kpi-val" data-testid="agentic-ast-safe">
-                {searchRes.ast_safe
-                  ? 'AST SAFE'
-                  : `BLOCKED (${searchRes.ast_violations.join(', ')})`}
-              </span>
-            </div>
-            <div className="sl-kpi-tile">
-              <span className="sl-kpi-name">Gate Reason</span>
-              <span className="sl-kpi-val" data-testid="agentic-gate-reason">
-                {gateReason || 'verified'}
-              </span>
-            </div>
-            <div className="sl-kpi-tile">
-              <span className="sl-kpi-name">Script SHA-256</span>
-              <span className="sl-kpi-val" data-testid="agentic-script-sha">
-                {searchRes.script_sha256.slice(0, 14)}...
-              </span>
-            </div>
-          </div>
+
+            <AgenticProgramInspector
+              key={searchRes.script_sha256}
+              {...adaptAgenticSearchToInspector(searchRes, evaluatedScript, evaluatedReflectionCue)}
+            />
+          </>
         )}
       </section>
 

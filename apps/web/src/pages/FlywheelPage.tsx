@@ -1,6 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FlywheelLineageGraph } from '@mehtama1234/signal-desk-ui/vision';
+import { adaptFlywheelChainNodes } from '../api/adapters';
 import {
+  fetchResearchTrace,
   fetchRuns,
   runFlywheelChain,
   runGraphicsFlywheelChain,
@@ -10,15 +13,17 @@ import type {
   FlywheelStep,
   GateStatus,
   GraphicsChainStep,
+  ProductName,
+  ResearchTraceResponse,
   SpatialCoordinateContract,
 } from '../api/types';
 import { GOLDEN_ASSETS, useStudioStore } from '../store/useStudioStore';
 import { AssetDropzone } from '../components/AssetDropzone';
-import { MerkleLineageExplorer } from '../components/MerkleLineageExplorer';
 import { MmlIntroCard } from '../components/MmlIntroCard';
 import { PRODUCT_MML } from '../data/productMml';
 
 const FLYWHEEL_DEFAULT_SHA = GOLDEN_ASSETS[0].sha256;
+const FLYWHEEL_PRODUCTS = ['spatial', 'reflex', 'shield', 'verify'] as const;
 
 const IDENTITY_4X4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const IDENTITY_3X3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -96,6 +101,17 @@ export const FlywheelPage: React.FC = () => {
   const runsQuery = useQuery({
     queryKey: ['runs', 'all'],
     queryFn: () => fetchRuns({ limit: 12 }),
+  });
+
+  const researchTracesQuery = useQuery({
+    queryKey: ['research-traces', 'flywheel'],
+    queryFn: async (): Promise<Partial<Record<ProductName, ResearchTraceResponse>>> => {
+      const entries = await Promise.all(
+        FLYWHEEL_PRODUCTS.map(async (product) => [product, await fetchResearchTrace(product)] as const),
+      );
+      return Object.fromEntries(entries);
+    },
+    staleTime: 60_000,
   });
 
   const chainMutation = useMutation({
@@ -178,6 +194,10 @@ export const FlywheelPage: React.FC = () => {
 
   const chain = chainMutation.data;
   const fleetChain = graphicsChainMutation.data;
+  const lineageNodes = useMemo(
+    () => (chain ? adaptFlywheelChainNodes(chain.steps, researchTracesQuery.data ?? {}) : []),
+    [chain, researchTracesQuery.data],
+  );
 
   const handleSelectStage = (step: FlywheelStep) => {
     setSelectedStepIndex(step.step_index);
@@ -274,21 +294,11 @@ export const FlywheelPage: React.FC = () => {
             </div>
           </div>
 
-          <MerkleLineageExplorer
-            title="Merkle Flywheel Lineage Explorer (parent_bundle_sha256 -> bundle_sha256)"
-            chainId={chain.chain_id}
-            lineageVerified={chain.lineage_verified}
-            nodes={chain.steps.map((step) => ({
-              id: step.run_id,
-              label: `B${step.step_index + 1} · ${step.product.toUpperCase()}`,
-              product: step.product,
-              gateStatus: step.gate_status,
-              bundleSha256: step.bundle_sha256,
-              parentBundleSha256: step.parent_bundle_sha256,
-            }))}
-            selectedIndex={selectedStepIndex}
-            onSelectNode={(idx) => {
-              const target = chain.steps[idx];
+          <FlywheelLineageGraph
+            nodes={lineageNodes}
+            selectedNodeId={chain.steps[selectedStepIndex]?.run_id}
+            onSelectNode={(nodeId) => {
+              const target = chain.steps.find((step) => step.run_id === nodeId);
               if (target) handleSelectStage(target);
             }}
           />

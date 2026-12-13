@@ -2,8 +2,10 @@ import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StudioShell } from './components/StudioShell';
-import { SpatialPage } from './pages/SpatialPage';
 
+const SpatialPage = lazy(() =>
+  import('./pages/SpatialPage').then((m) => ({ default: m.SpatialPage })),
+);
 const StudioPage = lazy(() =>
   import('./pages/StudioPage').then((m) => ({ default: m.StudioPage })),
 );
@@ -54,7 +56,14 @@ export const App: React.FC = () => {
           />
           <Route element={<StudioShell />}>
             <Route path="/" element={<Navigate to="/spatial" replace />} />
-            <Route path="/spatial" element={<SpatialPage />} />
+            <Route
+              path="/spatial"
+              element={
+                <Suspense fallback={<RouteFallback label="Spatial" />}>
+                  <SpatialPage />
+                </Suspense>
+              }
+            />
             <Route
               path="/studio"
               element={
