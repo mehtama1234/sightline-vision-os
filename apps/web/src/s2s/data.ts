@@ -221,10 +221,9 @@ export const CLAIMS: Claim[] = [
   },
   {
     "id": "C-05",
-    "claim": "Spatial: lowest allowed viewport rate — a hard block the agent guide leaves out",
+    "claim": "Spatial: lowest allowed viewport rate",
     "value": "60.0 fps",
-    "kind": "conflict",
-    "note": "AGENTS.md:18 lists only reprojection and scale variance for the Spatial gate.",
+    "kind": "code",
     "src": "packages/core/invariants.py:25",
     "quote": "SPATIAL_MIN_VIEWPORT_FPS = 60.0"
   },
@@ -277,24 +276,6 @@ export const CLAIMS: Claim[] = [
     "quote": "baseline_steps = 50"
   },
   {
-    "id": "C-12",
-    "claim": "Number of products — README says five; the app routes seven plus a chain screen",
-    "value": "5 vs 7",
-    "kind": "conflict",
-    "note": "apps/web/src/App.tsx:41-48 routes Spatial, Studio, Verify, Reflex, Edge, Shield, Atlas and Flywheel.",
-    "src": "README.md:3",
-    "quote": "> **One Composable Visual Intelligence Platform. Five North-Star Products. Built on `@<owner>/signal-desk-ui` + `./vision` extensions, grou…"
-  },
-  {
-    "id": "C-13",
-    "claim": "Number of invariants — docs say six; the code has eight gate evaluators",
-    "value": "6 vs 8",
-    "kind": "conflict",
-    "note": "packages/core/invariants.py defines evaluate_invariant_1 to evaluate_invariant_8 (Shield is 7, Atlas is 8).",
-    "src": "AGENTS.md:3",
-    "quote": "…h trace in **`<owner>/sightline-vision-os`** must obey both the **6 Non-Negotiable Visual OS Invariants** and the **First-Principles Research + Mental-M…"
-  },
-  {
     "id": "C-14",
     "claim": "Number of worker pools — the docstring says six; the dispatch has eight",
     "value": "6 vs 8",
@@ -304,22 +285,13 @@ export const CLAIMS: Claim[] = [
     "quote": "\"\"\"Deterministic Zero-GPU MockVisionWorker implementing all 6 distinct worker pools (ADR-003).\"\"\""
   },
   {
-    "id": "C-15",
-    "claim": "Safe hold on low confidence — the guide says it; the gate has no confidence check",
-    "value": "—",
-    "kind": "conflict",
-    "note": "The Reflex gate checks only the two latencies and kinematic bounds (packages/core/invariants.py:120-127); the telemetry frame has no confidence field (packages/core/models.py:146-158).",
-    "src": "AGENTS.md:16",
-    "quote": "…20.0 ms` (`50 Hz`). If System-2 planning latency exceeds `200.0 ms`, confidence drops below safety threshold, or kinematic/collision envelopes are breached, the controller MUST t…"
-  },
-  {
     "id": "C-16",
-    "claim": "Spatial 3D world built in under 15 s — README only; no gate checks it",
+    "claim": "Spatial 3D world built in under 15 s — a README target, not yet measured; no gate checks it",
     "value": "< 15 s",
     "kind": "doc",
     "note": "The mock formula splat_refine_s = 3.8 + view_count * 0.317 (packages/workers/mock_worker.py:118) gives 11.41 s at 24 views.",
     "src": "README.md:13",
-    "quote": "…rough → metric-accurate, click-to-segment 3D Gaussian Splat world in `< 15 s` | `information` | `<SplatViewport />` *(extends `./three`)* |"
+    "quote": "…click-to-segment 3D Gaussian Splat world in `< 15 s` (target; not yet measured) |…"
   },
   {
     "id": "C-17",
@@ -356,6 +328,16 @@ export const CLAIMS: Claim[] = [
     "src": "specs/ADRs/ADR-004-flywheel-security-cost-and-extensions.md:32",
     "quote": "…`pytest specs/acceptance/test_invariants.py -v` remains 100% passing (8/8 tests, 5 baseline golden fixtures preserved)."
   }
+];
+
+export interface Corrected { id: string; was: string; now: string; where: string }
+
+/** Doc claims that disagreed with the code and were corrected on this branch ("docs: correct README claims to match code"). */
+export const CORRECTED: Corrected[] = [
+  { id: 'C-05', was: 'The Spatial gate rule in the agent guide left out the 60.0 fps viewport block.', now: 'The guide now lists viewport_fps < 60.0 with the other two checks.', where: 'AGENTS.md:20' },
+  { id: 'C-12', was: 'README said five products; the app routes seven plus a chain screen.', now: 'README names Shield and Atlas alongside the five North-Star products.', where: 'README.md:3, README.md:9' },
+  { id: 'C-13', was: 'Docs said six invariants; the code has eight gate evaluators.', now: 'README says the code enforces 8; the guide notes invariants 7 (Shield) and 8 (Atlas).', where: 'README.md:30, AGENTS.md:9' },
+  { id: 'C-15', was: 'The guide promised a safe hold on low confidence; the gate has no confidence check.', now: 'The confidence trigger was removed from the guide.', where: 'AGENTS.md:18' },
 ];
 
 export const CLAIM_KIND_LABEL: Record<ClaimKind, string> = {
@@ -471,13 +453,13 @@ export const SLIDES: Slide[] = [
     title: 'Where the docs disagree',
     dark: true,
     eyebrow: 'Honesty',
-    h2: 'The docs undercount the code.',
-    h2Turn: 'We show both.',
+    h2: 'Four doc claims corrected.',
+    h2Turn: 'One still disagrees.',
     kind: 'nums',
     items: [
-      { big: '5 vs 7', label: 'products', src: 'README.md · App.tsx' },
-      { big: '6 vs 8', label: 'gates', src: 'AGENTS.md · invariants.py' },
-      { big: '6 vs 8', label: 'worker pools', src: 'mock_worker.py:1 · :55-64' },
+      { big: '4', label: 'doc claims corrected', src: 'README.md · AGENTS.md' },
+      { big: '6 vs 8', label: 'worker pools (docstring)', src: 'mock_worker.py:1 · :55-64' },
+      { big: '< 15 s', label: 'Spatial target, not measured', src: 'README.md:13' },
     ],
     dwg: 'SL-D05',
   },

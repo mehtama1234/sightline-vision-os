@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { EvidenceSwatch, TitleBlock } from '../IsoModel';
-import { CLAIMS, CLAIM_KIND_LABEL, type ClaimKind } from '../data';
+import { CLAIMS, CLAIM_KIND_LABEL, CORRECTED, type ClaimKind } from '../data';
 import { useDocumentTitle } from '../hooks';
 
 const KINDS: ClaimKind[] = ['code', 'doc', 'run', 'conflict', 'unknown'];
@@ -22,7 +22,10 @@ export const EvidencePage: React.FC = () => {
       <div className="wrap">
         <p className="eyebrow">Sheet 04 · evidence</p>
         <h1 style={{ marginTop: 10, maxWidth: '26ch' }}>
-          Every number, with its line. <em>Five of them disagree with the docs.</em>
+          Every number, with its line.{' '}
+          <em>
+            {counts.conflict} still {counts.conflict === 1 ? 'disagrees' : 'disagree'} with the code; {CORRECTED.length} corrected.
+          </em>
         </h1>
         <p className="lead">
           Pick a row to see the quote. Code constants are solid; numbers that live only in docs are dotted; numbers
@@ -114,6 +117,19 @@ export const EvidencePage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        <section aria-labelledby="s2s-corrected-h" style={{ marginTop: 28 }} data-testid="s2s-corrected">
+          <h2 id="s2s-corrected-h" className="eyebrow">
+            Corrected · {CORRECTED.length} doc claims now match the code
+          </h2>
+          <ul className="corrected">
+            {CORRECTED.map((x) => (
+              <li key={x.id}>
+                <span className="mono">{x.id}</span> {x.was} <strong>Now:</strong> {x.now}{' '}
+                <span className="mono src">{x.where}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
         <p className="cap" style={{ marginTop: 12 }}>
           Python tests were re-run on 2026-12-12 with Python 3.12 (extras dev, observability). Browser and container tests
           need a private package token.
