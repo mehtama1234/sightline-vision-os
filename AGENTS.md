@@ -6,6 +6,8 @@ Every specification, contract, worker, UI component, and research trace in **`me
 
 ## 1. The 6 Non-Negotiable Visual OS Invariants
 
+The code also enforces Invariant 7 (Shield) and Invariant 8 (Atlas) in `packages/core/invariants.py`.
+
 Any PR, Codex wave, or worker implementation that violates any of these 6 invariants MUST fail `pytest specs/acceptance/test_invariants.py`:
 
 1. **Invariant 1 — Zero Unpinned Pixels (SHA-256 Ingest & Provenance Lock)**
@@ -13,9 +15,9 @@ Any PR, Codex wave, or worker implementation that violates any of these 6 invari
 2. **Invariant 2 — No Coordinate, No Claim (Grounded Reasoning Gate)**
    In **Sightline Verify**, no numeric, entity, chart, or GUI-action claim may be emitted as `claims_allowed: true` unless it carries a valid normalized bounding box `[x1, y1, x2, y2]` (`0 <= x1 < x2 <= 1`, `0 <= y1 < y2 <= 1`) AND passes the Counterfactual Image-Swap Gate (`swap_test_pass: true`).
 3. **Invariant 3 — Non-Compensatory Physical Latency & `SAFE_HOLD` Interlock**
-   In **Sightline Reflex**, System-1 local reflex cycles MUST stay within `<= 20.0 ms` (`50 Hz`). If System-2 planning latency exceeds `200.0 ms`, confidence drops below safety threshold, or kinematic/collision envelopes are breached, the controller MUST transition to `SAFE_HOLD` immediately—high average reward or semantic confidence can NEVER compensate for a safety/latency violation.
+   In **Sightline Reflex**, System-1 local reflex cycles MUST stay within `<= 20.0 ms` (`50 Hz`). If System-2 planning latency exceeds `200.0 ms` or kinematic/collision envelopes are breached, the controller MUST transition to `SAFE_HOLD` immediately—high average reward or semantic confidence can NEVER compensate for a safety/latency violation.
 4. **Invariant 4 — Metric Scale & Geometry Sanity Gate**
-   In **Sightline Spatial**, every 3D Gaussian Splat reconstruction MUST report multi-view reprojection error (px) and metric scale variance (%). Scenes exceeding `reprojection_error_px > 2.5` or `metric_scale_variance_pct > 5.0` MUST be flagged `gated_blocked` or `calibration_required`, never silently served as metric-accurate.
+   In **Sightline Spatial**, every 3D Gaussian Splat reconstruction MUST report multi-view reprojection error (px) and metric scale variance (%). Scenes exceeding `reprojection_error_px > 2.5` or `metric_scale_variance_pct > 5.0`, or with `viewport_fps < 60.0`, MUST be flagged `gated_blocked` or `calibration_required`, never silently served as metric-accurate.
 5. **Invariant 5 — Bounded Online TTA & Quantization Drift Guard**
    In **Sightline Edge**, on-device Test-Time Adaptation (TTA) MUST enforce bounded feature-shift limits and automatic rollback on entropy collapse. INT4/FP4 quantized models MUST record accuracy delta vs. FP32 baseline (`<= 2.0%` drop for deployment approval) and verify C2PA capture integrity.
 6. **Invariant 6 — Deterministic Zero-GPU Offline Contract & Signal Desk UI Cascade Isolation**
