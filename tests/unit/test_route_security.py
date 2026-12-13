@@ -68,8 +68,17 @@ def test_sensitive_routes_map_to_narrow_capabilities() -> None:
         == "gpu:jobs:unclassified"
     )
     assert (
+        required_route_capability("POST", "/v1/spatial/stream-chunk")
+        == "product:spatial:execute"
+    )
+    assert required_route_capability("GET", "/v1/spatial/stream-chunk") == "api:unclassified"
+    assert (
         required_route_capability("", "/v1/reflex/stream", scope_type="websocket")
         == "reflex:stream"
+    )
+    assert (
+        required_route_capability("", "/v1/spatial/stream", scope_type="websocket")
+        == "spatial:stream"
     )
 
 

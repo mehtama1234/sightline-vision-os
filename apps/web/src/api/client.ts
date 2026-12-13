@@ -16,6 +16,8 @@ import type {
   MediaType,
   MeaningReviewRequest,
   MeaningReviewResponse,
+  OnlineStreamChunkRequest,
+  OnlineStreamChunkResponse,
   ProductName,
   ResearchTraceResponse,
   RunDetail,
@@ -39,6 +41,11 @@ export const API_BASE_URL: string =
 export function getReflexWsUrl(): string {
   const wsBase = API_BASE_URL.replace(/^http:\/\//i, 'ws://').replace(/^https:\/\//i, 'wss://');
   return `${wsBase}/v1/reflex/stream`;
+}
+
+export function getSpatialStreamWsUrl(): string {
+  const wsBase = API_BASE_URL.replace(/^http:\/\//i, 'ws://').replace(/^https:\/\//i, 'wss://');
+  return `${wsBase}/v1/spatial/stream`;
 }
 
 async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -132,6 +139,15 @@ export function reconstructSpatial(
   payload: SpatialReconstructRequest,
 ): Promise<SpatialReconstructResponse> {
   return apiJson<SpatialReconstructResponse>('/v1/spatial/reconstruct', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function streamSpatialChunk(
+  payload: OnlineStreamChunkRequest,
+): Promise<OnlineStreamChunkResponse> {
+  return apiJson<OnlineStreamChunkResponse>('/v1/spatial/stream-chunk', {
     method: 'POST',
     body: JSON.stringify(payload),
   });

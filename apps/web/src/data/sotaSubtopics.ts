@@ -133,6 +133,17 @@ export const SOTA_SUBTOPICS_BY_PILLAR: Record<SotaPillarId, SotaSubtopicEntry[]>
         'Single-view 3D generators produce thin or non-manifold back faces when silhouettes are symmetric or heavily occluded.',
       sourceRef: 'threed-sub-05, threed-sub-07, threed-sub-08 (472 papers)',
     },
+    {
+      id: 'p02-06',
+      subtopic: 'Online Causal 3DGS & Persistent Stream Memory',
+      researchProblem:
+        'Offline multi-view 3DGS waits for the full capture before rendering, while naive online chunking suffers pose mismatch and unbounded attention memory past 100 frames.',
+      solutionApproaches:
+        'ReCoSplat (arXiv:2603.09968) causal 4-8 view chunks with Render-and-Compare (RGB + 9 feature channels) and hybrid KV-cache compression (>90% cut, 45.1 FPS, <12 GiB at 600 views), paired with RetroSplat retroactive map revision and ReMemSplat persistent stream memory.',
+      failureBoundary:
+        'Render-and-Compare corrects local placement mismatch rather than global pose estimation, so severe camera drift in append-only maps requires Invariant 4 gating and retroactive revision.',
+      sourceRef: 'ADR-006 · arXiv:2603.09968 + RetroSplat + ReMemSplat',
+    },
   ],
 
   'pillar-03': [

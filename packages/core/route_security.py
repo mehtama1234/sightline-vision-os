@@ -71,6 +71,7 @@ def required_route_capability(method: str, path: str, *, scope_type: str = "http
     product_capabilities = {
         "/v1/spatial/reconstruct": "product:spatial:execute",
         "/v1/spatial/agentic-search": "product:spatial:execute",
+        "/v1/spatial/stream-chunk": "product:spatial:execute",
         "/v1/reflex/distill-safehold": "product:reflex:execute",
         "/v1/studio/generate": "product:studio:execute",
         "/v1/verify/query": "product:verify:execute",
@@ -85,4 +86,6 @@ def required_route_capability(method: str, path: str, *, scope_type: str = "http
         return product_capabilities[path] if normalized_method == "POST" else "api:unclassified"
     if scope_type == "websocket" and normalized_method == "" and path == "/v1/reflex/stream":
         return "reflex:stream"
+    if scope_type == "websocket" and normalized_method == "" and path == "/v1/spatial/stream":
+        return "spatial:stream"
     return "api:unclassified"

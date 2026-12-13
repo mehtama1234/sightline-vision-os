@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -37,9 +38,12 @@ from fastapi import (
     WebSocketDisconnect,
     status,
 )
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import ValidationError
 
 from apps.api.store import ContentAddressedAssetStore
 from packages.core.agentic_search import (
@@ -118,6 +122,10 @@ from packages.products.research_trace import get_research_trace
 from packages.products.shield import ShieldPipeline
 from packages.products.spatial import SpatialPipeline
 from packages.products.spatial.image_adapter import derive_pixel_grid
+from packages.products.spatial.online_stream import (
+    OnlineStreamChunkRequest,
+    process_online_stream_chunk,
+)
 from packages.products.studio import StudioPipeline
 from packages.products.verify import VerifyPipeline
 from packages.storage.cas import create_blob_store
@@ -368,6 +376,19 @@ def _verify_stored_bundle_lineage(
     return False
 
 
+def _sanitize_validation_errors(obj: Any) -> Any:
+    """Recursively replace non-finite floats so 422 JSON serialization never raises ValueError."""
+    if isinstance(obj, float):
+        return str(obj) if not math.isfinite(obj) else obj
+    if isinstance(obj, dict):
+        return {key: _sanitize_validation_errors(val) for key, val in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_validation_errors(item) for item in obj]
+    if isinstance(obj, tuple):
+        return tuple(_sanitize_validation_errors(item) for item in obj)
+    return obj
+
+
 def create_app(
     worker_mode: str | None = None,
     database_url: str | None = None,
@@ -603,6 +624,15 @@ def create_app(
             "deterministic Evidence Bundles, and 8 non-compensatory safety/grounding gates."
         ),
     )
+
+    @application.exception_handler(RequestValidationError)
+    async def request_validation_exception_handler(
+        _request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        sanitized = _sanitize_validation_errors(
+            jsonable_encoder(_sanitize_validation_errors(exc.errors()))
+        )
+        return JSONResponse(status_code=422, content={"detail": sanitized})
 
     application.add_middleware(
         UploadBodySizeLimitMiddleware,
@@ -2315,6 +2345,18 @@ def create_app(
         )
         return result
 
+    @application.post("/v1/spatial/stream-chunk")
+    async def spatial_stream_chunk(
+        request: OnlineStreamChunkRequest,
+        tenant_principal_id: str = Depends(get_authenticated_tenant),
+    ) -> dict[str, Any]:
+        require_tenant_owned_asset(request.asset_sha256, tenant_principal_id=tenant_principal_id)
+        result = process_online_stream_chunk(request)
+        _persist_pipeline_result(
+            "spatial", result, tenant_principal_id=tenant_principal_id
+        )
+        return result
+
     @application.post("/v1/reflex/distill-safehold")
     async def reflex_distill_safehold(
         request: SafeHoldDistillRequest,
@@ -2385,6 +2427,62 @@ def create_app(
                     except TimeoutError:
                         break
                     _apply_reflex_command(controller, raw_msg)
+        except WebSocketDisconnect:
+            return
+
+    @application.websocket("/v1/spatial/stream")
+    async def spatial_stream(websocket: WebSocket) -> None:
+        await websocket.accept()
+        state = websocket.scope.get("state")
+        principal = (
+            state.get("verified_service_principal")
+            if isinstance(state, dict)
+            else None
+        )
+        tenant_principal_id = DEFAULT_TENANT_PRINCIPAL_ID
+        if isinstance(principal, dict):
+            tenant = principal.get("tenant_principal_id")
+            if isinstance(tenant, str) and tenant:
+                tenant_principal_id = tenant
+
+        last_bundle_sha256: str | None = None
+        try:
+            while True:
+                raw_msg = await websocket.receive_text()
+                try:
+                    parsed: Any = json.loads(raw_msg)
+                    chunk_req = OnlineStreamChunkRequest.model_validate(parsed)
+                except (json.JSONDecodeError, ValidationError) as exc:
+                    await websocket.send_json(
+                        {"error": "invalid_chunk_request", "detail": str(exc)}
+                    )
+                    continue
+
+                try:
+                    require_tenant_owned_asset(
+                        chunk_req.asset_sha256,
+                        tenant_principal_id=tenant_principal_id,
+                    )
+                except HTTPException as exc:
+                    await websocket.send_json(
+                        {
+                            "error": "asset_not_authorized",
+                            "status_code": exc.status_code,
+                            "detail": exc.detail,
+                        }
+                    )
+                    continue
+
+                if chunk_req.parent_bundle_sha256 is None and last_bundle_sha256 is not None:
+                    chunk_req = chunk_req.model_copy(
+                        update={"parent_bundle_sha256": last_bundle_sha256}
+                    )
+
+                result = process_online_stream_chunk(chunk_req)
+                bundle_sha = result.get("evidence_bundle", {}).get("bundle_sha256")
+                if isinstance(bundle_sha, str):
+                    last_bundle_sha256 = bundle_sha
+                await websocket.send_json(result)
         except WebSocketDisconnect:
             return
 

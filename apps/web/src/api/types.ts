@@ -222,6 +222,67 @@ export interface SpatialReconstructResponse {
   evidence_bundle: EvidenceBundle;
 }
 
+export type OnlineStreamInputMode =
+  | 'unposed_uncalibrated'
+  | 'unposed_calibrated'
+  | 'posed_calibrated';
+
+export interface OnlineStreamChunkRequest {
+  asset_sha256: string;
+  session_id?: string;
+  input_mode?: OnlineStreamInputMode;
+  chunk_index?: number;
+  chunk_views?: number;
+  accumulated_views?: number;
+  simulate_pose_drift?: boolean;
+  reprojection_error_px?: number | null;
+  metric_scale_variance_pct?: number | null;
+  viewport_fps?: number;
+  parent_bundle_sha256?: string | null;
+}
+
+export interface KvCacheCompressionStats {
+  total_global_attention_layers: number;
+  truncated_layers: number;
+  selective_retention_layers: number;
+  uncompressed_kv_tokens: number;
+  compressed_kv_tokens: number;
+  kv_reduction_pct: number;
+  estimated_vram_gib: number;
+}
+
+export interface RenderAndCompareStats {
+  rendered_rgb_channels: number;
+  rendered_feature_channels: number;
+  total_reco_channels: number;
+  pre_reco_residual_l1: number;
+  post_reco_residual_l1: number;
+  residual_reduction_pct: number;
+  assembly_pose_drift_deg: number;
+}
+
+export interface OnlineStreamChunkResponse {
+  run_id: string;
+  session_id: string;
+  chunk_index: number;
+  input_mode: OnlineStreamInputMode;
+  chunk_views: number;
+  accumulated_views: number;
+  anytime_renderable: boolean;
+  explicit_gaussian_count: number;
+  stream_fps: number;
+  viewport_fps: number;
+  kv_cache: KvCacheCompressionStats;
+  render_and_compare: RenderAndCompareStats;
+  reprojection_error_px: number;
+  metric_scale_variance_pct: number;
+  gate_status: GateStatus;
+  retroactive_revision_recommended: boolean;
+  revision_reason: string | null;
+  gate_evaluations: GateEvaluation[];
+  evidence_bundle: EvidenceBundle;
+}
+
 export interface StudioGenerateRequest {
   asset_sha256: string;
   prompt: string;

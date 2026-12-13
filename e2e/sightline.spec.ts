@@ -197,6 +197,73 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
     guards.assertClean();
   });
 
+  test('/spatial: Online Causal Stream (ReCoSplat ADR-006) switches modes, exceeds 90% KV compression, and blocks pose drift via Invariant 4', async ({
+    page,
+  }) => {
+    const guards = attachRuntimeGuards(page);
+
+    for (const cfg of [
+      { width: 1280, height: 800, dark: false },
+      { width: 390, height: 844, dark: true },
+    ]) {
+      await page.setViewportSize({ width: cfg.width, height: cfg.height });
+      await page.goto('/spatial', { waitUntil: 'domcontentloaded' });
+
+      if (cfg.dark) {
+        await page.getByTestId('theme-toggle').click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'research-dark');
+      } else {
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'research-light');
+      }
+
+      const panel = page.getByTestId('recosplat-stream-panel');
+      await expect(panel).toBeVisible();
+      await expect(page.getByTestId('recosplat-gate-pill')).toContainText('PASS');
+
+      // Mode switching across all 3 ReCoSplat input modes
+      for (const modeTestId of [
+        'recosplat-mode-unposed-uncalibrated',
+        'recosplat-mode-posed-calibrated',
+        'recosplat-mode-unposed-calibrated',
+      ]) {
+        await page.getByTestId(modeTestId).click();
+        await expect(page.getByTestId(modeTestId)).toHaveAttribute('aria-pressed', 'true');
+      }
+
+      // Progressive chunk stepper 32 -> 64 -> 128 -> 256
+      for (const step of [32, 64, 128, 256]) {
+        await page.getByTestId(`recosplat-chunk-${step}`).click();
+        await expect(page.getByTestId('recosplat-view-count')).toContainText(`${step} views`);
+      }
+
+      // Verify >90% Hybrid KV-cache compression bar, ReCo residual, FPS & VRAM pills at 256 views
+      const kvBar = page.getByTestId('recosplat-kv-bar');
+      await expect(kvBar).toHaveAttribute('role', 'progressbar');
+      expect(Number(await kvBar.getAttribute('aria-valuenow'))).toBeGreaterThan(90);
+      await expect(page.getByTestId('recosplat-kv-pct')).toContainText(/9\d(\.\d+)?%/);
+      await expect(page.getByTestId('recosplat-reco-residual')).toContainText('3 RGB + 9ch');
+      await expect(page.getByTestId('recosplat-fps-pill')).toContainText('41.1 FPS');
+      await expect(page.getByTestId('recosplat-vram-pill')).toContainText('GiB VRAM');
+      await expect(page.getByTestId('recosplat-splats-pill')).toContainText('explicit splats');
+
+      // Simulate Pose Drift -> Invariant 4 CALIBRATION_REQUIRED + retroactive_revision_recommended: true
+      await page.getByTestId('recosplat-pose-drift-btn').click();
+      await expect(page.getByTestId('recosplat-gate-pill')).toContainText('CALIBRATION_REQUIRED');
+      const driftAlert = page.getByTestId('recosplat-drift-alert');
+      await expect(driftAlert).toBeVisible();
+      await expect(driftAlert).toContainText('retroactive_revision_recommended: true');
+
+      // Ensure zero horizontal overflow
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+    }
+
+    guards.assertClean();
+  });
+
   test('/studio: ControlGraphStage renders C2PA SIGNED badge and toggling a guide lock updates state', async ({
     page,
   }) => {
@@ -534,7 +601,10 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
     await page.getByTestId('research-pillar-02').click();
     await expect(page.getByTestId('research-pillar-detail')).toContainText('Pillar 02');
     await expect(sotaAtlas).toContainText(/VGGT|gsplat|3DGS/i);
-    expect(await sotaAtlas.getByTestId('research-sota-item').count()).toBeGreaterThanOrEqual(4);
+    await expect(sotaAtlas).toContainText(/ReCoSplat.*2603\.09968/);
+    await expect(sotaAtlas).toContainText(/RetroSplat/);
+    await expect(sotaAtlas).toContainText(/ReMemSplat/);
+    expect(await sotaAtlas.getByTestId('research-sota-item').count()).toBeGreaterThanOrEqual(6);
 
     // Restore Pillar 09 so mobile re-open assertion stays deterministic
     await page.getByTestId('research-pillar-09').click();

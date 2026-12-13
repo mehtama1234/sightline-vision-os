@@ -6,6 +6,7 @@ import { reconstructSpatial } from '../api/client';
 import { adaptPointCloud } from '../api/adapters';
 import { GOLDEN_ASSETS, useStudioStore } from '../store/useStudioStore';
 import { MmlIntroCard } from '../components/MmlIntroCard';
+import { OnlineCausalStreamPanel } from '../components/OnlineCausalStreamPanel';
 import { PRODUCT_MML } from '../data/productMml';
 
 const SPATIAL_DEFAULT_SHA = GOLDEN_ASSETS[0].sha256;
@@ -148,6 +149,8 @@ export const SpatialPage: React.FC = () => {
           )}
         </>
       )}
+
+      <OnlineCausalStreamPanel assetSha={assetSha} />
     </section>
   );
 };
