@@ -276,15 +276,6 @@ export const CLAIMS: Claim[] = [
     "quote": "baseline_steps = 50"
   },
   {
-    "id": "C-14",
-    "claim": "Number of worker pools — the docstring says six; the dispatch has eight",
-    "value": "6 vs 8",
-    "kind": "conflict",
-    "note": "packages/workers/mock_worker.py:55-64 dispatches to 8 pools; shield_guard and atlas_eo were added.",
-    "src": "packages/workers/mock_worker.py:1",
-    "quote": "\"\"\"Deterministic Zero-GPU MockVisionWorker implementing all 6 distinct worker pools (ADR-003).\"\"\""
-  },
-  {
     "id": "C-16",
     "claim": "Spatial 3D world built in under 15 s — a README target, not yet measured; no gate checks it",
     "value": "< 15 s",
@@ -337,6 +328,7 @@ export const CORRECTED: Corrected[] = [
   { id: 'C-05', was: 'The Spatial gate rule in the agent guide left out the 60.0 fps viewport block.', now: 'The guide now lists viewport_fps < 60.0 with the other two checks.', where: 'AGENTS.md:20' },
   { id: 'C-12', was: 'README said five products; the app routes seven plus a chain screen.', now: 'README names Shield and Atlas alongside the five North-Star products.', where: 'README.md:3, README.md:9' },
   { id: 'C-13', was: 'Docs said six invariants; the code has eight gate evaluators.', now: 'README says the code enforces 8; the guide notes invariants 7 (Shield) and 8 (Atlas).', where: 'README.md:30, AGENTS.md:9' },
+  { id: 'C-14', was: 'The mock worker docstring said six worker pools; the dispatch has eight.', now: 'The docstring says eight, naming the two added pools.', where: 'packages/workers/mock_worker.py:1' },
   { id: 'C-15', was: 'The guide promised a safe hold on low confidence; the gate has no confidence check.', now: 'The confidence trigger was removed from the guide.', where: 'AGENTS.md:18' },
 ];
 
@@ -453,12 +445,12 @@ export const SLIDES: Slide[] = [
     title: 'Where the docs disagree',
     dark: true,
     eyebrow: 'Honesty',
-    h2: 'Four doc claims corrected.',
-    h2Turn: 'One still disagrees.',
+    h2: 'Five doc claims corrected.',
+    h2Turn: 'None still disagrees.',
     kind: 'nums',
     items: [
-      { big: '4', label: 'doc claims corrected', src: 'README.md · AGENTS.md' },
-      { big: '6 vs 8', label: 'worker pools (docstring)', src: 'mock_worker.py:1 · :55-64' },
+      { big: '5', label: 'doc claims corrected', src: 'README.md · AGENTS.md · mock_worker.py:1' },
+      { big: '8', label: 'worker pools, docstring and dispatch', src: 'mock_worker.py:1 · :55-64' },
       { big: '< 15 s', label: 'Spatial target, not measured', src: 'README.md:13' },
     ],
     dwg: 'SL-D05',

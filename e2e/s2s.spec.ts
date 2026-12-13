@@ -82,10 +82,10 @@ test.describe('S2S scale-model routes', () => {
 
   test('evidence: a row shows its value, source and note', async ({ page }) => {
     await page.goto('/s2s/evidence');
-    await page.getByTestId('s2s-claim-C-14').click();
+    await page.getByTestId('s2s-claim-C-17').click();
     const ins = page.getByTestId('s2s-inspector');
-    await expect(ins).toContainText('6 vs 8');
-    await expect(ins).toContainText('packages/workers/mock_worker.py:1');
+    await expect(ins).toContainText('docs/vision/SECURITY-AND-RECOVERY.md:94');
+    await expect(page.getByTestId('s2s-corrected').locator('li')).toHaveCount(5);
     await expectNoAxeViolations(page, 'evidence');
   });
 
