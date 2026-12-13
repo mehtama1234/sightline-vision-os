@@ -5,6 +5,8 @@ import { ControlGraphStage } from '@mehtama1234/signal-desk-ui/vision';
 import { generateStudio } from '../api/client';
 import type { AttentionMode } from '../api/types';
 import { GOLDEN_ASSETS, useStudioStore } from '../store/useStudioStore';
+import { MmlIntroCard } from '../components/MmlIntroCard';
+import { PRODUCT_MML } from '../data/productMml';
 
 const STUDIO_DEFAULT_SHA = GOLDEN_ASSETS[1].sha256;
 
@@ -51,6 +53,7 @@ export const StudioPage: React.FC = () => {
 
   return (
     <section className="sl-stage" aria-label="Sightline Studio Workspace" data-testid="studio-page">
+      <MmlIntroCard {...PRODUCT_MML.studio} />
       <div className="sl-controls-bar">
         <div className="sl-field">
           <span className="sl-field-label">Sampling Steps</span>

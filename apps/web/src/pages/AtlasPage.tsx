@@ -6,6 +6,8 @@ import { analyzeAtlas } from '../api/client';
 import { adaptAtlasChannels } from '../api/adapters';
 import type { AtlasModality, GateStatus } from '../api/types';
 import { GOLDEN_ASSETS, useStudioStore } from '../store/useStudioStore';
+import { MmlIntroCard } from '../components/MmlIntroCard';
+import { PRODUCT_MML } from '../data/productMml';
 
 const ATLAS_BASELINE_SHA =
   GOLDEN_ASSETS.find((a) => a.product === 'atlas')?.sha256 ?? GOLDEN_ASSETS[0].sha256;
@@ -97,6 +99,7 @@ export const AtlasPage: React.FC = () => {
 
   return (
     <section className="sl-stage" aria-label="Sightline Atlas Workspace" data-testid="atlas-page">
+      <MmlIntroCard {...PRODUCT_MML.atlas} />
       <div className="sl-controls-bar">
         <Select
           label="Instrument Modality"

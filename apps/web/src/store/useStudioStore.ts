@@ -91,6 +91,9 @@ interface StudioState {
   theme: ThemeMode;
   inspectorOpen: boolean;
   inspectorTab: InspectorTab;
+  cmdkOpen: boolean;
+  researchDrawerOpen: boolean;
+  selectedPillarId: string;
   assets: AssetQueueItem[];
   activeAssetSha: string;
   activeGateStatus: GateStatus;
@@ -105,6 +108,10 @@ interface StudioState {
   setTheme: (theme: ThemeMode) => void;
   setInspectorOpen: (open: boolean) => void;
   setInspectorTab: (tab: InspectorTab) => void;
+  setCmdkOpen: (open: boolean) => void;
+  setResearchDrawerOpen: (open: boolean) => void;
+  setSelectedPillarId: (pillarId: string) => void;
+  openResearchPillar: (pillarId: string) => void;
   selectAssetSha: (sha256: string) => void;
   addAsset: (asset: AssetQueueItem) => void;
   setTelemetryContext: (ctx: {
@@ -129,6 +136,9 @@ export const useStudioStore = create<StudioState>((set) => ({
   theme: 'research-light',
   inspectorOpen: false,
   inspectorTab: 'provenance',
+  cmdkOpen: false,
+  researchDrawerOpen: false,
+  selectedPillarId: 'pillar-09',
   assets: GOLDEN_ASSETS,
   activeAssetSha: GOLDEN_ASSETS[0].sha256,
   activeGateStatus: 'PASS',
@@ -155,6 +165,11 @@ export const useStudioStore = create<StudioState>((set) => ({
 
   setInspectorOpen: (open) => set({ inspectorOpen: open }),
   setInspectorTab: (tab) => set({ inspectorTab: tab }),
+  setCmdkOpen: (open) => set({ cmdkOpen: open }),
+  setResearchDrawerOpen: (open) => set({ researchDrawerOpen: open }),
+  setSelectedPillarId: (pillarId) => set({ selectedPillarId: pillarId }),
+  openResearchPillar: (pillarId) =>
+    set({ selectedPillarId: pillarId, researchDrawerOpen: true, cmdkOpen: false }),
 
   selectAssetSha: (sha256) => set({ activeAssetSha: sha256 }),
 

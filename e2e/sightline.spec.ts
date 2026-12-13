@@ -79,6 +79,12 @@ const ROUTES = [
     testId: 'flywheel-page',
     readySelector: '[data-testid="flywheel-stage-verify"]',
   },
+  {
+    path: '/agentic',
+    title: 'Agentic ADR-005',
+    testId: 'agentic-page',
+    readySelector: '[data-testid="agentic-search-gate-pill"]',
+  },
 ] as const;
 
 const VIEWPORTS = [
@@ -91,7 +97,7 @@ const THEMES = ['research-light', 'research-dark'] as const;
 test.describe('Sightline Vision OS — Route, Viewport, and Theme Matrix', () => {
   for (const viewport of VIEWPORTS) {
     for (const theme of THEMES) {
-      test(`all 8 routes (7 products + Flywheel) render cleanly on ${viewport.name} (${viewport.width}x${viewport.height}) in ${theme}`, async ({
+      test(`all 9 routes (7 products + Flywheel + Agentic ADR-005) render cleanly on ${viewport.name} (${viewport.width}x${viewport.height}) in ${theme}`, async ({
         page,
       }) => {
         const guards = attachRuntimeGuards(page);
@@ -112,6 +118,13 @@ test.describe('Sightline Vision OS — Route, Viewport, and Theme Matrix', () =>
             await expect(
               page.getByRole('heading', { level: 2, name: route.title }),
             ).toHaveCount(1);
+
+            const productKey = route.path.slice(1);
+            await expect(page.getByTestId(`mml-intro-${productKey}`)).toBeVisible();
+            const svgBox = await page.getByTestId(`mml-svg-${productKey}`).boundingBox();
+            expect(svgBox, `Missing MML SVG boundingBox on ${route.path}`).not.toBeNull();
+            expect(svgBox!.width).toBeGreaterThan(0);
+            expect(svgBox!.height).toBeGreaterThan(0);
 
             const activeTheme = await page.evaluate(
               () => document.documentElement.dataset.theme ?? '',
@@ -425,6 +438,145 @@ test.describe('Sightline Vision OS — Interactive Live API, SSE & 50 Hz WS Flow
 
     // Verify GET /v1/runs history renders persisted runs
     await expect(page.getByTestId('flywheel-runs-history')).toContainText(/run-/);
+
+    // Verify Merkle Flywheel Lineage Explorer nodes & interactive ProvenanceDrawer sync
+    await expect(page.getByTestId('merkle-lineage-explorer')).toBeVisible();
+    await expect(page.getByTestId('merkle-integrity-badge')).toHaveText('MERKLE DAG VERIFIED');
+    await page.getByTestId('merkle-node-1').click();
+    await expect(page.getByTestId('provenance-parent-bundle-sha')).toHaveText(b1!);
+
+    // Verify Drag-and-Drop CAS Asset Upload on FlywheelPage (unique payload to avoid CAS dedup with /shield test)
+    const flywheelPayloadBytes = Buffer.from(
+      'sightline-flywheel-cas-upload-v3-2026-12-07',
+      'utf-8',
+    );
+    await page.getByTestId('flywheel-dropzone-input').setInputFiles({
+      name: 'e2e-flywheel-drop.bin',
+      mimeType: 'application/octet-stream',
+      buffer: flywheelPayloadBytes,
+    });
+    await expect(page.getByTestId('flywheel-dropzone-receipt')).toContainText(
+      'e2e-flywheel-drop.bin',
+    );
+    await expect(page.getByTestId('flywheel-dropzone-sha')).toHaveText(/^[0-9a-f]{64}$/);
+
+    guards.assertClean();
+  });
+
+  test('Global Cmd+K Command Palette & CVPR 2026 9-Pillar Research Drawer (including Survey 09)', async ({
+    page,
+  }) => {
+    const guards = attachRuntimeGuards(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/spatial', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('spatial-page')).toBeVisible();
+
+    // Open Command Palette via keyboard shortcut (ControlOrMeta+k)
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(page.getByTestId('cmdk-dialog')).toBeVisible();
+    await page.getByTestId('cmdk-search-input').fill('Agentic');
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL(/\/agentic$/);
+    await expect(page.getByTestId('agentic-page')).toBeVisible();
+    await expect(page.getByTestId('cmdk-dialog')).toHaveCount(0);
+
+    // Open CVPR 2026 9-Pillar Research Drawer via topbar trigger
+    await page.getByTestId('research-drawer-trigger').click();
+    await expect(page.getByTestId('research-drawer')).toBeVisible();
+    await expect(page.getByTestId('research-pillar-list').locator('button')).toHaveCount(9);
+
+    // Inspect Pillar 09 (Survey 09) and verify MML intro SVG + 5-Rung Why-Ladder
+    await page.getByTestId('research-pillar-09').click();
+    await expect(page.getByTestId('research-pillar-detail')).toContainText(
+      '09-cross-field-agentic-procedure-search',
+    );
+    await expect(page.getByTestId('mml-intro-drawer-pillar-09')).toBeVisible();
+    const drawerSvgBox = await page
+      .getByTestId('mml-intro-drawer-pillar-09')
+      .getByTestId('mml-svg-pillar-09')
+      .boundingBox();
+    expect(drawerSvgBox).not.toBeNull();
+    expect(drawerSvgBox!.width).toBeGreaterThan(0);
+    expect(drawerSvgBox!.height).toBeGreaterThan(0);
+    await expect(page.getByTestId('research-drawer-why-ladder').locator('li')).toHaveCount(5);
+
+    await page.getByTestId('research-drawer-close').click();
+    await expect(page.getByTestId('research-drawer')).toHaveCount(0);
+
+    // Verify Cmd+K & ResearchDrawer on mobile (390x844) in dark theme with zero overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByTestId('theme-toggle').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'research-dark');
+
+    await page.getByTestId('cmdk-trigger').click();
+    await expect(page.getByTestId('cmdk-dialog')).toBeVisible();
+    let overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+    await page.getByTestId('cmdk-close').click();
+    await expect(page.getByTestId('cmdk-dialog')).toHaveCount(0);
+
+    await page.getByTestId('research-drawer-trigger').click();
+    await expect(page.getByTestId('research-drawer')).toBeVisible();
+    await expect(page.getByTestId('mml-intro-drawer-pillar-09')).toBeVisible();
+    overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+    await page.getByTestId('research-drawer-close').click();
+    await expect(page.getByTestId('research-drawer')).toHaveCount(0);
+
+    guards.assertClean();
+  });
+
+  test('/agentic: live ADR-005 3 presets (PASS, CALIBRATION_REQUIRED, GATED_BLOCKED), Offline SAFE_HOLD distillation & Lab 09 toy', async ({
+    page,
+  }) => {
+    const guards = attachRuntimeGuards(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/agentic', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('agentic-page')).toBeVisible();
+
+    // Preset 1: Reflection Homography Pass (initial auto-run)
+    await expect(page.getByTestId('agentic-search-gate-pill')).toHaveText('PASS');
+    await expect(page.getByTestId('agentic-ast-safe')).toHaveText('AST SAFE');
+    await expect(page.getByTestId('provenance-bundle-sha')).toHaveText(/^[0-9a-f]{64}$/);
+
+    // Preset 2: Single-View Scale Failure (Invariant 4 Block)
+    await page.getByTestId('agentic-preset-scale-fail').click();
+    await expect(page.getByTestId('agentic-search-gate-pill')).toHaveText('CALIBRATION_REQUIRED');
+    await expect(page.getByTestId('agentic-gate-reason')).toContainText(
+      'invariant4_metric_or_reprojection_breach',
+    );
+
+    // Preset 3: Malicious Import (AST Sandbox Block)
+    await page.getByTestId('agentic-preset-malicious-import').click();
+    await expect(page.getByTestId('agentic-search-gate-pill')).toHaveText('GATED_BLOCKED');
+    await expect(page.getByTestId('agentic-ast-safe')).toContainText('forbidden_import');
+
+    // Part B: Offline SAFE_HOLD Distillation Pass & Breach
+    await expect(page.getByTestId('distill-online-badge')).toContainText(
+      'online_50hz_agent_in_loop: false',
+    );
+    await page.getByTestId('distill-preset-pass').click();
+    await expect(page.getByTestId('distill-gate-pill')).toHaveText('PASS');
+    await expect(page.getByTestId('distill-approved-val')).toHaveText('APPROVED');
+    await expect(page.getByTestId('distill-checkpoint-id')).toContainText('ckpt-distilled-');
+
+    await page.getByTestId('distill-preset-breach').click();
+    await expect(page.getByTestId('distill-gate-pill')).toHaveText('SAFE_HOLD');
+    await expect(page.getByTestId('distill-approved-val')).toHaveText('REJECTED');
+
+    // Part C: Interactive CVPR Zero-GPU Lab 09 Toy & 5-Rung Why-Ladder cards
+    await expect(page.getByTestId('cvpr-lab-toys')).toBeVisible();
+    const initialFixedEpe = await page.getByTestId('lab09-fixed-epe').textContent();
+    await page.getByTestId('lab09-bias-slider').fill('30');
+    await expect(page.getByTestId('lab09-fixed-epe')).not.toHaveText(initialFixedEpe ?? '');
+    await expect(page.getByTestId('lab-why-ladder-cards').locator('li')).toHaveCount(5);
 
     guards.assertClean();
   });

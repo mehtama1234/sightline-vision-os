@@ -13,6 +13,10 @@ import type {
   SpatialCoordinateContract,
 } from '../api/types';
 import { GOLDEN_ASSETS, useStudioStore } from '../store/useStudioStore';
+import { AssetDropzone } from '../components/AssetDropzone';
+import { MerkleLineageExplorer } from '../components/MerkleLineageExplorer';
+import { MmlIntroCard } from '../components/MmlIntroCard';
+import { PRODUCT_MML } from '../data/productMml';
 
 const FLYWHEEL_DEFAULT_SHA = GOLDEN_ASSETS[0].sha256;
 
@@ -201,6 +205,7 @@ export const FlywheelPage: React.FC = () => {
       aria-label="Sightline Cross-Product Flywheel Workspace"
       data-testid="flywheel-page"
     >
+      <MmlIntroCard {...PRODUCT_MML.flywheel} />
       <div className="sl-controls-bar">
         <div className="sl-field sl-field--grow">
           <span className="sl-field-label">Cross-Product Provenance Chain</span>
@@ -219,6 +224,15 @@ export const FlywheelPage: React.FC = () => {
           {chainMutation.isPending ? 'Running Chain...' : 'Run Flywheel Chain'}
         </button>
       </div>
+
+      <AssetDropzone
+        productTag="spatial"
+        testIdPrefix="flywheel-dropzone"
+        onUploaded={(res) => {
+          setUploadedSourceSha(res.payload_sha256);
+          setUploadedSourceName(res.filename);
+        }}
+      />
 
       {chainMutation.isError && (
         <div className="sl-status-banner sl-status-banner--error" role="alert">
@@ -259,6 +273,25 @@ export const FlywheelPage: React.FC = () => {
               </span>
             </div>
           </div>
+
+          <MerkleLineageExplorer
+            title="Merkle Flywheel Lineage Explorer (parent_bundle_sha256 -> bundle_sha256)"
+            chainId={chain.chain_id}
+            lineageVerified={chain.lineage_verified}
+            nodes={chain.steps.map((step) => ({
+              id: step.run_id,
+              label: `B${step.step_index + 1} · ${step.product.toUpperCase()}`,
+              product: step.product,
+              gateStatus: step.gate_status,
+              bundleSha256: step.bundle_sha256,
+              parentBundleSha256: step.parent_bundle_sha256,
+            }))}
+            selectedIndex={selectedStepIndex}
+            onSelectNode={(idx) => {
+              const target = chain.steps[idx];
+              if (target) handleSelectStage(target);
+            }}
+          />
 
           <div
             className="sl-flywheel-chain"

@@ -492,3 +492,37 @@ export interface GraphicsChainResponse {
   steps: GraphicsChainStep[];
   gate_status: GateStatus;
 }
+
+export interface AgenticSpatialSearchRequest {
+  asset_sha256: string;
+  script_source: string;
+  reprojection_error_px: number;
+  metric_scale_variance_pct: number;
+  has_reflection_cue: boolean;
+}
+
+export interface AgenticSpatialSearchResponse {
+  run_id?: string;
+  gate_status: GateStatus;
+  ast_safe: boolean;
+  ast_violations: string[];
+  script_sha256: string;
+  evidence_bundle: EvidenceBundle;
+}
+
+export interface SafeHoldDistillRequest {
+  trace_sha256: string;
+  interlock_reason: string;
+  simulated_system1_ms: number;
+  simulated_system2_ms: number;
+  kinematic_bounds_ok: boolean;
+}
+
+export interface SafeHoldDistillResponse {
+  run_id?: string;
+  gate_status: GateStatus;
+  distilled_checkpoint_approved: boolean;
+  checkpoint_id: string | null;
+  online_50hz_agent_in_loop: false;
+  evidence_bundle: EvidenceBundle;
+}

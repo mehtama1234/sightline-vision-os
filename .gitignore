@@ -27,7 +27,7 @@ test-results/
 .DS_Store
 
 # Local Persistence & CAS Media Store
-data/
+/data/
 *.db
 *.sqlite
 *.sqlite3

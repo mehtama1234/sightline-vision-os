@@ -5,6 +5,8 @@ import { getReflexWsUrl } from '../api/client';
 import { adaptReflexFrame } from '../api/adapters';
 import type { ReflexWsFrame } from '../api/types';
 import { GOLDEN_ASSETS, useStudioStore } from '../store/useStudioStore';
+import { MmlIntroCard } from '../components/MmlIntroCard';
+import { PRODUCT_MML } from '../data/productMml';
 
 const REFLEX_DEFAULT_SHA = GOLDEN_ASSETS[3].sha256;
 const RING_BUFFER_CAPACITY = 150;
@@ -113,6 +115,7 @@ export const ReflexPage: React.FC = () => {
 
   return (
     <section className="sl-stage" aria-label="Sightline Reflex Workspace" data-testid="reflex-page">
+      <MmlIntroCard {...PRODUCT_MML.reflex} />
       <div className="sl-controls-bar">
         <div className="sl-field">
           <span className="sl-field-label">50 Hz WebSocket Stream</span>

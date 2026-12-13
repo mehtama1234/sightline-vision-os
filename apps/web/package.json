@@ -11,7 +11,7 @@
     "size": "node scripts/check-size.mjs"
   },
   "dependencies": {
-    "@mehtama1234/signal-desk-ui": "git+https://github.com/mehtama1234/signal-desk-ui.git#04e787c1383f41e1ade454ce5d35043139e50336",
+    "@mehtama1234/signal-desk-ui": "git+https://github.com/mehtama1234/signal-desk-ui.git#215df7d94bcb2b67a0119c36fc0eb14e2b0dfb35",
     "@tanstack/react-query": "^5.69.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

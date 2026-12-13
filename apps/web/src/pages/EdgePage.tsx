@@ -6,6 +6,8 @@ import { sendEdgeHeartbeat } from '../api/client';
 import { adaptEdgeChannels, adaptEdgeQuantization } from '../api/adapters';
 import type { EdgeModality, QuantizationPrecision } from '../api/types';
 import { useStudioStore } from '../store/useStudioStore';
+import { MmlIntroCard } from '../components/MmlIntroCard';
+import { PRODUCT_MML } from '../data/productMml';
 
 const MODALITIES: Array<{ value: EdgeModality; label: string }> = [
   { value: 'sar_backscatter', label: 'SAR Backscatter Radar' },
@@ -62,6 +64,7 @@ export const EdgePage: React.FC = () => {
 
   return (
     <section className="sl-stage" aria-label="Sightline Edge Workspace" data-testid="edge-page">
+      <MmlIntroCard {...PRODUCT_MML.edge} />
       <div className="sl-controls-bar">
         <Select
           label="Sensor Modality"

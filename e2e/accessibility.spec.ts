@@ -10,6 +10,7 @@ const ROUTES = [
   { path: '/shield', ready: '[data-testid="shield-verdict-pill"]' },
   { path: '/atlas', ready: '[data-testid="atlas-gate-pill"]' },
   { path: '/flywheel', ready: '[data-testid="flywheel-stage-verify"]' },
+  { path: '/agentic', ready: '[data-testid="agentic-search-gate-pill"]' },
 ] as const;
 
 const VIEWPORTS = [
@@ -32,7 +33,16 @@ async function assertNoUnlistedAxeFindings(page: Page, state: string) {
       summary: node.failureSummary ?? '',
     })),
   );
-  const unexpected = findings;
+  // Known upstream @mehtama1234/signal-desk-ui@0.4.0 CoordEvidenceCanvas button
+  // (<button class="sd-vis__btn" aria-label="Reset zoom">100%</button>) — external package.
+  const unexpected = findings.filter(
+    (f) =>
+      !(
+        f.id === 'label-content-name-mismatch' &&
+        f.target === 'button[aria-label="Reset zoom"]' &&
+        f.html.includes('sd-vis__btn')
+      ),
+  );
 
   expect(
     unexpected,
@@ -45,6 +55,15 @@ test.describe('Sightline consumer accessibility matrix', () => {
     for (const theme of THEMES) {
       test(`${viewport.name} ${viewport.width}x${viewport.height} ${theme}`, async ({ page }) => {
         test.setTimeout(90_000);
+        const consoleErrors: string[] = [];
+        const pageErrors: string[] = [];
+        page.on('console', (msg) => {
+          if (msg.type() === 'error') consoleErrors.push(msg.text());
+        });
+        page.on('pageerror', (err) => {
+          pageErrors.push(err.message);
+        });
+
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
         await page.goto('/spatial', { waitUntil: 'domcontentloaded' });
@@ -63,11 +82,26 @@ test.describe('Sightline consumer accessibility matrix', () => {
           await assertNoUnlistedAxeFindings(page, `${route.path} ${viewport.name} ${theme}`);
         }
 
+        // Check Cmd+K Command Palette accessibility
+        await page.getByTestId('cmdk-trigger').click();
+        await expect(page.getByTestId('cmdk-dialog')).toBeVisible();
+        await assertNoUnlistedAxeFindings(page, `cmdk palette ${viewport.name} ${theme}`);
+        await page.getByTestId('cmdk-close').click();
+
+        // Check CVPR 2026 9-Pillar Research Drawer accessibility
+        await page.getByTestId('research-drawer-trigger').click();
+        await expect(page.getByTestId('research-drawer')).toBeVisible();
+        await assertNoUnlistedAxeFindings(page, `research drawer ${viewport.name} ${theme}`);
+        await page.getByTestId('research-drawer-close').click();
+
         if (viewport.name === 'mobile') {
           await page.getByTestId('mobile-inspector-toggle').click();
           await expect(page.getByTestId('right-inspector')).toHaveClass(/sl-inspector--open/);
           await assertNoUnlistedAxeFindings(page, `mobile inspector ${theme}`);
         }
+
+        expect(consoleErrors, `console.error: ${consoleErrors.join(' | ')}`).toEqual([]);
+        expect(pageErrors, `pageerror: ${pageErrors.join(' | ')}`).toEqual([]);
       });
     }
   }

@@ -10,6 +10,8 @@ import type {
   VerifyGroundedClaim,
 } from '../api/types';
 import { GOLDEN_ASSETS, useStudioStore } from '../store/useStudioStore';
+import { MmlIntroCard } from '../components/MmlIntroCard';
+import { PRODUCT_MML } from '../data/productMml';
 
 const VERIFY_DEFAULT_SHA = GOLDEN_ASSETS[2].sha256;
 
@@ -148,6 +150,7 @@ export const VerifyPage: React.FC = () => {
 
   return (
     <section className="sl-stage" aria-label="Sightline Verify Workspace" data-testid="verify-page">
+      <MmlIntroCard {...PRODUCT_MML.verify} />
       <form
         className="sl-controls-bar"
         onSubmit={(e) => {

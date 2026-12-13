@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ProvenanceDrawer } from '@mehtama1234/signal-desk-ui/vision';
@@ -6,6 +6,10 @@ import { fetchHealth, fetchResearchTrace, registerAsset } from '../api/client';
 import { adaptWhyLadder } from '../api/adapters';
 import type { GateStatus, MediaType, ProductName } from '../api/types';
 import { useStudioStore } from '../store/useStudioStore';
+import { CommandPaletteModal } from './CommandPaletteModal';
+import { AssetDropzone } from './AssetDropzone';
+
+const ResearchDrawer = lazy(() => import('./ResearchDrawer'));
 
 const NAV_ITEMS: Array<{ to: string; navId: string; label: string; desc: string }> = [
   { to: '/spatial', navId: 'spatial', label: 'Spatial', desc: 'Feed-forward 3DGS + SAM 2' },
@@ -16,6 +20,7 @@ const NAV_ITEMS: Array<{ to: string; navId: string; label: string; desc: string 
   { to: '/shield', navId: 'shield', label: 'Shield', desc: 'Prompt-Injection Firewall' },
   { to: '/atlas', navId: 'atlas', label: 'Atlas', desc: 'Earth Obs & Instrument AI' },
   { to: '/flywheel', navId: 'flywheel', label: 'Flywheel', desc: 'Spatial → Reflex → Shield → Verify' },
+  { to: '/agentic', navId: 'agentic', label: 'Agentic ADR-005', desc: 'AST Search + SAFE_HOLD + Lab 09' },
 ];
 
 const DEFAULT_WHY_LADDER = {
@@ -39,7 +44,9 @@ function getActiveProduct(pathname: string, bundleProduct?: ProductName): Produc
   if (pathname.startsWith('/edge')) return 'edge';
   if (pathname.startsWith('/shield')) return 'shield';
   if (pathname.startsWith('/atlas')) return 'atlas';
-  if (pathname.startsWith('/flywheel')) return bundleProduct ?? 'spatial';
+  if (pathname.startsWith('/flywheel') || pathname.startsWith('/agentic')) {
+    return bundleProduct ?? 'spatial';
+  }
   return 'spatial';
 }
 
@@ -69,6 +76,9 @@ export const StudioShell: React.FC = () => {
     setInspectorOpen,
     inspectorTab,
     setInspectorTab,
+    setCmdkOpen,
+    researchDrawerOpen,
+    setResearchDrawerOpen,
     assets,
     activeAssetSha,
     selectAssetSha,
@@ -167,6 +177,27 @@ export const StudioShell: React.FC = () => {
         </div>
 
         <div className="sl-topbar-meta">
+          <button
+            type="button"
+            className="sd-btn"
+            onClick={() => setCmdkOpen(true)}
+            aria-label="Jump Cmd+K — Open Command Palette"
+            data-testid="cmdk-trigger"
+          >
+            <span>Jump</span>{' '}
+            <kbd className="sl-kbd-hint">Cmd+K</kbd>
+          </button>
+
+          <button
+            type="button"
+            className="sd-btn"
+            onClick={() => setResearchDrawerOpen(true)}
+            aria-label="CVPR 2026 (9) — Research Drawer"
+            data-testid="research-drawer-trigger"
+          >
+            CVPR 2026 (9)
+          </button>
+
           <span
             className="sl-sha-pill"
             title={`Active Asset SHA-256: ${activeAssetSha}`}
@@ -242,6 +273,7 @@ export const StudioShell: React.FC = () => {
                 {pinAssetMutation.isPending ? 'Pinning...' : '+ Pin Asset'}
               </button>
             </div>
+            <AssetDropzone compact productTag={activeProduct} testIdPrefix="rail-dropzone" />
             <ul className="sl-asset-list" data-testid="asset-queue">
               {assets.map((asset) => {
                 const isActive = asset.sha256 === activeAssetSha;
@@ -395,6 +427,14 @@ export const StudioShell: React.FC = () => {
           />
         </aside>
       </div>
+
+      <CommandPaletteModal />
+
+      {researchDrawerOpen && (
+        <Suspense fallback={null}>
+          <ResearchDrawer />
+        </Suspense>
+      )}
     </div>
   );
 };

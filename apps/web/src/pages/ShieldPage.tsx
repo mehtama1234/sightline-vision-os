@@ -6,6 +6,8 @@ import { fetchRuns, inspectShield, uploadAsset } from '../api/client';
 import { adaptShieldQuarantineBoxes } from '../api/adapters';
 import type { GateStatus, ShieldPolicyProfile } from '../api/types';
 import { GOLDEN_ASSETS, useStudioStore } from '../store/useStudioStore';
+import { MmlIntroCard } from '../components/MmlIntroCard';
+import { PRODUCT_MML } from '../data/productMml';
 
 const SHIELD_DEFAULT_SHA =
   GOLDEN_ASSETS.find((a) => a.product === 'shield')?.sha256 ?? GOLDEN_ASSETS[0].sha256;
@@ -119,6 +121,7 @@ export const ShieldPage: React.FC = () => {
 
   return (
     <section className="sl-stage" aria-label="Sightline Shield Workspace" data-testid="shield-page">
+      <MmlIntroCard {...PRODUCT_MML.shield} />
       <div className="sl-controls-bar">
         <Select
           label="Policy Profile"

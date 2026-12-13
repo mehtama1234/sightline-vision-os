@@ -5,6 +5,8 @@ import { SplatViewport } from '@mehtama1234/signal-desk-ui/vision';
 import { reconstructSpatial } from '../api/client';
 import { adaptPointCloud } from '../api/adapters';
 import { GOLDEN_ASSETS, useStudioStore } from '../store/useStudioStore';
+import { MmlIntroCard } from '../components/MmlIntroCard';
+import { PRODUCT_MML } from '../data/productMml';
 
 const SPATIAL_DEFAULT_SHA = GOLDEN_ASSETS[0].sha256;
 
@@ -53,6 +55,7 @@ export const SpatialPage: React.FC = () => {
 
   return (
     <section className="sl-stage" aria-label="Sightline Spatial Workspace" data-testid="spatial-page">
+      <MmlIntroCard {...PRODUCT_MML.spatial} />
       <div className="sl-controls-bar">
         <div className="sl-field">
           <label className="sl-field-label" htmlFor="spatial-views-range">

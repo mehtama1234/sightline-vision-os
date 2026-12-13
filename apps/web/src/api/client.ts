@@ -1,4 +1,6 @@
 import type {
+  AgenticSpatialSearchRequest,
+  AgenticSpatialSearchResponse,
   AssetCreateRequest,
   AssetRecord,
   AssetUploadResponse,
@@ -18,6 +20,8 @@ import type {
   ResearchTraceResponse,
   RunDetail,
   RunsListResponse,
+  SafeHoldDistillRequest,
+  SafeHoldDistillResponse,
   ShieldInspectRequest,
   ShieldInspectResponse,
   SpatialReconstructRequest,
@@ -183,6 +187,24 @@ export function runGraphicsFlywheelChain(
 
 export function fetchResearchTrace(product: ProductName): Promise<ResearchTraceResponse> {
   return apiJson<ResearchTraceResponse>(`/v1/research/trace/${product}`);
+}
+
+export function runAgenticSpatialSearch(
+  payload: AgenticSpatialSearchRequest,
+): Promise<AgenticSpatialSearchResponse> {
+  return apiJson<AgenticSpatialSearchResponse>('/v1/spatial/agentic-search', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function distillSafeHoldTrace(
+  payload: SafeHoldDistillRequest,
+): Promise<SafeHoldDistillResponse> {
+  return apiJson<SafeHoldDistillResponse>('/v1/reflex/distill-safehold', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }
 
 export interface VerifyStreamCallbacks {
