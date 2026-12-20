@@ -21,6 +21,7 @@ const NAV_ITEMS: Array<{ to: string; navId: string; label: string; desc: string 
   { to: '/atlas', navId: 'atlas', label: 'Atlas', desc: 'Earth Obs & Instrument AI' },
   { to: '/flywheel', navId: 'flywheel', label: 'Flywheel', desc: 'Spatial → Reflex → Shield → Verify' },
   { to: '/agentic', navId: 'agentic', label: 'Agentic ADR-005', desc: 'AST Search + SAFE_HOLD + Lab 09' },
+  { to: '/conference', navId: 'conference', label: 'Conference 2026', desc: '12-Slide Keynote · Whitepaper · 10-Unit Course' },
 ];
 
 const DEFAULT_WHY_LADDER = {

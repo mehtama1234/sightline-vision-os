@@ -24,6 +24,7 @@ const FlywheelPage = lazy(() =>
   import('./pages/FlywheelPage').then((m) => ({ default: m.FlywheelPage })),
 );
 const AgenticPage = lazy(() => import('./pages/AgenticPage'));
+const ConferencePage = lazy(() => import('./pages/ConferencePage'));
 
 const RouteFallback: React.FC<{ label: string }> = ({ label }) => (
   <div className="sl-status-banner">Loading {label}...</div>
@@ -125,6 +126,14 @@ export const App: React.FC = () => {
               element={
                 <Suspense fallback={<RouteFallback label="Agentic ADR-005 Workbench" />}>
                   <AgenticPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/conference"
+              element={
+                <Suspense fallback={<RouteFallback label="Conference 2026 Suite" />}>
+                  <ConferencePage />
                 </Suspense>
               }
             />
