@@ -85,7 +85,7 @@ const SLIDES: SlideItem[] = [
     visualLabels: ['Blocked Pixels', 'Part Spacing', '2-View Scale', '4.9x vs 0.96x'],
     footnote: 'Information limit: code cannot manufacture stereo parallax missing from one photo.',
     talkTrack:
-      'Toy-truck analogy: a toy one foot away paints the same pixels as a real truck fifty feet away.',
+      'A 10 cm box 1 meter away and a 100 cm box 10 meters away hit the exact same pixels because perspective divides size by distance.',
   },
   {
     num: '05',
@@ -139,7 +139,7 @@ const SLIDES: SlideItem[] = [
     visualLabels: ['Original Frame', 'Swapped Frame', 'Box [x1..y2]', 'Both Must Flip'],
     footnote: 'Single-image quizzes reward memorized text facts rather than visual reading.',
     talkTrack:
-      'Three-legged dog test: swapping the photo catches memorized text priors on the first try.',
+      'If a factory valve is closed 94% of the time, guessing closed scores 94%; pairing an open-valve photo catches blind guessing on the first try.',
   },
   {
     num: '08',
@@ -157,7 +157,7 @@ const SLIDES: SlideItem[] = [
     visualLabels: ['4 Flow Steps', 'Normals+Albedo', 'Locked Mesh', '12.5x · 98% IoU'],
     footnote: 'Straight velocity fields cut latency; explicit passes lock geometry.',
     talkTrack:
-      'Compare a winding mountain pass (50 steps) to a straight desert road (4 big strides).',
+      'Along a curved path, large steps overshoot and blur edges; along a straightened velocity path, 4 big steps land directly on sharp pixels.',
   },
   {
     num: '09',
@@ -175,7 +175,7 @@ const SLIDES: SlideItem[] = [
     visualLabels: ['2 Hz VLA Goal', '20 ms Watchdog', '0 Nm SAFE_STOP', 'Hard HAL Clamp'],
     footnote: 'Soft training penalties never replace hard HAL torque clamps.',
     talkTrack:
-      'Human spinal reflex: your hand jerks off a hot pan before conscious thought finishes a word.',
+      'At 1 meter per second, a 400 ms planner leaves 40 cm of blind wrist travel; a 20 ms local loop stops force spikes before hardware breaks.',
   },
   {
     num: '10',
