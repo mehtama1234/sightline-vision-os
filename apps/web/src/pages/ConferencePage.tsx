@@ -263,7 +263,7 @@ const COURSE_UNITS: Array<{
   {
     num: 'Unit 01',
     question: 'Why does a vision detector ace clear photos yet miss hidden or shifted objects?',
-    mechanism: 'Part-aware occlusion grouping + CVPR Domain-Shift Lab Gap (3.2% lab share).',
+    mechanism: 'Matching visible parts rescues blocked objects; weather and camera shift sit at 3.2% big-lab share.',
     limit: 'information · sample_support',
     disproof: 'Hiding 40% of the object drops part-aware recall identically to whole-box matching.',
   },
@@ -389,7 +389,7 @@ export const ConferencePage: React.FC = () => {
           <span className="sd-pill">VISUAL &amp; PHYSICAL AI 2026 · CONFERENCE SUITE</span>
           <h1 style={{ margin: '6px 0 4px' }}>From Flat Pixels to Verified 3D Action</h1>
           <p className="sl-muted" style={{ margin: 0 }}>
-            4,073 CVPR 2026 papers · 65 subthemes · SIGGRAPH 2026 · ReCoSplat · AGP 2612.06322 · 11 Zero-GPU Labs
+            4,073 CVPR 2026 papers · 8 Themes · 65 Subthemes · 236 Subtrends · Plain Everyday Words (Zero Background Needed)
           </p>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }} role="tablist" aria-label="Conference views">
@@ -474,34 +474,37 @@ export const ConferencePage: React.FC = () => {
       {tab === 'whitepaper' && (
         <article className="sl-card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <h2 style={{ margin: 0 }}>6-Chapter Technical Whitepaper Monograph</h2>
+            <h2 style={{ margin: 0 }}>6-Chapter Plain-Language Whitepaper (Zero Background Needed)</h2>
             <button type="button" className="sl-btn" onClick={() => window.print()}>
               Print / Export PDF
             </button>
           </div>
-          <div>
-            <h3>§1 · 4,073 Papers &amp; Six Physical Limits</h3>
-            <p>Every lasting advance removes one of six walls: information, waiting/movement, feedback delay, sample support, boundary constraints, or proxy gaps. Climbing five whys down to physics replaces vague score praise with falsifiable engineering.</p>
+          <div className="sl-status-banner">
+            <strong>New Here? Start in 30 Seconds:</strong> A camera only records flat light dots on glass. It cannot measure meters, solid weight, or hidden walls. Every year, thousands of researchers meet at CVPR (4,073 computer vision papers in 2026) to solve those exact physical limits.
           </div>
           <div>
-            <h3>§2 · Where Industrial Labs Build vs Where Open Moats Live</h3>
-            <p>Across 2,371 resolved affiliations, labs concentrate in Robot Control (66.7%), GUI Agents (62.5%), Generation (40.2%), Video (35.2%), and 3D Geometry (30.1%)—leaving Earth Observation (11.1% lab / 44.9% open code), Domain-Shift Perception (3.2%), and Adversarial Defense (0.0%) wide open.</p>
+            <h3>§1 · 4,073 Papers &amp; Six Real Physical Limits</h3>
+            <p>Every lasting advance removes one of six hard limits: missing light or camera angles, slow waiting, late feedback, thin training examples, hardware ceilings, or misleading test scores. Asking why five times down to physics replaces vague score praise with clear engineering.</p>
           </div>
           <div>
-            <h3>§3 · Live 3D Worlds Without Memory Blowup (ReCoSplat · arXiv:2603.09968)</h3>
-            <p>Causal 4–8 view render-and-compare runs at 45.1 FPS (41.1 FPS at view 256), while truncating 10 of 18 early KV layers (94.44% cut) keeps 600 views under 12 GiB VRAM. Append-only loop-closure drift (-0.91 dB) is caught 100% by Invariant 4.</p>
+            <h3>§2 · Where Big Company Labs Crowd vs Where Open Gaps Stay Wide</h3>
+            <p>Across 2,371 resolved papers, big labs crowd robot control (66.7%), screen-clicking agents (62.5%), image creation (40.2%), video (35.2%), and 3D shape (30.1%). Earth-watching sensors (11.1% lab share, 44.9% public code), weather and camera shift (3.2%), and attack defense (0.0%) stay wide open.</p>
           </div>
           <div>
-            <h3>§4 · Test-Time Tool Search &amp; The 3-Tier Adaptive Surgeon (arXiv:2612.06322)</h3>
-            <p>Claude Opus 5.5 wins 16/16 geometric tasks and GPT-6 Astra wins 15/16 (5.8x flow, 4.9x stereo, 2.8° vs 65.7° non-overlapping buildings). Caching verified wins in the 3-Tier Surgeon saves 94.03% latency and catches 100% of HAMMER single-view dips (0.96x).</p>
+            <h3>§3 · Live 3D Maps Without Running Out of Memory</h3>
+            <p>Drawing the current 3D map beside every 4 to 8 live camera frames runs at 45.1 frames per second (41.1 at view 256). Dropping old local edge notes in 10 of 18 early layers cuts 94.44% of memory and holds 600 views under 12 GB. A closed-loop check catches 100% of long-loop seams.</p>
           </div>
           <div>
-            <h3>§5 · 50 Hz SAFE_HOLD Reflex, Swap Gates &amp; Non-RGB C2PA Shields</h3>
-            <p>Decoupling 400 ms semantic planning from a 20 ms SAFE_HOLD watchdog clamps 84 Nm overloads to 0 Nm SAFE_STOP. Counterfactual swaps catch text shortcuts; thermal/radar fusion and C2PA hardware hashes close fog and tampering gaps.</p>
+            <h3>§4 · Checking Geometry Tools With Code &amp; 5-Millisecond Saved Recipes</h3>
+            <p>Writing short Python code to run focused geometry tools wins 16 of 16 3D math tests (5.8x motion tracking, 4.9x two-camera depth, 2.8° vs 65.7° on opposite building walls). Saving verified recipes runs repeated scenes in ~5 ms, cuts 94.03% of wait time, and catches 100% of single-photo drops (0.96x).</p>
           </div>
           <div>
-            <h3>§6 · Sightline × Lumen Four-Plane Architecture</h3>
-            <p>Plane 1 signs multi-band capture; Plane 2 streams causal 3DGS and explicit relight graphs; Plane 3 runs the 3-Tier Adaptive Surgeon; Plane 4 enforces 50 Hz SAFE_HOLD and Merkle audit receipts.</p>
+            <h3>§5 · 20 ms Motor Stops, Flipped-Photo Checks &amp; Camera-Chip Seals</h3>
+            <p>A 400 ms planner leaves 40 cm of blind robot travel; a separate 20 ms local loop checks motor force 50 times per second and clamps an 84-unit spike to 0. Flipped-photo checks catch blind text guessing. Radar pierces fog, and camera-chip fingerprints catch any 1-byte fake edit 100% of the time.</p>
+          </div>
+          <div>
+            <h3>§6 · Four Clean Layers From Camera to Safe Action</h3>
+            <p>Layer 1 captures and seals camera, heat, and radar streams. Layer 2 builds live 3D maps and locked light maps. Layer 3 runs 5 ms saved tool recipes and flipped-photo checks. Layer 4 enforces 20 ms motor stops and chains every file fingerprint to the next stage.</p>
           </div>
         </article>
       )}
