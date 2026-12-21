@@ -1,6 +1,26 @@
 import React, { useCallback, useEffect, useState } from 'react';
 
-type TabId = 'deck' | 'whitepaper' | 'course';
+type TabId = 'deck' | 'whitepaper' | 'course' | 'atlas';
+
+const VISION_THEMES: Array<{
+  name: string;
+  papers: number;
+  subthemes: number;
+  subtrends: number;
+  lab: string;
+  code: string;
+  stage: string;
+  highlight: string;
+}> = [
+  { name: '3D Shape', papers: 1123, subthemes: 9, subtrends: 34, lab: '30.4%', code: '18.0%', stage: 'Maturing Fast', highlight: 'Live 3D room maps, one-pass 3D dots, two-camera depth.' },
+  { name: 'Time & Video', papers: 726, subthemes: 9, subtrends: 36, lab: '36.1%', code: '22.2%', stage: 'In Live Products', highlight: 'Pinned landmark frames, long clips, solid-overlap physics checks.' },
+  { name: 'Vision + Words', papers: 628, subthemes: 14, subtrends: 46, lab: '30.8%', code: '30.7%', stage: 'Maturing Fast', highlight: 'Screen-clicking agents (62.5% lab), flipped-photo reading checks.' },
+  { name: 'Make Pixels', papers: 586, subthemes: 9, subtrends: 36, lab: '41.0%', code: '25.6%', stage: 'In Live Products', highlight: '4-step image creation, text-guided editing (57.1% lab), locked lighting.' },
+  { name: 'Frontier & Trust', papers: 438, subthemes: 8, subtrends: 26, lab: '17.2%', code: '29.7%', stage: 'Blocked by Hard Limits', highlight: 'Attack defense (0.0% lab), camera-chip seals, scientific sensors.' },
+  { name: 'Name & Locate', papers: 276, subthemes: 6, subtrends: 23, lab: '12.8%', code: '31.5%', stage: 'In Live Products', highlight: 'Weather & camera shift (3.2% lab), pixel outlining (3.4% lab).' },
+  { name: 'Learn & Shrink', papers: 117, subthemes: 5, subtrends: 20, lab: '16.4%', code: '37.6%', stage: 'Maturing Fast', highlight: '4-bit edge memory (4x smaller), locked anchor self-training.' },
+  { name: 'Vision That Acts', papers: 65, subthemes: 5, subtrends: 15, lab: '27.8%', code: '27.7%', stage: 'Early Frontier', highlight: 'Robot body control (66.7% lab), 20 ms local motor safety stops.' },
+];
 
 interface SlideItem {
   num: string;
@@ -382,6 +402,9 @@ export const ConferencePage: React.FC = () => {
           <button type="button" role="tab" aria-selected={tab === 'course'} className={tab === 'course' ? 'sl-btn sl-btn--primary' : 'sl-btn'} onClick={() => setTab('course')}>
             10-Unit Course
           </button>
+          <button type="button" role="tab" aria-selected={tab === 'atlas'} className={tab === 'atlas' ? 'sl-btn sl-btn--primary' : 'sl-btn'} onClick={() => setTab('atlas')}>
+            Themes &amp; Trends (8 · 65 · 236)
+          </button>
         </div>
       </header>
 
@@ -495,6 +518,32 @@ export const ConferencePage: React.FC = () => {
               </p>
             </div>
           ))}
+        </div>
+      )}
+
+      {tab === 'atlas' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="sl-card">
+            <h2 style={{ margin: '0 0 6px' }}>Complete Vision Map · 8 Themes, 65 Subthemes &amp; 236 Subtrends</h2>
+            <p className="sl-muted" style={{ margin: 0 }}>
+              Every one of the 4,073 CVPR 2026 papers fits into 8 main themes, 65 subthemes, and 236 fine-grained subtrends. Reuse open models where big-lab share sits above 30%; build custom verification where big labs sit below 18%.
+            </p>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+            {VISION_THEMES.map((t) => (
+              <div key={t.name} className="sl-card" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <span className="sd-pill">{t.stage}</span>
+                  <span className="sl-muted" style={{ fontSize: 12 }}>{t.papers} papers</span>
+                </div>
+                <h3 style={{ margin: '4px 0 0' }}>{t.name}</h3>
+                <p style={{ margin: 0, fontSize: 13 }}>
+                  <strong>{t.subthemes} subthemes</strong> · <strong>{t.subtrends} subtrends</strong> · {t.lab} big-lab · {t.code} public code
+                </p>
+                <p className="sl-muted" style={{ margin: 0, fontSize: 13 }}>{t.highlight}</p>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </section>
