@@ -1,0 +1,65 @@
+/* Guide (scale-model) surface tokens.
+   The only file in the Guide module allowed to hold literal colours (CI hex audit
+   excludes files named tokens.css). Every token is scoped to `.guide`, the root
+   element of the /guide routes, so nothing here leaks into the Studio pages.
+   Font families carry an "Guide" prefix for the same reason. */
+
+@layer sd.tokens, sd.components, sd.boards;
+
+@font-face { font-family: 'Guide Fraunces'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/fraunces-400.woff2') format('woff2'); }
+@font-face { font-family: 'Guide Fraunces'; font-style: italic; font-weight: 400; font-display: swap; src: url('./fonts/fraunces-400i.woff2') format('woff2'); }
+@font-face { font-family: 'Guide Inter Tight'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/intertight-400.woff2') format('woff2'); }
+@font-face { font-family: 'Guide Inter Tight'; font-style: normal; font-weight: 500; font-display: swap; src: url('./fonts/intertight-500.woff2') format('woff2'); }
+@font-face { font-family: 'Guide JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('./fonts/jbmono-400.woff2') format('woff2'); }
+@font-face { font-family: 'Guide JetBrains Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url('./fonts/jbmono-500.woff2') format('woff2'); }
+
+@layer sd.tokens {
+  .guide {
+    /* surfaces */
+    --guide-page: #f4ede1;
+    --guide-paper: #fbf8f2;
+    --guide-sand: #ece4d5;
+    --guide-line: #dccfba;
+    --guide-plate: #e8e0d5;
+    --guide-hi: #fffdf8;
+    --guide-deck-bg: #0f0b09;
+
+    /* ink */
+    --guide-ink: #211a16;
+    --guide-muted: #54493f;
+    --guide-control: #8f7d69; /* controls and graphics only; never text on light */
+    --guide-espresso: #3a2e26;
+    --guide-peach: #e3b98f; /* accent on dark only */
+    --guide-peach-hover: #ecc9a5;
+    --guide-rust: #9b4019; /* the ONE focus part per screen */
+
+    /* iso faces */
+    --guide-face-top: #fbf8f2;
+    --guide-face-left: #ece4d5;
+    --guide-face-right: #dccfba;
+    --guide-dark-top: #4a3b31;
+    --guide-dark-left: #3a2e26;
+    --guide-dark-right: #2e241e;
+    --guide-dark-seam: #6b5a4c;
+
+    /* alpha */
+    --guide-ghost-fill: rgba(251, 248, 242, 0.55);
+    --guide-contact: rgba(58, 46, 38, 0.1);
+    --guide-focus-tint: rgba(155, 64, 25, 0.12);
+    --guide-sheet-shadow: rgba(15, 11, 9, 0.35);
+
+    /* hatch used for ghosts ("not built" / "no endpoint") */
+    --guide-hatch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M-2 10L10 -2M6 10L10 6M-2 2L2 -2' stroke='%238f7d69' stroke-opacity='.6'/%3E%3C/svg%3E");
+
+    /* type */
+    --guide-serif: 'Guide Fraunces', Georgia, serif;
+    --guide-sans: 'Guide Inter Tight', system-ui, sans-serif;
+    --guide-mono: 'Guide JetBrains Mono', ui-monospace, monospace;
+
+    /* space and motion */
+    --guide-radius: 6px;
+    --guide-target: 44px;
+    --guide-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+    --guide-dur: 600ms;
+  }
+}

@@ -36,7 +36,7 @@ export const EvidencePage: React.FC = () => {
             <p className="eyebrow" style={{ marginBottom: 12 }}>
               Numbers by how we know them · counted from the table
             </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }} data-testid="s2s-evidence-bars">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }} data-testid="guide-evidence-bars">
               {KINDS.map((k) => (
                 <div key={k} className={`evrow${k === 'conflict' ? ' f' : ''}`}>
                   <span className="evk">{CLAIM_KIND_LABEL[k]}</span>
@@ -58,7 +58,7 @@ export const EvidencePage: React.FC = () => {
               <TitleBlock dwg="SL-03 CLAIMS" status="COMPUTED" w={340} />
             </div>
           </div>
-          <aside ref={insRef} tabIndex={-1} aria-live="polite" className="notice ghostbox ins" data-testid="s2s-inspector">
+          <aside ref={insRef} tabIndex={-1} aria-live="polite" className="notice ghostbox ins" data-testid="guide-inspector">
             {c ? (
               <>
                 <p className="eyebrow">
@@ -78,7 +78,7 @@ export const EvidencePage: React.FC = () => {
           </aside>
         </div>
         <div className="tbl-wrap" style={{ marginTop: 28 }}>
-          <table data-testid="s2s-claims-table">
+          <table data-testid="guide-claims-table">
             <caption className="eyebrow">Every number on these pages, with its source file and line</caption>
             <thead>
               <tr>
@@ -98,7 +98,7 @@ export const EvidencePage: React.FC = () => {
                       type="button"
                       className="rowbtn"
                       aria-pressed={row.id === sel}
-                      data-testid={`s2s-claim-${row.id}`}
+                      data-testid={`guide-claim-${row.id}`}
                       onClick={() => {
                         setSel(row.id);
                         insRef.current?.focus();
@@ -117,8 +117,8 @@ export const EvidencePage: React.FC = () => {
             </tbody>
           </table>
         </div>
-        <section aria-labelledby="s2s-corrected-h" style={{ marginTop: 28 }} data-testid="s2s-corrected">
-          <h2 id="s2s-corrected-h" className="eyebrow">
+        <section aria-labelledby="guide-corrected-h" style={{ marginTop: 28 }} data-testid="guide-corrected">
+          <h2 id="guide-corrected-h" className="eyebrow">
             Corrected · {CORRECTED.length} doc claims now match the code
           </h2>
           <ul className="corrected">
