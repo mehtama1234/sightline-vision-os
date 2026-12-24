@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import './tokens.css';
-import './s2s.css';
+import './guide.css';
 import { HomePage } from './pages/HomePage';
 import { HowPage } from './pages/HowPage';
 import { EvidencePage } from './pages/EvidencePage';
@@ -9,12 +9,12 @@ import { GateBoardPage } from './pages/GateBoardPage';
 import { DeckPage } from './pages/DeckPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
-export const S2S_NAV: Array<{ to: string; label: string; id: string; end?: boolean }> = [
-  { to: '/s2s', label: 'Home', id: 'home', end: true },
-  { to: '/s2s/how', label: 'How it works', id: 'how' },
-  { to: '/s2s/evidence', label: 'Evidence', id: 'evidence' },
-  { to: '/s2s/board', label: 'Gate board', id: 'board' },
-  { to: '/s2s/deck', label: 'Deck', id: 'deck' },
+export const GUIDE_NAV: Array<{ to: string; label: string; id: string; end?: boolean }> = [
+  { to: '/guide', label: 'Home', id: 'home', end: true },
+  { to: '/guide/how', label: 'How it works', id: 'how' },
+  { to: '/guide/evidence', label: 'Evidence', id: 'evidence' },
+  { to: '/guide/board', label: 'Gate board', id: 'board' },
+  { to: '/guide/deck', label: 'Deck', id: 'deck' },
 ];
 
 const Header: React.FC = () => {
@@ -24,24 +24,24 @@ const Header: React.FC = () => {
   return (
     <header className="hd dk">
       <div className="wrap">
-        <NavLink className="brand" to="/s2s" end>
+        <NavLink className="brand" to="/guide" end>
           SIGHTLINE VISION OS
         </NavLink>
         <button
           className="menu-btn"
           type="button"
           aria-expanded={open}
-          aria-controls="s2s-nav"
+          aria-controls="guide-nav"
           onClick={() => setOpen((o) => !o)}
-          data-testid="s2s-menu-btn"
+          data-testid="guide-menu-btn"
         >
           {open ? 'Close' : 'Menu'}
         </button>
         <nav aria-label="Primary">
-          <ul className={`nav${open ? ' open' : ''}`} id="s2s-nav">
-            {S2S_NAV.map((n) => (
+          <ul className={`nav${open ? ' open' : ''}`} id="guide-nav">
+            {GUIDE_NAV.map((n) => (
               <li key={n.id}>
-                <NavLink to={n.to} end={n.end} data-testid={`s2s-nav-${n.id}`}>
+                <NavLink to={n.to} end={n.end} data-testid={`guide-nav-${n.id}`}>
                   {n.label}
                 </NavLink>
               </li>
@@ -72,7 +72,7 @@ const Footer: React.FC = () => (
       </div>
       <nav aria-label="Footer">
         <ul>
-          {S2S_NAV.map((n) => (
+          {GUIDE_NAV.map((n) => (
             <li key={n.id}>
               <NavLink to={n.to} end={n.end}>
                 {n.label}
@@ -85,14 +85,14 @@ const Footer: React.FC = () => (
   </footer>
 );
 
-/** Root of the /s2s routes. Mounted lazily from App.tsx so it never touches the Studio bundle. */
-const S2SApp: React.FC = () => (
-  <div className="s2s" data-testid="s2s-root">
-    <a className="skip" href="#s2s-main">
+/** Root of the /guide routes. Mounted lazily from App.tsx so it never touches the Studio bundle. */
+const GuideApp: React.FC = () => (
+  <div className="guide" data-testid="guide-root">
+    <a className="skip" href="#guide-main">
       Skip to content
     </a>
     <Header />
-    <main id="s2s-main" tabIndex={-1}>
+    <main id="guide-main" tabIndex={-1}>
       <Routes>
         <Route index element={<HomePage />} />
         <Route path="how" element={<HowPage />} />
@@ -106,4 +106,4 @@ const S2SApp: React.FC = () => (
   </div>
 );
 
-export default S2SApp;
+export default GuideApp;

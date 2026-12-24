@@ -1,5 +1,5 @@
 /**
- * S2S isometric scale-model engine (2.5D, 30 degree projection).
+ * Guide isometric scale-model engine (2.5D, 30 degree projection).
  *
  * Typed port of the approved prototype engine. It produces a plain scene
  * description (paths + texts) that `<IsoModel />` renders as React SVG, so no
@@ -119,24 +119,24 @@ const CO = 0.8660254;
 
 /** Paint references; values live in tokens.css. */
 export const PAINT = {
-  paper: 'var(--s2s-face-top)',
-  sand: 'var(--s2s-face-left)',
-  line: 'var(--s2s-face-right)',
-  plate: 'var(--s2s-plate)',
-  ink: 'var(--s2s-ink)',
-  muted: 'var(--s2s-muted)',
-  ctl: 'var(--s2s-control)',
-  esp: 'var(--s2s-espresso)',
-  peach: 'var(--s2s-peach)',
-  rust: 'var(--s2s-rust)',
-  hi: 'var(--s2s-hi)',
-  tint: 'var(--s2s-focus-tint)',
-  contact: 'var(--s2s-contact)',
-  ghostFill: 'var(--s2s-ghost-fill)',
-  darkTop: 'var(--s2s-dark-top)',
-  darkLeft: 'var(--s2s-dark-left)',
-  darkRight: 'var(--s2s-dark-right)',
-  darkSeam: 'var(--s2s-dark-seam)',
+  paper: 'var(--guide-face-top)',
+  sand: 'var(--guide-face-left)',
+  line: 'var(--guide-face-right)',
+  plate: 'var(--guide-plate)',
+  ink: 'var(--guide-ink)',
+  muted: 'var(--guide-muted)',
+  ctl: 'var(--guide-control)',
+  esp: 'var(--guide-espresso)',
+  peach: 'var(--guide-peach)',
+  rust: 'var(--guide-rust)',
+  hi: 'var(--guide-hi)',
+  tint: 'var(--guide-focus-tint)',
+  contact: 'var(--guide-contact)',
+  ghostFill: 'var(--guide-ghost-fill)',
+  darkTop: 'var(--guide-dark-top)',
+  darkLeft: 'var(--guide-dark-left)',
+  darkRight: 'var(--guide-dark-right)',
+  darkSeam: 'var(--guide-dark-seam)',
 } as const;
 
 export const f1 = (v: number): number => Math.round(v * 10) / 10;
@@ -334,7 +334,7 @@ const labelWidth = (l1: string, l2: string): number => Math.max(l1.length * 8.6,
  * Build the scene for a model at explode factor `t`.
  * `idPrefix` keeps clip-path ids unique when several models share a page.
  */
-export function buildModel(spec: ModelSpec, opt: ModelOptions = {}, idPrefix = 's2s'): Scene {
+export function buildModel(spec: ModelSpec, opt: ModelOptions = {}, idPrefix = 'guide'): Scene {
   const t = opt.t ?? 0;
   const focusId = opt.focus ?? spec.focus;
   const labels = opt.labels !== false;

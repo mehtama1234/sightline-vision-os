@@ -11,7 +11,7 @@ import {
   type Scene,
 } from './model';
 
-const FAMILY = { mono: 'var(--s2s-mono)', sans: 'var(--s2s-sans)' } as const;
+const FAMILY = { mono: 'var(--guide-mono)', sans: 'var(--guide-sans)' } as const;
 
 export function useReducedMotion(): boolean {
   const query = '(prefers-reduced-motion: reduce)';
@@ -206,7 +206,7 @@ export const IsoFigure: React.FC<IsoFigureProps> = ({ spec, exploded, focus, max
   return (
     <div data-testid={testId} data-cross={scene.crossings + detail.crossings}>
       <div className="fig-desk" ref={deskRef}>
-        <SceneSvg scene={scene} label={spec.alt} width={scene.W * k} height={scene.H * k} testId="s2s-model-desktop" />
+        <SceneSvg scene={scene} label={spec.alt} width={scene.W * k} height={scene.H * k} testId="guide-model-desktop" />
       </div>
       <div className="fig-mob" ref={mobRef}>
         <div className="ov">
@@ -223,7 +223,7 @@ export const IsoFigure: React.FC<IsoFigureProps> = ({ spec, exploded, focus, max
             height={crop.h}
             label={`Detail A at 2:1: ${spec.focusName}`}
             className="crop"
-            testId="s2s-model-crop"
+            testId="guide-model-crop"
           />
         </div>
       </div>
@@ -278,7 +278,7 @@ export const TitleBlock: React.FC<{ dwg: string; status?: string; rev?: string; 
 
 /** Line-style swatch for how a number is known (solid, dashed, dotted, hatched, double). */
 export const EvidenceSwatch: React.FC<{ kind: 'code' | 'doc' | 'run' | 'conflict' | 'unknown' }> = ({ kind }) => {
-  const clipId = `s2s-ev-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const clipId = `guide-ev-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const y = 12;
   let body: React.ReactNode = null;
   if (kind === 'code') body = <path d={`M0 ${y}h64`} strokeWidth={1.5} style={{ stroke: PAINT.ink }} />;

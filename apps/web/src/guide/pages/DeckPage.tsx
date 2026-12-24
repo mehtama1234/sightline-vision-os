@@ -16,7 +16,7 @@ const SlideBody: React.FC<{ slide: Slide; n: number }> = ({ slide, n }) => (
     </h2>
     {slide.kind === 'model' && (
       <div className="art">
-        <StaticModel spec={MODEL} testId="s2s-deck-model" />
+        <StaticModel spec={MODEL} testId="guide-deck-model" />
       </div>
     )}
     {slide.kind === 'steps' && (
@@ -67,7 +67,7 @@ const SlideBody: React.FC<{ slide: Slide; n: number }> = ({ slide, n }) => (
 
 /** Phone-readable text of the current slide (the 16:9 stage is too small to read at 390px). */
 const SlideNotes: React.FC<{ slide: Slide; n: number }> = ({ slide, n }) => (
-  <section className="dnotes" aria-live="polite" aria-label="Slide text" data-testid="s2s-deck-notes">
+  <section className="dnotes" aria-live="polite" aria-label="Slide text" data-testid="guide-deck-notes">
     <p className="eyebrow">
       Slide {n + 1} of {SLIDES.length} · {slide.eyebrow}
     </p>
@@ -186,7 +186,7 @@ export const DeckPage: React.FC = () => {
         className={`deck-shell${full ? ' full' : ''}${rot ? ' rot' : ''}`}
         aria-label="Deck. Use the left and right arrow keys."
         role="region"
-        data-testid="s2s-deck"
+        data-testid="guide-deck"
       >
         <div className="wrap">
           <div
@@ -194,7 +194,7 @@ export const DeckPage: React.FC = () => {
             ref={boxRef}
             style={{ height: `${f1(box.h)}px`, width: box.w ? `${f1(box.w)}px` : undefined }}
           >
-            <div className="stage" style={{ transform: `scale(${box.s})`, left: `${f1(box.left)}px` }} data-testid="s2s-deck-stage">
+            <div className="stage" style={{ transform: `scale(${box.s})`, left: `${f1(box.left)}px` }} data-testid="guide-deck-stage">
               {SLIDES.map((s, n) => (
                 <section
                   key={s.title}
@@ -210,7 +210,7 @@ export const DeckPage: React.FC = () => {
             </div>
           </div>
           <div className="deck-bar">
-            <button className="cta" type="button" onClick={() => go(i - 1)} data-testid="s2s-deck-prev">
+            <button className="cta" type="button" onClick={() => go(i - 1)} data-testid="guide-deck-prev">
               ← Previous
             </button>
             <div className="dots">
@@ -227,15 +227,15 @@ export const DeckPage: React.FC = () => {
                 </button>
               ))}
             </div>
-            <span className="deck-count" aria-live="polite" data-testid="s2s-deck-count">
+            <span className="deck-count" aria-live="polite" data-testid="guide-deck-count">
               {i + 1} / {SLIDES.length}
             </span>
-            <button className="cta" type="button" onClick={() => go(i + 1)} data-testid="s2s-deck-next">
+            <button className="cta" type="button" onClick={() => go(i + 1)} data-testid="guide-deck-next">
               Next →
             </button>
           </div>
           <div className="deck-tools">
-            <button className="cta ghost" type="button" aria-pressed={full} onClick={toggleFull} data-testid="s2s-deck-full">
+            <button className="cta ghost" type="button" aria-pressed={full} onClick={toggleFull} data-testid="guide-deck-full">
               {full ? 'Exit full screen' : 'Full screen'}
             </button>
           </div>

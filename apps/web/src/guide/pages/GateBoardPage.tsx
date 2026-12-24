@@ -19,14 +19,14 @@ const GatePill: React.FC<{ status: GateStatus }> = ({ status }) => (
 
 /** A value with no endpoint behind it: hatched, dashed, "—", and a tag naming the missing source. */
 export const Ghost: React.FC<{ source: string; testId?: string }> = ({ source, testId }) => (
-  <span className="ghosttag" data-testid={testId ?? 's2s-ghost'}>
+  <span className="ghosttag" data-testid={testId ?? 'guide-ghost'}>
     <b>—</b>
     <span>{source}</span>
   </span>
 );
 
 const SkeletonRows: React.FC<{ noun: string; rows?: number }> = ({ noun, rows = 5 }) => (
-  <div data-testid="s2s-board-loading">
+  <div data-testid="guide-board-loading">
     <p className="sr">Loading {noun}…</p>
     <div className="skel-rows" aria-hidden="true">
       {Array.from({ length: rows }, (_, i) => (
@@ -96,7 +96,7 @@ function buildChecks(run: RunDetail): CheckRow[] {
 }
 
 const RunDetailPanel: React.FC<{ runId: string }> = ({ runId }) => {
-  const q = useQuery({ queryKey: ['s2s', 'run', runId], queryFn: () => fetchRun(runId) });
+  const q = useQuery({ queryKey: ['guide', 'run', runId], queryFn: () => fetchRun(runId) });
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     ref.current?.focus();
@@ -111,7 +111,7 @@ const RunDetailPanel: React.FC<{ runId: string }> = ({ runId }) => {
         message="This run's evidence could not be loaded."
         detail={q.error instanceof Error ? q.error.message : String(q.error)}
         onRetry={() => void q.refetch()}
-        testId="s2s-detail-error"
+        testId="guide-detail-error"
       />
     );
   } else {
@@ -143,7 +143,7 @@ const RunDetailPanel: React.FC<{ runId: string }> = ({ runId }) => {
           <p className="cap">This run's Evidence Bundle carries no numeric metrics.</p>
         ) : (
           <div className="tbl-wrap">
-            <table data-testid="s2s-checks-table">
+            <table data-testid="guide-checks-table">
               <caption className="eyebrow">Each check against its limit · GET /v1/runs/{'{run_id}'}</caption>
               <thead>
                 <tr>
@@ -159,7 +159,7 @@ const RunDetailPanel: React.FC<{ runId: string }> = ({ runId }) => {
                   <tr key={c.key}>
                     <td>
                       {c.label}
-                      <div className="mono" style={{ fontSize: 13, color: 'var(--s2s-muted)' }}>
+                      <div className="mono" style={{ fontSize: 13, color: 'var(--guide-muted)' }}>
                         {c.key}
                       </div>
                     </td>
@@ -168,21 +168,21 @@ const RunDetailPanel: React.FC<{ runId: string }> = ({ runId }) => {
                       {c.limit ? (
                         <>
                           {c.limit.cmp} {c.limit.value}
-                          <div style={{ fontSize: 13, color: 'var(--s2s-muted)' }}>{c.limit.from}</div>
+                          <div style={{ fontSize: 13, color: 'var(--guide-muted)' }}>{c.limit.from}</div>
                         </>
                       ) : c.limitSrc ? (
-                        <Ghost source={`no endpoint serves this limit · ${c.limitSrc}`} testId="s2s-ghost-limit" />
+                        <Ghost source={`no endpoint serves this limit · ${c.limitSrc}`} testId="guide-ghost-limit" />
                       ) : (
-                        <span style={{ fontSize: 13, color: 'var(--s2s-muted)' }}>no limit mapped</span>
+                        <span style={{ fontSize: 13, color: 'var(--guide-muted)' }}>no limit mapped</span>
                       )}
                     </td>
                     <td>
                       {c.verdict ? (
                         <span className={`gate ${c.verdict === 'within' ? 'gate--pass' : 'gate--hold'}`}>{c.verdict}</span>
                       ) : c.limitSrc ? (
-                        <Ghost source="needs the limit" testId="s2s-ghost-vs" />
+                        <Ghost source="needs the limit" testId="guide-ghost-vs" />
                       ) : (
-                        <span style={{ fontSize: 13, color: 'var(--s2s-muted)' }}>—</span>
+                        <span style={{ fontSize: 13, color: 'var(--guide-muted)' }}>—</span>
                       )}
                     </td>
                     <td>{c.gate ? <GatePill status={c.gate.gate_status} /> : <span className="cap">not read by a gate</span>}</td>
@@ -198,7 +198,7 @@ const RunDetailPanel: React.FC<{ runId: string }> = ({ runId }) => {
             <p className="eyebrow" style={{ margin: '16px 0 8px' }}>
               Gate evaluations stored with this run
             </p>
-            <ul style={{ margin: 0, paddingLeft: 20, fontSize: 15 }} data-testid="s2s-gate-evaluations">
+            <ul style={{ margin: 0, paddingLeft: 20, fontSize: 15 }} data-testid="guide-gate-evaluations">
               {evaluations.map((g) => (
                 <li key={`${g.invariant_id}-${g.name}`} style={{ marginBottom: 6 }}>
                   <span className="mono" style={{ fontSize: 13 }}>
@@ -206,7 +206,7 @@ const RunDetailPanel: React.FC<{ runId: string }> = ({ runId }) => {
                   </span>{' '}
                   <GatePill status={g.gate_status} />
                   {g.reasons.length > 0 && (
-                    <div className="mono" style={{ fontSize: 13, color: 'var(--s2s-muted)' }}>
+                    <div className="mono" style={{ fontSize: 13, color: 'var(--guide-muted)' }}>
                       {g.reasons.join('; ')}
                     </div>
                   )}
@@ -220,7 +220,7 @@ const RunDetailPanel: React.FC<{ runId: string }> = ({ runId }) => {
   }
 
   return (
-    <aside ref={ref} tabIndex={-1} className="card detail" aria-live="polite" aria-busy={q.isFetching} data-testid="s2s-run-detail">
+    <aside ref={ref} tabIndex={-1} className="card detail" aria-live="polite" aria-busy={q.isFetching} data-testid="guide-run-detail">
       <p className="eyebrow">Selected run</p>
       <h3>{shortRun(runId)}</h3>
       {body}
@@ -235,14 +235,14 @@ export const GateBoardPage: React.FC = () => {
   const [selId, setSelId] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const runsQuery = useQuery({ queryKey: ['s2s', 'runs', RUNS_LIMIT], queryFn: () => fetchRuns({ limit: RUNS_LIMIT }) });
+  const runsQuery = useQuery({ queryKey: ['guide', 'runs', RUNS_LIMIT], queryFn: () => fetchRuns({ limit: RUNS_LIMIT }) });
   const healthQuery = useQuery({ queryKey: ['health'], queryFn: fetchHealth, staleTime: 30_000 });
 
   const startRun = useMutation({
     mutationFn: () =>
       reconstructSpatial({ asset_sha256: GOLDEN_ASSETS[0].sha256, view_count: 24, enable_sam2_segments: true }),
     onSuccess: async (res) => {
-      await queryClient.invalidateQueries({ queryKey: ['s2s', 'runs'] });
+      await queryClient.invalidateQueries({ queryKey: ['guide', 'runs'] });
       const runId = (res as { run_id?: string }).run_id ?? res.evidence_bundle.run_id;
       setSelId(runId);
     },
@@ -284,13 +284,13 @@ export const GateBoardPage: React.FC = () => {
         message="The gate board could not load runs from the API."
         detail={runsQuery.error instanceof Error ? runsQuery.error.message : String(runsQuery.error)}
         onRetry={() => void runsQuery.refetch()}
-        testId="s2s-board-error"
+        testId="guide-board-error"
       />
     );
   } else if (runs.length === 0) {
     state = 'empty';
     view = (
-      <div className="notice ghostbox" data-testid="s2s-board-empty">
+      <div className="notice ghostbox" data-testid="guide-board-empty">
         <div>
           <p className="eyebrow">Empty</p>
           <p>No runs yet. Start one to fill the board.</p>
@@ -301,7 +301,7 @@ export const GateBoardPage: React.FC = () => {
           )}
         </div>
         <div className="row" style={{ marginTop: 0 }}>
-          <button className="cta" type="button" onClick={() => startRun.mutate()} disabled={startRun.isPending} data-testid="s2s-start-run">
+          <button className="cta" type="button" onClick={() => startRun.mutate()} disabled={startRun.isPending} data-testid="guide-start-run">
             {startRun.isPending ? 'Starting…' : 'Start a Spatial run'}
           </button>
           <Link className="cta ghost" to="/spatial">
@@ -313,7 +313,7 @@ export const GateBoardPage: React.FC = () => {
   } else if (shown.length === 0) {
     state = 'nomatch';
     view = (
-      <div className="notice ghostbox" data-testid="s2s-board-nomatch">
+      <div className="notice ghostbox" data-testid="guide-board-nomatch">
         <div>
           <p className="eyebrow">Empty</p>
           <p>No runs match “{search}”.</p>
@@ -327,11 +327,11 @@ export const GateBoardPage: React.FC = () => {
     state = 'populated';
     view = (
       <>
-        <p className="mono" style={{ fontSize: 13, margin: '0 0 8px' }} data-testid="s2s-board-count">
+        <p className="mono" style={{ fontSize: 13, margin: '0 0 8px' }} data-testid="guide-board-count">
           {shown.length} of {runs.length} runs loaded · {runsQuery.data?.total ?? runs.length} stored
         </p>
         <div className="tbl-wrap">
-          <table data-testid="s2s-runs-table">
+          <table data-testid="guide-runs-table">
             <caption className="sr">Runs and their gate status, newest first</caption>
             <thead>
               <tr>
@@ -352,7 +352,7 @@ export const GateBoardPage: React.FC = () => {
                       className="rowbtn"
                       aria-pressed={r.run_id === selId}
                       onClick={() => setSelId(r.run_id)}
-                      data-testid="s2s-run-row"
+                      data-testid="guide-run-row"
                     >
                       {shortRun(r.run_id)}
                     </button>
@@ -393,10 +393,10 @@ export const GateBoardPage: React.FC = () => {
           from GET /v1/health. Numbers the API does not serve are drawn as ghosts.
         </p>
 
-        <div className="kpis" style={{ marginTop: 24 }} data-testid="s2s-kpis">
+        <div className="kpis" style={{ marginTop: 24 }} data-testid="guide-kpis">
           <div className="kpi">
             <span className="eyebrow">Runs stored</span>
-            <b data-testid="s2s-kpi-total">{runsQuery.isSuccess ? runsQuery.data.total : '—'}</b>
+            <b data-testid="guide-kpi-total">{runsQuery.isSuccess ? runsQuery.data.total : '—'}</b>
             <span className="src">GET /v1/runs · total</span>
           </div>
           <div className="kpi">
@@ -412,7 +412,7 @@ export const GateBoardPage: React.FC = () => {
           <div className="kpi">
             <span className="eyebrow">Worker mode</span>
             {healthQuery.isSuccess ? (
-              <b data-testid="s2s-kpi-worker">{healthQuery.data.worker_mode}</b>
+              <b data-testid="guide-kpi-worker">{healthQuery.data.worker_mode}</b>
             ) : healthQuery.isError ? (
               <Ghost source="GET /v1/health failed" />
             ) : (
@@ -422,21 +422,21 @@ export const GateBoardPage: React.FC = () => {
           </div>
           <div className="kpi">
             <span className="eyebrow">Gate limits</span>
-            <Ghost source="no endpoint · packages/core/invariants.py" testId="s2s-ghost-limits-kpi" />
+            <Ghost source="no endpoint · packages/core/invariants.py" testId="guide-ghost-limits-kpi" />
             <span className="src">limits are code constants the API does not serve</span>
           </div>
         </div>
 
         <form className="controls" role="search" onSubmit={(e) => e.preventDefault()}>
           <div className="field">
-            <label htmlFor="s2s-board-q">Search runs</label>
+            <label htmlFor="guide-board-q">Search runs</label>
             <input
-              id="s2s-board-q"
+              id="guide-board-q"
               type="search"
               autoComplete="off"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              data-testid="s2s-board-search"
+              data-testid="guide-board-search"
             />
             <span className="hint">Filters the loaded runs by id, product, gate or review. Nothing is sent.</span>
           </div>
@@ -445,7 +445,7 @@ export const GateBoardPage: React.FC = () => {
           </button>
         </form>
 
-        <div aria-live="polite" aria-busy={loading} data-state={state} data-testid="s2s-board">
+        <div aria-live="polite" aria-busy={loading} data-state={state} data-testid="guide-board">
           {view}
         </div>
         <p className="cap" style={{ marginTop: 16 }}>

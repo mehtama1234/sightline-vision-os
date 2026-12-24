@@ -18,10 +18,10 @@ export const HowPage: React.FC = () => {
         </h1>
         <p className="lead">Open a step to see what it does and which file does it. The part it uses turns rust on the model.</p>
         <div className="grid how-grid">
-          <ol className="steps" data-testid="s2s-steps">
+          <ol className="steps" data-testid="guide-steps">
             {STEPS.map((s, i) => {
               const isOpen = open === i;
-              const bodyId = `s2s-step-body-${i + 1}`;
+              const bodyId = `guide-step-body-${i + 1}`;
               return (
                 <li key={s.title} className={isOpen ? 'on' : undefined}>
                   <button
@@ -29,7 +29,7 @@ export const HowPage: React.FC = () => {
                     type="button"
                     aria-expanded={isOpen}
                     aria-controls={bodyId}
-                    data-testid={`s2s-step-${i + 1}`}
+                    data-testid={`guide-step-${i + 1}`}
                     onClick={() => {
                       setOpen(isOpen ? null : i);
                       if (!isOpen) setFocusIdx(i);
@@ -53,12 +53,12 @@ export const HowPage: React.FC = () => {
               exploded
               focus={focusStep.part}
               mobileCaption="DETAIL A · 2:1 — the part for the open step."
-              testId="s2s-how-model"
+              testId="guide-how-model"
             />
             <figcaption className="figfoot">
               <p className="cap">
                 FIG. 2 — The model, exploded, with the open step&apos;s part in rust. Rust:{' '}
-                <span data-testid="s2s-how-part">{focusStep.partName}</span>.
+                <span data-testid="guide-how-part">{focusStep.partName}</span>.
               </p>
               <TitleBlock dwg="SL-02 FLOW" status="MODELLED" />
             </figcaption>

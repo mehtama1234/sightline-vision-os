@@ -26,13 +26,13 @@ export const HomePage: React.FC = () => {
                 className="toggle"
                 type="button"
                 aria-pressed={exploded}
-                aria-controls="s2s-hero-fig"
+                aria-controls="guide-hero-fig"
                 onClick={() => setExploded((v) => !v)}
-                data-testid="s2s-explode-toggle"
+                data-testid="guide-explode-toggle"
               >
                 [ view : {exploded ? 'exploded' : 'assembled'} ]
               </button>
-              <Link className="cta ghost" to="/s2s/how">
+              <Link className="cta ghost" to="/guide/how">
                 How it works
               </Link>
             </div>
@@ -40,13 +40,13 @@ export const HomePage: React.FC = () => {
               {exploded ? 'Exploded: each layer lifted apart so every part shows.' : 'Assembled.'}
             </p>
           </div>
-          <figure className="fig" id="s2s-hero-fig">
+          <figure className="fig" id="guide-hero-fig">
             <IsoFigure
               spec={MODEL}
               exploded={exploded}
               maxH={560}
               mobileCaption="DETAIL A · 2:1 — the invariant gate arch, the focus part, at twice the overview scale."
-              testId="s2s-hero-model"
+              testId="guide-hero-model"
             />
             <figcaption className="figfoot">
               <p className="cap" style={{ maxWidth: '60ch' }}>
@@ -67,7 +67,7 @@ export const HomePage: React.FC = () => {
           </h2>
           <div className="grid g3">
             {GHOSTS.map((g) => (
-              <article key={g.tag} className="card ghostcard" data-testid={`s2s-ghost-${g.tag}`}>
+              <article key={g.tag} className="card ghostcard" data-testid={`guide-ghost-${g.tag}`}>
                 <p className="eyebrow">Unknown · {g.tag}</p>
                 <h3 className="on-hatch">{g.name}</h3>
                 <p className="on-hatch">
@@ -81,7 +81,7 @@ export const HomePage: React.FC = () => {
             ))}
           </div>
           <p style={{ marginTop: 20 }}>
-            <Link to="/s2s/evidence">See every number and its source</Link>
+            <Link to="/guide/evidence">See every number and its source</Link>
           </p>
         </div>
       </section>

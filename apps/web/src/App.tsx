@@ -30,8 +30,8 @@ const RouteFallback: React.FC<{ label: string }> = ({ label }) => (
   <div className="sl-status-banner">Loading {label}...</div>
 );
 
-// S2S scale-model routes load on demand so they never add to the Studio's initial bundle.
-const S2SApp = lazy(() => import('./s2s/S2SApp'));
+// scale-model routes load on demand so they never add to the Studio's initial bundle.
+const GuideApp = lazy(() => import('./guide/GuideApp'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -48,10 +48,10 @@ export const App: React.FC = () => {
       <BrowserRouter basename={import.meta.env.BASE_URL}>
         <Routes>
           <Route
-            path="/s2s/*"
+            path="/guide/*"
             element={
               <Suspense fallback={<p role="status">Loading…</p>}>
-                <S2SApp />
+                <GuideApp />
               </Suspense>
             }
           />
