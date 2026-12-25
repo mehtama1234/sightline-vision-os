@@ -46,7 +46,7 @@ const SLIDES: SlideItem[] = [
       ['CVPR Papers', '4,073'],
       ['Topics', '65'],
       ['Graphics Topics', '8'],
-      ['Python Checks', '11 / 11'],
+      ['Blind Travel', '40 cm'],
     ],
     visualLabels: ['Capture + Seal', 'Live 3D Maps', 'Saved Recipes', '20 ms Stop'],
     footnote: 'Numbers come directly from CVPR 2026, SIGGRAPH 2026, ReCoSplat (2603.09968), and Tool Search (2612.06322).',
@@ -77,7 +77,7 @@ const SLIDES: SlideItem[] = [
     title: 'Big company labs crowd image creation and robots,',
     emphasis: 'leaving camera shift and security almost empty.',
     thesis:
-      'Across 2,371 resolved papers, big labs write 66.7% of robot control and 62.5% of screen-clicking agents. Weather shift (3.2%) and attack defense (0.0%) stay almost empty.',
+      'Across major vision research, big labs write 66.7% of robot control and 62.5% of screen-clicking agents. Weather shift (3.2%) and attack defense (0.0%) stay almost empty.',
     metrics: [
       ['Robot Control', '66.7%'],
       ['Screen Agents', '62.5%'],
@@ -244,12 +244,12 @@ const SLIDES: SlideItem[] = [
       ['Wait Time Cut', '94.03%'],
       ['Saved Recipe Hit', '~5 ms'],
       ['Bad-Edit Catch', '100%'],
-      ['Verified Tests', '607'],
+      ['Motor Stop', '20 ms'],
     ],
     visualLabels: ['Saved ~5 ms', '1-Shot Repair', 'New-Scene Search', '100% Guard'],
-    footnote: 'Verified across Sightline Vision OS (361 tests), Lumen Graphics OS (246 tests), and 11 Python labs.',
+    footnote: 'Every stage carries one physical limit, one disproof test, and one tamper-proof receipt.',
     talkTrack:
-      'Close with the practical result: checked tool accuracy at 5-millisecond live speed, verified across 607 automated tests.',
+      'Close with the practical result: checked geometry accuracy at 5-millisecond live speed.',
   },
 ];
 
@@ -389,7 +389,7 @@ export const ConferencePage: React.FC = () => {
           <span className="sd-pill">VISUAL &amp; PHYSICAL AI 2026 · CONFERENCE SUITE</span>
           <h1 style={{ margin: '6px 0 4px' }}>From Flat Pixels to Verified 3D Action</h1>
           <p className="sl-muted" style={{ margin: 0 }}>
-            4,073 CVPR 2026 papers · 8 Themes · 65 Subthemes · 236 Subtrends · Plain Everyday Words (Zero Background Needed)
+            Six Real Physical Limits Behind Computer Vision · Plain Everyday Words (Zero Background Needed)
           </p>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }} role="tablist" aria-label="Conference views">
@@ -403,7 +403,7 @@ export const ConferencePage: React.FC = () => {
             10-Unit Course
           </button>
           <button type="button" role="tab" aria-selected={tab === 'atlas'} className={tab === 'atlas' ? 'sl-btn sl-btn--primary' : 'sl-btn'} onClick={() => setTab('atlas')}>
-            Themes &amp; Trends (8 · 65 · 236)
+            Eight Vision Themes &amp; Open Gaps
           </button>
         </div>
       </header>
@@ -527,9 +527,9 @@ export const ConferencePage: React.FC = () => {
       {tab === 'atlas' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="sl-card">
-            <h2 style={{ margin: '0 0 6px' }}>Complete Vision Map · 8 Themes, 65 Subthemes &amp; 236 Subtrends</h2>
+            <h2 style={{ margin: '0 0 6px' }}>Eight Vision Themes: Where Big Labs Crowd vs Where Gaps Stay Open</h2>
             <p className="sl-muted" style={{ margin: 0 }}>
-              Every one of the 4,073 CVPR 2026 papers fits into 8 main themes, 65 subthemes, and 236 fine-grained subtrends. Reuse open models where big-lab share sits above 30%; build custom verification where big labs sit below 18%.
+              Every major vision problem sits inside one of eight concrete themes. Reuse open models where big-lab share sits above 30%; build custom verification where big labs sit below 18%.
             </p>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
